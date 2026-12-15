@@ -38,18 +38,23 @@ Only `core`, `security`, `storage` and `cli` are Cargo workspace members. Future
 
 The current slice performs these steps in order:
 
-1. Resolve the data directory.
-2. Read the runtime mode (`--safe-mode` or standard).
-3. Build the built-in policy. Safe mode denies every capability.
-4. Open the local audit log. Startup fails if the log cannot be opened or written.
-5. Append the `app_started` audit event.
-6. If policy allows `mail.sync`, open the local SQLite database and append the
+1. Validate the startup options. An explicit empty data directory is rejected
+   before any other step.
+2. Resolve the data directory.
+3. Read the runtime mode (`--safe-mode` or standard).
+4. Build the built-in policy. Safe mode denies every capability.
+5. Open the local audit log. Startup fails if the log cannot be opened or written.
+6. Append the `app_started` audit event.
+7. If policy allows `mail.sync`, open the local SQLite database and append the
    `storage_opened` audit event. Safe mode skips this step.
-7. Run the requested command (`status`, `policy` or `audit`).
+8. Run the requested command (`status`, `policy` or `audit`).
 
 The CLI has no storage commands yet and does not call the storage crate directly.
 The core storage guard opens the database only after policy and audit. Every
 storage read and write checks `mail.sync` and writes an audit event before it
 runs. Safe mode does not open the database.
 
-Future stages keep security ahead of network and AI work. Configuration is validated, secrets are read only through the secret-store contract, and mail or AI services start only after policy and audit are ready. None of those future stages exist yet.
+The target startup flow adds secret storage, a database integrity check, keymap
+validation, mail sync, a prompt firewall and UI startup between these steps.
+Those stages do not exist yet and are not added as empty placeholders. Audit
+stays before storage in this slice so storage startup failures can be recorded.
