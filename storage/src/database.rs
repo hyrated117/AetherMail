@@ -228,14 +228,14 @@ mod tests {
         assert!(
             database
                 .messages()
-                .search("old", 10)
+                .search("account-1", "old", 10)
                 .expect("search old body")
                 .is_empty()
         );
         assert_eq!(
             database
                 .messages()
-                .search("new", 10)
+                .search("account-1", "new", 10)
                 .expect("search new body")
                 .len(),
             1

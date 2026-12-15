@@ -10,7 +10,7 @@ A layer existing in this layout does not mean it has code. The exact status of s
 | ---- | ----- | ------ |
 | `core/` | Rust application core and startup | Started: startup, mode, policy and audit wiring |
 | `security/` | Capabilities, policy, audit, secret-store contract and future security controls | Started: built-in policy, local audit, secret-store trait |
-| `storage/` | Local SQLite state, cache, outbox and FTS5 index | Started: SQLite migrations, message repository and FTS5 search. No sync, outbox or encryption. |
+| `storage/` | Local SQLite state, cache, outbox and FTS5 index | Started: SQLite migrations, message repository, FTS5 search, account-scoped search and paginated folder listing. No sync, outbox or encryption. |
 | `search/` | Query and indexing layer over local search | Not implemented; the FTS5 index lives in `storage/` for now. |
 | `mail/` | IMAP, SMTP, Gmail, Microsoft 365 and OAuth2 | Not implemented |
 | `ai/` | Provider adapters for local and remote models | Not implemented |

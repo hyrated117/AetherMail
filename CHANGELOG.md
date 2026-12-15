@@ -10,8 +10,8 @@ All notable changes to this project are recorded in this file. The format follow
 - Frozen repository layout for the Rust core, security, storage, mail, AI, search, localization, SDK and platform clients.
 - Cargo workspace with `aethermail-core`, `aethermail-security`,
   `aethermail-storage` and `aethermail-cli`.
-- SQLite storage crate with versioned migrations, a message repository and
-  FTS5 search.
+- SQLite storage crate with versioned migrations, a message repository, FTS5
+  search, account-scoped search and paginated mailbox listing.
 - Built-in capability policy, local JSON Lines audit log and safe mode.
 - `SecretStore` interface for future native secret storage.
 - CLI commands `status`, `policy` and `audit`.
