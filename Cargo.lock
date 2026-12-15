@@ -18,6 +18,7 @@ version = "0.1.0"
 dependencies = [
  "aethermail-security",
  "aethermail-storage",
+ "serde_json",
 ]
 
 [[package]]
