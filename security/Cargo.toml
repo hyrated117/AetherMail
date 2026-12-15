@@ -1,0 +1,19 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "aethermail-security"
+description = "Security boundaries for AetherMail AI: policy, audit and the secret-store interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
