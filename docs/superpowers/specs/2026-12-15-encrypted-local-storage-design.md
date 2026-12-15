@@ -5,6 +5,11 @@ The SQLite store stays plaintext until the controls exist, tests pass and the
 approved implementation plan is complete. Do not call the store encrypted
 before then.
 
+- 2026-12-15: Approved by the Project Owner (@hyrated117). The slice 3 amendment
+  records the two temporary plaintext exceptions in “Encryption boundary and
+  storage behavior”. Slice 4 removes the startup exception. Slice 5 removes the
+  test-helper exception.
+
 ## Intent
 
 Encrypt the local SQLite message store at rest and provide a safe migration
@@ -188,8 +193,30 @@ and the operating-system credential store instead of custom cryptography.
   stay at mode `0600`. Symlinked or non-regular paths are still rejected.
   Permission checks are defense in depth, not a substitute for encryption.
 - Every production open path requires a key. Do not keep a public unkeyed file
-  open helper. A plaintext open path exists only inside the private migration
-  reader and its tests.
+  open helper. Outside the private migration reader and its tests, a plaintext
+  open path is allowed only through the two temporary slice 3 exceptions below.
+  Every other slice 3 open path requires a key.
+
+  1. **Temporary startup exception.** Until slice 4 wires startup to a key,
+     `storage` exposes one temporary public unkeyed file open function,
+     `Database::open_legacy_plaintext_for_startup`, for the single core startup
+     caller in `core/src/lib.rs`. It is deprecated, has no other caller, applies
+     the same path checks, shared `storage.lock`, log control,
+     `temp_store = MEMORY` and fixed error rules as the keyed path, and rejects
+     a non-empty file without SQLite magic text as unreadable without changing
+     it. It does not set a key and does not run cipher format checks. Slice 4
+     replaces the core call with the keyed open path and removes this function
+     and this exception.
+
+  2. **Temporary test-only exception.** Until slice 5 adds the private migration
+     reader, slice 3 unit tests in `storage/src/` may use one private
+     `#[cfg(test)]` plaintext-reader compatibility helper. It tests no-write
+     reads, separate integrity checks and checkpoints on a plaintext database
+     with no key. It is not public, has no production caller and must not be
+     used as the migration reader. Slice 5 replaces it with the private
+     migration reader and keeps the tests. This exception ends when the
+     migration reader is added.
+
 - In-memory test databases use the same keyed open path. Tests that prove
   encryption at rest use real temporary files and inspect the raw bytes.
 - Use an operating-system file lock on a file named `storage.lock` in the data

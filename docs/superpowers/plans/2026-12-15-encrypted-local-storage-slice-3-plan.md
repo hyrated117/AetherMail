@@ -109,40 +109,43 @@ Out of scope:
 - no new plaintext production open path, except the single temporary
   compatibility function in Step 0.
 
-## Step 0: Resolve the design exception
+## Step 0: Confirm the approved design exception
 
-The design note says: "Every production open path requires a key. Do not keep
-a public unkeyed file open helper. A plaintext open path exists only inside the
-private migration reader and its tests."
-
-Slice 3 also keeps core startup on the plaintext path until slice 4. Core is a
-separate crate, so the open function that core calls must be public. The
-current core caller uses `Database::open`. This plan does not override the
-approved design note. Before Step 1, get maintainer approval for both temporary
-exceptions and update the design note, or stop.
-
-Replace the quoted rule paragraph in the design note with this approved
-temporary wording:
+The design note at
+`docs/superpowers/specs/2026-12-15-encrypted-local-storage-design.md` now records
+the approved slice 3 amendment under “Encryption boundary and storage
+behavior”:
 
 > Every production open path requires a key. Do not keep a public unkeyed file
-> open helper. A plaintext open path exists only inside the private migration
-> reader and its tests. Slice 3 has two temporary exceptions. First, until
-> slice 4 wires startup to a key, `storage` exposes one temporary public
-> unkeyed file open function, `open_legacy_plaintext_for_startup`, for the core
-> startup caller only. It is deprecated, has no other caller, applies the same
-> path checks, shared `storage.lock`, log control, `temp_store = MEMORY` and
-> fixed error rules as the keyed path, and is removed in slice 4. Second, until
-> slice 5 adds the private migration reader, slice 3 unit tests may use one
-> private `#[cfg(test)]` plaintext-reader compatibility helper to test no-write
-> reads, integrity checks and checkpoints. It is not public, has no production
-> caller and is replaced by the migration reader in slice 5. Every other slice
-> 3 open path follows the key rule. Slice 4 deletes the startup exception.
-> Slice 5 deletes the test-helper exception.
+> open helper. Outside the private migration reader and its tests, a plaintext
+> open path is allowed only through the two temporary slice 3 exceptions below.
+> Every other slice 3 open path requires a key.
+>
+> 1. **Temporary startup exception.** Until slice 4 wires startup to a key,
+>    `storage` exposes one temporary public unkeyed file open function,
+>    `Database::open_legacy_plaintext_for_startup`, for the single core startup
+>    caller in `core/src/lib.rs`. It is deprecated, has no other caller, applies
+>    the same path checks, shared `storage.lock`, log control,
+>    `temp_store = MEMORY` and fixed error rules as the keyed path, and rejects
+>    a non-empty file without SQLite magic text as unreadable without changing
+>    it. It does not set a key and does not run cipher format checks. Slice 4
+>    replaces the core call with the keyed open path and removes this function
+>    and this exception.
+>
+> 2. **Temporary test-only exception.** Until slice 5 adds the private migration
+>    reader, slice 3 unit tests in `storage/src/` may use one private
+>    `#[cfg(test)]` plaintext-reader compatibility helper. It tests no-write
+>    reads, separate integrity checks and checkpoints on a plaintext database
+>    with no key. It is not public, has no production caller and must not be
+>    used as the migration reader. Slice 5 replaces it with the private
+>    migration reader and keeps the tests. This exception ends when the
+>    migration reader is added.
 
-Record the approval in the design note status or the change record. Commit the
-approved design note change before Step 1. If maintainers reject either
-exception, stop. Do not wire startup early or add either helper without
-approval.
+The amendment is approved by the Project Owner and recorded in the design-note
+change record dated 2026-12-15. Before Step 1, confirm the amended design note
+is present and committed. It must be merged before slice 3 merges. If the
+amendment is missing, changed or removed, stop. Do not wire startup early or add
+either helper without the approved amendment.
 
 The helper contracts are:
 
