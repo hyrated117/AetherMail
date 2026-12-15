@@ -1,9 +1,9 @@
 # Encrypted Local Storage Slice 3 Implementation Plan
 
-Status: Plan only. Revised after a gap review on 2026-12-15. Do not implement
-this slice until approved and all entry gates pass. The stop conditions in the
-slice 1 spike report are still open. This plan does not change dependencies,
-code, notices or storage behavior.
+Status: Plan only. Revised after gap and fresh-eyes reviews on 2026-12-15. Do
+not implement this slice until approved and all entry gates pass. The stop
+conditions in the slice 1 spike report are still open. This plan does not
+change dependencies, code, notices or storage behavior.
 
 Date: 2026-12-15
 
@@ -17,8 +17,9 @@ Spike report:
 Slice 3 is the encrypted storage open path. Do not start it until all of these
 are true:
 
-- The design note amendment in Step 0 is approved. It records the single
-  temporary slice 3 exception for plaintext core startup.
+- The design note amendment in Step 0 is approved. It records the two
+  temporary slice 3 plaintext exceptions: the public legacy startup helper and
+  the private test-only plaintext-reader compatibility helper.
 - Maintainers and legal reviewers approve `BSD-3-Clause`, `blessing` and
   `WTFPL` for `sqlcipher-src`, or approve narrow scoped exceptions for that
   crate. They also record decisions for the SQLite `blessing` notice and the
@@ -40,20 +41,21 @@ If any gate is still open, stop. Do not skip or weaken a gate.
 
 Slice 3 must not merge until all of these are true:
 
-- The design note amendment from Step 0 is merged and matches the helper in
-  the code.
-- The Syft SPDX JSON check from Step 7 passes in CI and release. It uses the
-  documented scan target, runs in the documented order, includes SQLCipher and
-  OpenSSL packages, and matches the lockfile versions.
-- Native macOS and Windows storage tests pass, including the plaintext-reader
-  compatibility tests.
+- The design note amendment from Step 0 is merged and matches both temporary
+  helpers and their allowed callers in the code.
+- The Syft SPDX JSON check from Step 7 passes in CI and release. It scans a
+  clean tree with no `target/` directory, includes SQLCipher and OpenSSL
+  packages, and matches the lockfile versions.
+- Native macOS and Windows storage tests and changed core startup tests pass,
+  including the plaintext-reader compatibility tests and lock tests.
 - The Rust 1.89.0 CI job passes.
-- Fixed error and lock tests pass. Public errors and logs expose no raw SQLite
-  text, raw OS error text, path, key or message content.
+- Fixed error, keyed creation and lock tests pass. Public errors and logs
+  expose no raw SQLite text, raw OS error text, path, key or message content.
 - The memory review is recorded, and the memory trade-off and zeroization
   limits are documented.
-- The release packaging, signing and download-size review passes. The third-
-  party notice file and SBOM are attached and signed with the release assets.
+- The release packaging, signing and download-size review passes. The project
+  `LICENSE`, updated `NOTICE`, third-party notice file and SBOM are attached
+  and signed with the release assets.
 - The final checks in Step 8 pass, including `cargo deny check` and the
   release build time and size review.
 
@@ -81,7 +83,8 @@ In scope:
   notices for the whole release binary;
 - remove the raw public error payloads and map all storage failures to fixed
   errors;
-- add the keyed file open path, cipher settings and raw BLOB key encoding;
+- add the keyed file open path, keyed creation for missing and empty files,
+  cipher settings and raw BLOB key encoding;
 - add the private test-only keyed in-memory path;
 - disable SQLCipher internal logs on every storage connection;
 - set `temp_store = MEMORY` on every storage connection;
@@ -90,10 +93,10 @@ In scope:
 - move existing storage tests to fixed test keys and add at-rest tests;
 - add larger sort, FTS5 and memory-failure temporary-store tests with per-
   platform temporary-directory isolation;
-- add plaintext-reader compatibility tests for no-write behavior, integrity
-  checks and checkpoint behavior;
-- add native macOS and Windows storage checks, a Rust 1.89.0 check, and Syft
-  SBOM verification tied to the release workflow;
+- add plaintext-reader compatibility tests for no-write behavior, separate
+  integrity checks and checkpoint behavior;
+- add native macOS and Windows storage and core startup checks, a Rust 1.89.0
+  check, and Syft SBOM verification tied to the release workflow;
 - review SQLCipher memory options and key zeroization, and document the memory
   trade-off.
 
@@ -115,27 +118,33 @@ private migration reader and its tests."
 Slice 3 also keeps core startup on the plaintext path until slice 4. Core is a
 separate crate, so the open function that core calls must be public. The
 current core caller uses `Database::open`. This plan does not override the
-approved design note. Before Step 1, get maintainer approval and update the
-design note, or stop.
+approved design note. Before Step 1, get maintainer approval for both temporary
+exceptions and update the design note, or stop.
 
 Replace the quoted rule paragraph in the design note with this approved
 temporary wording:
 
 > Every production open path requires a key. Do not keep a public unkeyed file
 > open helper. A plaintext open path exists only inside the private migration
-> reader and its tests. Slice 3 exception: until slice 4 wires startup to a
-> key, `storage` exposes one temporary public unkeyed file open function,
-> `open_legacy_plaintext_for_startup`, for the core startup caller only. It is
-> deprecated, has no other caller, applies the same path checks, shared
-> `storage.lock`, log control, `temp_store = MEMORY` and fixed error rules as
-> the keyed path, and is removed in slice 4. Every other slice 3 open path
-> follows the key rule. Slice 4 deletes this exception.
+> reader and its tests. Slice 3 has two temporary exceptions. First, until
+> slice 4 wires startup to a key, `storage` exposes one temporary public
+> unkeyed file open function, `open_legacy_plaintext_for_startup`, for the core
+> startup caller only. It is deprecated, has no other caller, applies the same
+> path checks, shared `storage.lock`, log control, `temp_store = MEMORY` and
+> fixed error rules as the keyed path, and is removed in slice 4. Second, until
+> slice 5 adds the private migration reader, slice 3 unit tests may use one
+> private `#[cfg(test)]` plaintext-reader compatibility helper to test no-write
+> reads, integrity checks and checkpoints. It is not public, has no production
+> caller and is replaced by the migration reader in slice 5. Every other slice
+> 3 open path follows the key rule. Slice 4 deletes the startup exception.
+> Slice 5 deletes the test-helper exception.
 
 Record the approval in the design note status or the change record. Commit the
-approved design note change before Step 1. If maintainers reject the exception,
-stop. Do not wire startup early or add the helper without approval.
+approved design note change before Step 1. If maintainers reject either
+exception, stop. Do not wire startup early or add either helper without
+approval.
 
-The helper contract is:
+The helper contracts are:
 
 - Remove the public unkeyed `Database::open` and `Database::open_in_memory` from
   the storage API.
@@ -151,10 +160,14 @@ The helper contract is:
 - The keyed file path is the only supported public production open path. The
   keyed in-memory path is private and test-only. New code and tests use those
   paths, not the legacy helper.
-- Do not add another public unkeyed open helper or caller. Do not use the
-  legacy helper in tests, the CLI, the plaintext-reader tests or new library
-  code. Slice 4 replaces the core call with the keyed open path and removes the
-  helper and the design exception.
+- The private plaintext-reader compatibility helper is allowed only inside
+  `#[cfg(test)]` unit tests in `storage/src/`. It is not a production open
+  path, must not be public, and must not be the legacy startup helper. Slice 5
+  replaces it with the private migration reader and keeps its tests.
+- Do not add another public unkeyed open helper, caller or second plaintext
+  test helper. Do not use the legacy helper in tests, the CLI, the
+  plaintext-reader tests or new library code. Slice 4 replaces the core call
+  with the keyed open path and removes the helper and the startup exception.
 - Add a repository check over Rust source files, not docs or plans, that only
   the core startup caller uses the legacy helper. The check must fail if the
   symbol appears in any `.rs` file outside its definition and that one
@@ -173,12 +186,16 @@ Do this step only after the entry gates pass.
 3. Update `deny.toml` with the approved identifiers or scoped exceptions. Do
    not add identifiers that legal review did not approve.
 4. Review the whole release-binary notice set, not only the new packages. Use
-   `cargo metadata` and the release dependency graph to list every crate linked
-   into the release binary on Linux, macOS and Windows, including existing
-   `rusqlite` and `libsqlite3-sys`. Add every notice text that the approved
-   review requires to the third-party notice file. Record the review result.
-5. Create the approved third-party notice file. Copy the exact licence files
-   named in the spike report verbatim. Do not retype the texts. Include
+   `cargo metadata` and
+   `cargo tree --locked --release -p aethermail-cli --edges normal --target <triple>`
+   for the Linux, macOS and Windows x86_64 targets to list every crate linked
+   into the release binary, including existing `rusqlite` and
+   `libsqlite3-sys`. If a target build is not available, record that and review
+   the complete normal dependency set for that target conservatively. Add every
+   notice text that the approved review requires to `THIRD_PARTY_NOTICES.md`.
+   Record the review result and any target-specific gap.
+5. Create the approved `THIRD_PARTY_NOTICES.md` file. Copy the exact licence
+   files named in the spike report verbatim. Do not retype the texts. Include
    SQLCipher, `sqlcipher-src`, OpenSSL, `openssl-src` and `openssl-sys`.
 6. Apply the recorded legal decisions for SQLite `blessing` and LibTomCrypt.
    Include their approved notice wording or files when required. If legal
@@ -189,9 +206,12 @@ Do this step only after the entry gates pass.
    contains LibTomCrypt files, the build selects the `openssl` provider, the
    system-library feature is not used, and the pinned OpenSSL version and
    update rules are recorded. Stop if the provider choice changes.
-8. Add the approved pointer in `NOTICE`, the approved user links, and the
-   release asset and source-archive placement. Attach the notice file to
-   release assets and confirm the committed file is in tagged source archives.
+8. Add the approved pointer in `NOTICE`. Put the approved user links in
+   `README.md`, `storage/README.md`, `docs/security/controls.md` and release
+   notes. These links must not claim that the app store is encrypted before
+   slice 4. Attach `THIRD_PARTY_NOTICES.md`, `LICENSE` and the updated `NOTICE`
+   to release assets. Confirm these committed files are in tagged source
+   archives and in any custom source archive.
 9. Run `cargo deny check`. It must report `advisories ok, bans ok, licenses ok,
    sources ok`. Stop on an unexpected failure or licence finding.
 
@@ -212,6 +232,36 @@ The keyed in-memory helper must stay private and test-only:
   temporary file and a fixed test key. Do not add a public `open_in_memory`
   helper just to reach them.
 
+### Keyed file creation and open rules
+
+`Database::open_encrypted(path, key)` must define these cases before any schema
+migration or data write:
+
+- Take the shared `storage.lock` under Step 5 rules before touching the
+  database. Check the parent directory, database path, lock path and sidecars
+  for symlinks, non-regular files and Unix `0600` permissions.
+- Missing file: create a new database path with create-new semantics and mode
+  `0600` on Unix. Do not overwrite an existing path. Run the shared setup rules
+  below. The call owns only files it creates. If setup or migration fails,
+  remove the new database and sidecars created by this call; keep
+  `storage.lock`.
+- Existing zero-byte file: treat it as a new encrypted database only when no
+  sidecar exists. Do not delete the pre-existing empty file on failure. Set the
+  key and pass the key check before schema migration or data write. A failure
+  before any write leaves the zero-byte file unchanged. A failure after a write
+  returns the fixed error and leaves the file for recovery; do not delete or
+  overwrite it.
+- Existing non-empty file: do not migrate or change WAL settings before the
+  path checks and key check pass. Reject a plaintext SQLite file with the fixed
+  `Unreadable` error and leave the database and all sidecars unchanged.
+  Wrong-key, tampered, truncated or unsupported files also return `Unreadable`
+  without changes.
+- If a sidecar exists for a missing or zero-byte database, return the fixed
+  `Unreadable` error without changing the database or sidecars.
+- Confirm the call never creates or leaves a partial database or sidecar after
+  a failed new creation. `storage.lock` may remain. A successful new database
+  must contain no SQLite magic text and must reopen with the same key.
+
 ### Raw key encoding
 
 The slice 2 key contains 32 raw key bytes. SQLCipher treats those 32 bytes as a
@@ -223,8 +273,11 @@ That is not the approved format. Use the raw 256-bit key form instead.
 - Keep the literal in a fixed-size buffer that clears itself on drop, using the
   zeroizing approach approved in slice 2. Do not use a `String`, `Display` or
   `Debug` path that can expose the key.
-- Pass the 67-byte literal to the safe `Connection::key("main", bytes, false)`
-  method from `rusqlite`'s `codec` feature. `rekey` is always `false`.
+- Pass the 67-byte literal to the safe
+  `Connection::key(Some("main"), literal.as_slice(), false)` method from
+  `rusqlite`'s `codec` feature. The database-name argument is `Option<N>` in
+  rusqlite 0.44; `Connection::key("main", ...)` does not compile. `rekey` is
+  always `false`.
 - Never pass 32 raw bytes to `Connection::key` as a passphrase. Never build
   `PRAGMA key = ...` SQL in production code. Never log or format the key.
 - Clear the literal buffer after the key call and on every error path.
@@ -238,8 +291,16 @@ Tests with fixed keys must check:
 - keyed open of an existing plaintext SQLite database fails with the fixed
   unreadable error and leaves the database and all sidecars unchanged, with no
   new sidecar or key file created and no migration or WAL change; record the
-  bytes before and after. The shared `storage.lock` may be created or reused
-  under the Step 5 rules, and it is the only allowed new file;
+  bytes before and after. Test both rollback-journal and WAL-mode plaintext
+  fixtures. The shared `storage.lock` may be created or reused under the Step 5
+  rules, and it is the only allowed new file;
+- keyed open of a missing file creates a new encrypted database that reopens
+  with the same key, has no SQLite magic text and uses private permissions;
+- keyed open of a zero-byte file with no sidecars initializes an encrypted
+  database; a missing or zero-byte database with any sidecar is rejected
+  unchanged;
+- a failed new creation leaves no partial database or sidecar from that call;
+  `storage.lock` may remain;
 - keys do not appear in errors, `Debug` output or captured stderr.
 
 Use fixed test keys through the approved slice 2 key type and test constructor
@@ -249,20 +310,29 @@ or mock path. Do not add a second key format or a public raw-key test API.
 
 Apply the same order on every keyed connection:
 
-1. Open the connection.
+1. Open the connection. Do not run migrations or write data yet.
 2. Disable SQLCipher logs and read the setting back, as in Step 3.
 3. Set `temp_store = MEMORY` and read it back, as in Step 4.
-4. Set the raw BLOB key with `Connection::key`.
-5. Set the approved cipher settings and read them back.
+4. Set the raw BLOB key with
+   `Connection::key(Some("main"), literal.as_slice(), false)`.
+5. Set the approved cipher settings, including the recorded
+   `cipher_memory_security` choice, and read them back.
 6. Run a key-check query before any migration or data write.
 7. Map any key, cipher, format or first-read failure to the fixed error from
    Step 3.
+8. Run schema migrations and WAL setup only after the key check passes.
 
 Pin the SQLCipher format from the spike report: `kdf_iter=256000`, page size
 4096, HMAC enabled, plaintext header size 0, HMAC-SHA512 and
 PBKDF2-HMAC-SHA512. Tests assert these values, `cipher_version`
 `4.21.0 community`, provider `openssl` and provider version
 `OpenSSL 3.6.3 9 Jun 2026`. Stop if a pinned value changes.
+
+Before code, record the `cipher_memory_security` decision required by Step 8.
+If enabled, add `PRAGMA cipher_memory_security = ON` after the cipher settings
+and before the key-check query, read it back, and include it in tests. If
+disabled, record the reason. Do not let a later Step 8 decision change the
+setup order.
 
 ## Step 3: Control SQLCipher logs and define fixed storage errors
 
@@ -278,7 +348,7 @@ not reach user terminals or test logs in production.
   migration runs or query executes. Include keyed in-memory connections, the
   legacy startup helper and the future migration reader.
 - Read the pragma back. It must return `NONE`. If the pragma is missing or
-  fails, return a fixed error and do not continue.
+  fails, return the fixed `Unreadable` error and do not continue.
 - Do not use `PRAGMA cipher_log` to send logs to a file. Do not enable
   SQLCipher logging in production or tests that use production open code.
 - Add a subprocess test. The child test performs a wrong-key open through the
@@ -288,9 +358,10 @@ not reach user terminals or test logs in production.
   - stderr has no `ERROR CORE`, `sqlcipher_` or SQLCipher log line;
   - output has no key hex, key identifier, marker string or path;
   - the fixed error text and `Debug` output have no raw SQLite text.
-- Add a unit test inside `storage` that opens a keyed in-memory connection
-  through the same setup helper and confirms `cipher_log_level` is `NONE`
-  before the key-check query runs.
+- Split the private setup helper so a unit test inside `storage` can inspect
+  the connection after the log, temp-store and cipher steps and before the
+  key-check query runs. Confirm `cipher_log_level` is `NONE` there. Do not add
+  a public test hook.
 
 ### Fixed error rules
 
@@ -302,22 +373,32 @@ and SQLite text. Replace this public error surface in this slice.
   SQLite error text, a file path, key material, key identifier, search terms or
   message content through `Display`, `Debug` or `Error::source()`.
 - Map every SQLite and OS error at the storage boundary, including queries,
-  migrations, schema reads, path and sidecar checks, lock setup and temporary-
-  store failures. Do not rely on `?` to leak a raw error.
+  migrations, schema reads, path and sidecar checks, lock setup, checkpoint
+  results and temporary-store failures. Do not rely on `?` to leak a raw
+  error.
+- Remove the public blanket `From<std::io::Error>` and
+  `From<rusqlite::Error>` conversions for `StorageError`, or make them map to
+  fixed variants without context. Do not keep a blanket `?` path that can
+  bypass the required mapping.
 - Use fixed variants with fixed text. The final names can follow project style,
   but the mapping must be:
-  - wrong key, tampered ciphertext, unsupported cipher or format, missing
-    cipher pragma, first-read failure, keyed open of a plaintext file,
-    plaintext integrity failure, or non-busy checkpoint failure -> fixed
-    `Unreadable` error, such as "storage is unreadable";
-  - shared open blocked by an exclusive lock, or exclusive lock attempt blocked
-    by another holder -> fixed `InUse` error, "storage is in use";
+  - wrong key, tampered ciphertext, unsupported cipher or format, missing or
+    failed `cipher_log_level` or other cipher pragma, first-read failure, keyed
+    open of a plaintext file, plaintext integrity failure, or non-busy
+    checkpoint failure -> fixed `Unreadable` error, such as "storage is
+    unreadable";
+  - shared open blocked by an exclusive lock, exclusive lock attempt blocked
+    by another holder, SQLite busy error, or checkpoint result row with a
+    nonzero busy flag -> fixed `InUse` error, "storage is in use";
   - symbolic link, non-regular database, sidecar or lock file, or a rejected
     tampered sidecar -> fixed `InvalidPath` error, with no path in the text;
-  - temporary-store memory or allocation failure -> fixed `TempStoreFailed`
-    error, with no raw SQLite text;
-  - other OS or SQLite operation failures -> fixed `IoFailed` or
-    `OperationFailed` error, with no raw source text;
+  - missing or failed `temp_store` pragma or readback, temporary-store
+    allocation failure, or any `SQLITE_NOMEM` during setup or an operation ->
+    fixed `TempStoreFailed` error, with no raw SQLite text;
+  - OS file, path, permission, lock setup, rename or cleanup failure ->
+    fixed `IoFailed` error, with no raw OS text;
+  - other SQLite statement, query or schema-read failure -> fixed
+    `OperationFailed` error, with no raw SQLite text;
   - migration failure -> fixed `MigrationFailed { version }` error, with only
     the numeric version;
   - schema newer than supported -> `SchemaTooNew { found, supported }`, with
@@ -341,12 +422,14 @@ change with compile flags or libraries.
 
 - Set `PRAGMA temp_store = MEMORY` on every connection before key setup, as
   listed in Step 2 and Step 5. Read it back and require `2`.
-- Map temporary-store allocation or memory failures to the fixed error from
-  Step 3. Never retry with file temporary storage. Include no raw SQLite text
-  in the error.
+- Map `SQLITE_NOMEM` and temporary-store allocation or memory failures to
+  `TempStoreFailed` from Step 3. Never retry with file temporary storage.
+  Include no raw SQLite text in the error.
 - Add larger tests that use a deterministic workload with many messages and
   long bodies. Include an unindexed `ORDER BY` sort and FTS5 search or index
   merge. Use a small `cache_size` in the test only to make a spill more likely.
+  Inject it through a private `#[cfg(test)]` setup hook. Do not add a public
+  cache-size option.
 - Isolate the temporary directory correctly on each platform:
   - On Unix and macOS, set `SQLITE_TMPDIR` and `TMPDIR` to the isolated child
     directory in the child environment.
@@ -357,11 +440,12 @@ change with compile flags or libraries.
   - Set these variables only through the child process environment. Do not call
     unsafe environment setters in a multithreaded test process.
 - First run a test control with `temp_store = FILE` in an isolated child process
-  with the platform-specific isolated directory from above. The workload must
-  create a temporary file in that directory. If it does not, increase the
-  workload until it does. This proves the test can observe a spill and that the
-  isolation works on that platform. If no workload can prove it, stop and
-  record the gap.
+  with the platform-specific isolated directory from above. Use a private
+  test-only connection for this control; production open code must always set
+  `temp_store = MEMORY`. The workload must create a temporary file in that
+  directory. If it does not, increase the workload until it does. This proves
+  the test can observe a spill and that the isolation works on that platform.
+  If no workload can prove it, stop and record the gap.
 - Run the same workload through the production keyed path with
   `temp_store = MEMORY` in a child process with an empty isolated directory.
   Check that the directory stays empty during and after the workload. Check
@@ -370,12 +454,13 @@ change with compile flags or libraries.
   sidecar or key file.
 - Force an in-memory temporary allocation failure in an isolated child process.
   Prefer SQLite's `hard_heap_limit` setting if the pinned build supports it, so
-  the check works on Linux, macOS and Windows. Otherwise use a monitored
-  platform memory limit. Check that the operation returns the fixed error,
-  creates no temporary file, does not fall back to file storage or plaintext,
-  and leaves the database readable in a fresh process. If a platform cannot
-  force the allocation failure, record the gap and stop. Do not claim that the
-  memory-failure path is tested.
+  the check works on Linux, macOS and Windows. Set it after open and setup,
+  record the value, and let the child exit after the check. Otherwise use a
+  monitored platform memory limit. Check that the operation returns
+  `TempStoreFailed`, creates no temporary file, does not fall back to file
+  storage or plaintext, and leaves the database readable in a fresh process.
+  If a platform cannot force the allocation failure, record the gap and stop.
+  Do not claim that the memory-failure path is tested.
 - Assert compile options `TEMP_STORE=2` and `HAS_CODEC`. Stop if a compile
   option differs.
 
@@ -400,7 +485,9 @@ change with compile flags or libraries.
 - Two shared holders can coexist. If an exclusive holder has the lock, a shared
   open must return the fixed `InUse` error, "storage is in use", close its lock
   handle and make no database or sidecar change. The same fixed error applies
-  when an exclusive lock test attempt is blocked by a shared holder.
+  when an exclusive lock test attempt is blocked by a shared holder. Add a
+  private `#[cfg(test)]` lock helper for that exclusive attempt so the test
+  checks the fixed `InUse` mapping without adding a public migration API.
 - Add lock tests:
   - two shared opens coexist;
   - an exclusive lock attempt fails while a shared lock is held;
@@ -411,6 +498,9 @@ change with compile flags or libraries.
   - an existing valid `storage.lock` is reused, its marker bytes are not
     truncated, and its Unix mode is set to `0600`;
   - a symlinked or non-regular `storage.lock` is rejected with the fixed error.
+    On Unix, test a symlink. On Windows, test a directory at the lock path as
+    the non-regular case. Add a Windows symlink test only when the runner can
+    create symlinks; otherwise record the platform limit. Do not skip both.
 - Note that `storage.lock` remains in the data directory after a normal close.
   Update tests and docs that expected only the database file to remain.
 
@@ -425,7 +515,9 @@ change with compile flags or libraries.
   are not the SQLite magic text `SQLite format 3\0`, return the fixed
   `Unreadable` error without opening or changing the file. This keeps the
   helper from touching an encrypted store. Treat a missing file or an existing
-  empty file as a new plaintext database.
+  zero-byte file with no sidecars as a new plaintext database. If a sidecar
+  exists for a missing or zero-byte database, return fixed `Unreadable` without
+  changing files.
 - Set `cipher_log_level = NONE` and `temp_store = MEMORY`, and read both back,
   with the same order and fixed errors as the keyed path. Do not set a key and
   do not run key derivation or cipher format checks.
@@ -446,7 +538,8 @@ and the one annotated call in `core/src/lib.rs`. Check that clippy with
 
 Update core startup tests for the persistent lock file. Keep the checks that
 safe mode does not create the database or lock file, and that standard startup
-still opens a plaintext database.
+still opens a plaintext database. Run these core tests in the native macOS and
+Windows jobs in Step 7.
 
 ## Step 6: Move tests to keys and add at-rest and plaintext-reader tests
 
@@ -458,8 +551,16 @@ still opens a plaintext database.
   with a temporary data directory and fixed test key. Do not expose a public
   test-only helper or feature.
 - Move existing file storage tests to the keyed path with fixed test keys.
+- Migrate raw test fixtures and inspections. Tests such as
+  `newer_schema_file_is_not_modified` and
+  `read_only_newer_schema_returns_schema_too_new` must create encrypted
+  fixtures through a keyed test setup path or a raw connection with the test
+  key. Replace unkeyed `rusqlite::Connection::open` inspections with raw byte
+  checks or keyed test connections. Update empty-file, sidecar-permission,
+  rejected-insert and permissions tests to use encrypted fixtures and expect
+  the persistent `storage.lock`.
 - Do not add new production plaintext test paths. The only plaintext test path
-  is the private plaintext-reader compatibility helper below.
+  is the private plaintext-reader compatibility helper allowed by Step 0.
 - Add at-rest tests. Use marker strings in every message field. Check the raw
   database, WAL, shared-memory and journal files for markers and SQLite magic
   text after insert, update, delete, search and checkpoint. Check again after
@@ -475,37 +576,48 @@ still opens a plaintext database.
 The spike report requires slice 3 to test explicit no-write behavior, integrity
 checks and checkpoint behavior for a plaintext database read with the SQLCipher
 build and no key. The migration reader is not implemented until slice 5. Add
-these tests now with a private test-only helper inside `storage/src/` unit
-tests. The helper must not be public, must not be the legacy startup helper and
-must not be used by production code. Slice 5 moves the behavior into the
-private migration reader and keeps these tests.
+these tests now with the private test-only helper allowed by the Step 0 design
+amendment, inside `storage/src/` unit tests. The helper must not be public, must
+not be the legacy startup helper and must not be used by production code. Slice
+5 replaces it with the private migration reader and keeps these tests.
 
 Use a fixture with schema version 1, several messages and an FTS5 index. Add
 tests for:
 
 - **No-write read:** use a rollback-journal fixture and a read-only plaintext
   connection with no key through the private test helper. Read the schema
-  version, run SQLite `PRAGMA integrity_check`, read rows and search FTS5.
-  Require the schema version to stay unchanged and the schema objects, rows
-  and files to stay unchanged. Record the database bytes before and after and
-  require no change. Require no migration, no WAL or journal mode change, and
-  no new database, sidecar, key or lock files from this helper.
-- **Integrity checks:** a valid fixture passes SQLite `PRAGMA integrity_check`
-  and the FTS5 external-content integrity check with rank 1. A corrupted
-  fixture fails with the fixed `Unreadable` error, with no repair, overwrite or
-  automatic delete. Check that the database bytes do not change after either
-  check.
+  version, read rows and search FTS5 only. Do not run SQLite `PRAGMA
+  integrity_check` or the FTS5 integrity command on this connection. Require
+  the schema version to stay unchanged and the schema objects, rows and files
+  to stay unchanged. Record the database bytes before and after and require no
+  change. Require no migration, no WAL or journal mode change, and no new
+  database, sidecar, key or lock files from this helper.
+- **Integrity checks:** keep this separate from the no-write test. Run SQLite
+  `PRAGMA integrity_check` and the FTS5 external-content integrity command
+  with rank 1 through the plaintext helper. FTS5 `integrity-check` uses a
+  special `INSERT` command, and validation can reject a read-only connection or
+  merge index segments and write. Record the observed behavior on the pinned
+  build. Run a check that needs write access on a disposable copy, never on the
+  intact source fixture, and do not call it no-write. A valid fixture passes
+  both checks. A corrupted fixture fails with the fixed `Unreadable` error,
+  with no repair, overwrite or automatic delete. Record source-fixture bytes
+  before and after and require no change.
 - **Checkpoint success:** build a WAL-mode fixture with committed rows present
   in the WAL and automatic checkpointing disabled. Run
-  `PRAGMA wal_checkpoint(TRUNCATE)` through the plaintext test helper. Require
-  success, WAL truncation or removal, unchanged schema and data, and rows and
-  FTS5 matches still readable after close and reopen.
-- **Checkpoint busy or failure:** hold a read transaction that blocks the
-  checkpoint and use a zero busy timeout. Run
-  `PRAGMA wal_checkpoint(TRUNCATE)` through the helper. Require the fixed
-  `InUse` error, no WAL truncation, no swap or migration copy, and unchanged
-  schema and rows. A non-busy checkpoint failure maps to the fixed
-  `Unreadable` error and also stops without migration changes.
+  `PRAGMA wal_checkpoint(TRUNCATE)` through the plaintext test helper. Read the
+  returned `(busy, log, checkpointed)` row and require a zero busy value.
+  Require success, WAL truncation or removal, unchanged schema and data, and
+  rows and FTS5 matches still readable after close and reopen.
+- **Checkpoint busy or failure:** hold a read transaction on a separate
+  plaintext connection that blocks the checkpoint. Use a zero busy timeout on
+  the checkpoint connection. Run `PRAGMA wal_checkpoint(TRUNCATE)` through the
+  helper. Inspect both the SQLite result and the returned
+  `(busy, log, checkpointed)` row. A nonzero busy value or SQLite busy error
+  must return the fixed `InUse` error. Require no WAL truncation, no swap or
+  migration copy, and unchanged schema and rows. A non-busy checkpoint failure
+  maps to the fixed `Unreadable` error and also stops without migration
+  changes. Test both a returned busy row and an SQLite busy error if the build
+  can produce both.
 
 Run these tests on Linux, macOS and Windows with the native test jobs in
 Step 7.
@@ -514,12 +626,16 @@ Step 7.
 
 ### Native and Rust 1.89 checks
 
-- Add native macOS and Windows CI jobs for the storage tests, including the
-  plaintext-reader compatibility tests and lock tests. Use native runners with
-  the x86_64 architecture from the spike matrix, or record the actual runner OS
-  and architecture in the log if the runner label changes. Keep the existing
-  security crate cross-target checks. A Linux cross-target `cargo check` is not
-  a substitute.
+- Add native macOS and Windows CI jobs for the storage tests and the changed
+  core startup tests, including the plaintext-reader compatibility tests and
+  lock tests. Run at least `cargo test -p aethermail-storage --locked` and
+  `cargo test -p aethermail-core --locked`. Use native runners with the x86_64
+  architecture from the spike matrix, or record the actual runner OS and
+  architecture in the log if the runner label changes. On Windows, cover the
+  non-regular `storage.lock` case with a directory and add a symlink test only
+  when the runner can create symlinks; record the limit if it cannot. Keep the
+  existing security crate cross-target checks. A Linux cross-target `cargo
+  check` is not a substitute.
 - Add a Linux CI job with Rust 1.89.0 that runs the storage tests and workspace
   tests. Rust 1.89.0 is the workspace minimum version.
 - Review CI and release timeouts and caching for the longer vendored OpenSSL
@@ -527,13 +643,21 @@ Step 7.
 
 ### Syft SPDX check in CI and release
 
-- Use the same pinned `anchore/sbom-action` revision in CI and release. Do not
-  use an unpinned Syft version. Record the Syft version used by the action.
+- Use the same pinned `anchore/sbom-action` revision in CI and release. Set an
+  explicit `syft-version` input to the action revision's pinned default (Syft
+  v1.57.2 for action v0.24.4), or update both workflows and this plan if a
+  different pinned version is chosen. Record it. Do not rely on an unpinned
+  Syft version.
 - Keep the SBOM generation step before the build and scan the repository root
   with `path: .`. This lets Syft's Rust lockfile cataloger read `Cargo.lock`
-  while avoiding the build output directory. Do not scan only the built binary
-  or `target/`; a binary-only scan is not reliable for the bundled C libraries
-  and can miss or misreport the lockfile packages.
+  while avoiding build output. Do not scan only the built binary or `target/`;
+  a binary-only scan is not reliable for the bundled C libraries and can miss
+  or misreport the lockfile packages.
+- Require a clean tree with no `target/` directory during the scan. In CI, run
+  SBOM generation in a dedicated job or before any toolchain cache restore,
+  with Cargo cache disabled for that job. In release, keep caching disabled. Add
+  a step that fails if `target/` exists immediately before Syft runs. Do not
+  rely on step order alone.
 - Create `dist/` and generate `dist/aethermail-linux-x86_64.spdx.json` in SPDX
   JSON format in both CI and release, after checkout and before test or build
   steps. In release, keep it in `dist/` so it stays in checksums, signing and
@@ -550,19 +674,23 @@ Step 7.
   If Syft reports different names, update the script and this plan with the
   observed output and keep the exact lockfile version check. Do not weaken the
   check to a text search or accept a missing component.
-- Run the validation script in both CI and the release workflow as a slice 3
-  merge gate. A failure must stop the job. A missing SQLCipher or OpenSSL
-  package, or a version mismatch, is a merge stop condition.
+- Run the validation script immediately after SBOM generation, before test or
+  build steps, in both CI and the release workflow as a slice 3 merge gate. A
+  failure must stop the job. A missing SQLCipher or OpenSSL package, a version
+  mismatch or a target directory present during the scan is a merge stop
+  condition.
 
 ### Release packaging, signing and download-size checks
 
-- Copy `THIRD_PARTY_NOTICES.md` into `dist/` in the release workflow. Include it
-  in `SHA256SUMS`, the cosign signing loop and the uploaded release assets.
-  Confirm tagged source archives include the committed notice file and include
-  both `NOTICE` and `THIRD_PARTY_NOTICES.md` in any custom source archive.
-- Verify the release asset list includes the binary, SPDX SBOM, third-party
-  notice file, checksum file and Sigstore bundles. Verify checksums and verify
-  the cosign signatures for every signed file, including the notice and SBOM.
+- Copy `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` into `dist/` in the
+  release workflow. Include them in `SHA256SUMS`, the cosign signing loop and
+  the uploaded release assets. Confirm tagged source archives include the
+  committed files and include `LICENSE`, `NOTICE` and
+  `THIRD_PARTY_NOTICES.md` in any custom source archive.
+- Verify the release asset list includes the binary, SPDX SBOM, project
+  `LICENSE`, updated `NOTICE`, third-party notice file, checksum file and
+  Sigstore bundles. Verify checksums and verify the cosign signatures for every
+  signed file, including the notices and SBOM.
 - Measure the Linux release binary size and the compressed download/archive
   size. Compare with the spike report: 9,479,768 bytes (9.04 MiB) for the raw
   binary. Also check the user download size with the notice and SBOM attached.
@@ -581,11 +709,10 @@ Step 7.
   `Connection::key` and SQLCipher internal key state. Confirm the slice 3 code
   adds no `String`, `Debug`, `Display` or logging copy of the key. Confirm the
   literal buffer clears on success, error and drop.
-- Review SQLCipher memory options for the pinned 4.21.0 build. Check the default
-  and support for `PRAGMA cipher_memory_security`. Record the decision with
-  maintainers on whether to enable it in the cipher setup. If enabled, add it
-  to the setup order and tests and measure the impact. If not enabled, record
-  the reason. Do not claim full memory zeroization or protection from a
+- Confirm the `cipher_memory_security` decision recorded before Step 2 matches
+  the pinned 4.21.0 build. If enabled, confirm the Step 2 setup order, readback
+  and tests include it, and measure the impact. If disabled, confirm the reason
+  is recorded. Do not claim full memory zeroization or protection from a
   compromised user session, swap, hibernation or core dumps.
 - Record the review result in the change record. Add a test or review check
   that no key appears in errors, debug output, logs or related docs. Do not use
@@ -593,17 +720,27 @@ Step 7.
 
 ### Documentation updates
 
-- Update `storage/README.md`. State that the keyed open path exists, that the
-  temporary public unkeyed startup compatibility function is removed in slice
-  4, that the CLI is not wired to a key yet, and that the app store remains
-  plaintext until slice 4. Document `storage.lock`, `temp_store = MEMORY`, key
-  buffer clearing and the memory limitation.
+- Update `storage/README.md` and the Rust doc comments in `storage/src/lib.rs`
+  and `storage/src/database.rs`. State that the keyed open path exists, that
+  the temporary public unkeyed startup compatibility function is removed in
+  slice 4, that the CLI is not wired to a key yet, and that the app store
+  remains plaintext until slice 4. Document `storage.lock`,
+  `temp_store = MEMORY`, key buffer clearing and the memory limitation.
 - Update `docs/security/controls.md` with the implemented storage temporary-
   store and lock behavior, and state the memory trade-off. Large sorts,
   listings and FTS5 searches use more memory and can fail with a fixed error
   instead of writing temporary files. Do not call the user-visible store
   encrypted. Keep the `Encrypted storage` row as not implemented in the app
   until slice 4.
+- Update `docs/architecture/overview.md` so it no longer says the storage layer
+  has no encryption. State that `storage` has a keyed open path, while the app
+  still opens the plaintext startup path until slice 4.
+- Update `CHANGELOG.md` for the SQLCipher build, keyed storage open path, fixed
+  errors, lock, temporary-store behavior and third-party notices. Keep the
+  statement that the app store is unencrypted until slice 4.
+- Add the approved notice links from Step 1 to `README.md`,
+  `storage/README.md`, `docs/security/controls.md` and release notes. These
+  edits must not say the app store is encrypted.
 - Do not change `README.md`, `ROADMAP.md` or `docs/security/controls.md` to say
   the store is encrypted until startup and CLI wiring pass in slice 4.
 - Keep the description of key limits: the key is not recoverable if the OS
@@ -615,33 +752,42 @@ Step 7.
 - Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets
   --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and
   `cargo deny check`.
-- Run the storage tests on native Linux, macOS and Windows. Run the Rust 1.89.0
-  job. Run the Syft check and validation script.
+- Run the storage and changed core startup tests on native Linux, macOS and
+  Windows. Run the Rust 1.89.0 job. Run the Syft check from a tree with no
+  `target/` directory and run the validation script.
 - Run the repository check that only the core startup caller uses
-  `open_legacy_plaintext_for_startup`.
+  `open_legacy_plaintext_for_startup`. Review that the plaintext-reader helper
+  stays private and `#[cfg(test)]` inside `storage/src/`.
 - Check that no key, raw SQLite error text, OS error text, path or message
   content appears in errors, logs, test output or audit details.
+- Check that docs do not claim the app store is encrypted before slice 4 and
+  that the `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` links resolve.
 
 ## Stop conditions
 
 Stop and do not merge if any of these occurs:
 
-- the design note amendment is missing or rejected;
+- the design note amendment is missing, rejected or does not cover both
+  temporary helpers and their allowed callers;
 - licence, notice, OpenSSL provider or legal approval is missing, or the
   whole-binary notice review is incomplete;
 - a new package or licence appears outside the approved set;
-- native macOS or Windows storage tests fail or do not run;
+- native macOS or Windows storage or changed core startup tests fail or do not
+  run, or the Windows non-regular lock case is not tested;
 - the Rust 1.89.0 check fails;
-- the Syft SBOM check fails, is missing in CI or release, omits SQLCipher or
-  OpenSSL, or does not match the lockfile versions;
-- plaintext-reader compatibility tests fail, or the plaintext reader changes
-  schema, data or migrations instead of only checking or checkpointing as
-  specified;
+- the Syft SBOM check fails, is missing in CI or release, runs with `target/`
+  present, omits SQLCipher or OpenSSL, or does not match the lockfile versions;
+- plaintext-reader tests fail, no-write tests are mixed with integrity checks,
+  an integrity check changes the source fixture, or the reader changes schema,
+  data or migrations instead of only checking or checkpointing as specified;
 - another caller uses `open_legacy_plaintext_for_startup`, or another public
   unkeyed open helper is added, or the deprecated call allow appears outside
   the single core call;
 - the raw BLOB key test fails, or 32-byte passphrase keys still open the file;
-- keyed open changes an existing plaintext database or creates files;
+- keyed open overwrites an existing path, leaves partial files from a new
+  missing-file creation, accepts sidecars on a missing or zero-byte database,
+  or removes a pre-existing zero-byte file on failure;
+- keyed open changes an existing plaintext database or creates extra files;
 - a wrong-key open prints SQLCipher stderr lines, or any public error, debug
   output or log leaks raw SQLite text, raw OS text, path, key or message
   content;
@@ -649,8 +795,10 @@ Stop and do not merge if any of these occurs:
   per-platform temporary-directory control test cannot create a file, or
   memory failure falls back to file storage;
 - `storage.lock` is deleted, recreated, truncated or left unlocked while a
-  database is open, or lock contention does not return the fixed `InUse`;
+  database is open, or lock contention or a busy checkpoint does not return
+  the fixed `InUse`;
 - the memory review is missing, or docs claim encryption or memory protection
-  that does not exist;
+  that does not exist, or docs still omit the keyed path or contradiction
+  updates required in Step 8;
 - release packaging, signing or download-size review is rejected;
 - release build time or binary size is rejected by maintainers.
