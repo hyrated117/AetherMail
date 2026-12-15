@@ -11,7 +11,9 @@ All notable changes to this project are recorded in this file. The format follow
 - Cargo workspace with `aethermail-core`, `aethermail-security`,
   `aethermail-storage` and `aethermail-cli`.
 - SQLite storage crate with versioned migrations, a message repository, FTS5
-  search, account-scoped search and paginated mailbox listing.
+  search, account-scoped get, delete and search, and paginated mailbox listing.
+- Core storage guard that checks `mail.sync`, writes storage access audit events
+  and opens the local store in standard mode.
 - Built-in capability policy, local JSON Lines audit log and safe mode.
 - `SecretStore` interface for future native secret storage.
 - CLI commands `status`, `policy` and `audit`.
@@ -20,6 +22,8 @@ All notable changes to this project are recorded in this file. The format follow
 ### Security
 
 - Safe mode denies every capability.
+- Storage access checks `mail.sync` and writes an audit event before each read
+  or write.
 - AI (local and remote), plugins and telemetry are denied by default.
 - The SQLite store is unencrypted. Encryption remains roadmap work.
 - The audit log uses private permissions on Unix. It is not tamper-evident.

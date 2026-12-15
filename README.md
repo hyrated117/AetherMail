@@ -2,7 +2,7 @@
 
 Secure, AI-assisted email for the terminal. Built in Rust around a security-first core.
 
-> **Status: foundation slice with local storage.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, mail sync and the terminal UI are not implemented. The SQLite storage layer has migrations, account-scoped FTS5 search and paginated folder listing, but the CLI does not open it. Do not use it with a real mailbox.
+> **Status: foundation slice with local storage.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, mail sync and the terminal UI are not implemented. The core opens the SQLite store in standard mode through a policy and audit guard. The CLI has no storage commands yet. Do not use it with a real mailbox.
 
 ## What works now
 
@@ -10,9 +10,10 @@ Secure, AI-assisted email for the terminal. Built in Rust around a security-firs
 - A Rust workspace with `aethermail-core`, `aethermail-security`,
   `aethermail-storage` and `aethermail-cli`.
 - A local SQLite storage layer with versioned migrations, a message repository,
-  account-scoped FTS5 search and paginated folder listing. The CLI does not
-  open it yet.
-- Built-in capability policy. Core mail capabilities are allowed; all AI, plugins and telemetry are denied by default.
+  account-scoped records, FTS5 search and paginated folder listing. The core
+  opens it in standard mode through a policy and audit guard. The CLI has no
+  storage commands yet.
+- Built-in capability policy. Core mail capabilities are allowed; storage access checks `mail.sync`. All AI, plugins and telemetry are denied by default.
 - A local append-only audit log in JSON Lines format.
 - `--safe-mode`: denies every capability, including mail and AI.
 - A `SecretStore` interface. There is no production secret-store backend yet.

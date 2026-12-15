@@ -8,7 +8,9 @@ This crate is the local SQLite storage layer for AetherMail AI. It contains:
 - a `MessageRepository` with `insert`, `get`, `delete`, `search` and `list`.
 
 It does not contain mail transport, OAuth, AI, policy decisions or audit
-logging. The CLI does not open this crate yet.
+logging. The core storage guard checks policy and writes audit events before
+it calls this crate. The CLI has no storage commands yet and does not call this
+crate directly.
 
 ## Security boundary
 
@@ -18,9 +20,10 @@ files are also set to mode `0600`. A symlinked or non-regular database path is
 rejected. These measures do not replace encryption. Do not store real mail in
 this store until encrypted storage is implemented.
 
-Callers must check the policy and write the required audit event before they
-use this crate. The storage layer does not make policy decisions and does not
-write audit events.
+The core storage guard is the only production caller. It checks policy and
+writes the required audit event before it uses this crate. The storage layer
+does not make policy decisions and does not write audit events. Do not call this
+crate directly from a client.
 
 ## Schema
 
@@ -52,6 +55,11 @@ exist. Pass that cursor to read the next page. The cursor points at the last
 returned message, so new messages do not shift later pages. Use UTC RFC 3339
 values for `received_at` so text order matches time order.
 
+## Get and delete
+
+`MessageRepository::get` and `MessageRepository::delete` take an account ID
+and a message ID. They only read or remove a message in that account.
+
 ## Tests
 
 ```sh
@@ -59,7 +67,8 @@ cargo test -p aethermail-storage
 ```
 
 The tests cover migrations and idempotence, schema-too-new rejection without
-modification, insert/get/delete, account-scoped FTS5 search, snippets, limits,
+modification, account-scoped insert/get/delete, account-scoped FTS5 search,
+snippets, limits,
 quoted input, paginated folder listing, tie ordering, empty pages, exact page
 boundaries, new messages between pages, the 100-row limit, index updates,
 deletion, file persistence, private file permissions, existing sidecar
