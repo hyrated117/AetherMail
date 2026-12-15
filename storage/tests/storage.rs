@@ -61,6 +61,31 @@ fn page_ids(page: &MailboxPage) -> Vec<&str> {
         .collect()
 }
 
+#[cfg(unix)]
+fn sidecar(path: &Path, suffix: &str) -> PathBuf {
+    let mut sidecar = path.as_os_str().to_os_string();
+    sidecar.push(suffix);
+    PathBuf::from(sidecar)
+}
+
+#[cfg(unix)]
+fn file_mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::metadata(path)
+        .expect("read metadata")
+        .permissions()
+        .mode()
+        & 0o777
+}
+
+#[cfg(unix)]
+fn set_file_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("set file permissions");
+}
+
 #[test]
 fn insert_get_and_delete_round_trip() {
     let database = Database::open_in_memory().expect("open database");
@@ -514,8 +539,6 @@ fn database_file_persists_across_reopen() {
 #[cfg(unix)]
 #[test]
 fn database_file_uses_private_permissions() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = TestDir::new("permissions");
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("aethermail.sqlite");
@@ -526,25 +549,12 @@ fn database_file_uses_private_permissions() {
         .insert(&message("m1", "Subject", "Body"))
         .expect("insert message");
 
-    let mode = fs::metadata(&path)
-        .expect("read database metadata")
-        .permissions()
-        .mode()
-        & 0o777;
-    assert_eq!(mode, 0o600);
+    assert_eq!(file_mode(&path), 0o600);
 
     for suffix in ["-wal", "-shm"] {
-        let mut sidecar = path.as_os_str().to_os_string();
-        sidecar.push(suffix);
-        let sidecar = PathBuf::from(sidecar);
-        if sidecar.exists() {
-            let mode = fs::metadata(&sidecar)
-                .expect("read sidecar metadata")
-                .permissions()
-                .mode()
-                & 0o777;
-            assert_eq!(mode, 0o600, "{}", sidecar.display());
-        }
+        let sidecar = sidecar(&path, suffix);
+        assert!(sidecar.is_file(), "{}", sidecar.display());
+        assert_eq!(file_mode(&sidecar), 0o600, "{}", sidecar.display());
     }
 }
 
@@ -570,16 +580,14 @@ fn symlinked_database_is_rejected() {
 #[cfg(unix)]
 #[test]
 fn existing_sidecar_files_use_private_permissions() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = TestDir::new("sidecar");
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("aethermail.sqlite");
-    let wal = dir.path().join("aethermail.sqlite-wal");
+    let wal = sidecar(&path, "-wal");
     fs::write(&path, "").expect("write database file");
     fs::write(&wal, "").expect("write wal file");
     for file in [&path, &wal] {
-        fs::set_permissions(file, fs::Permissions::from_mode(0o644)).expect("set permissions");
+        set_file_mode(file, 0o644);
     }
 
     let database = Database::open(&path).expect("open database");
@@ -589,12 +597,39 @@ fn existing_sidecar_files_use_private_permissions() {
         .expect("insert message");
 
     for file in [&path, &wal] {
-        let mode = fs::metadata(file)
-            .expect("read metadata")
-            .permissions()
-            .mode()
-            & 0o777;
-        assert_eq!(mode, 0o600, "{}", file.display());
+        assert_eq!(file_mode(file), 0o600, "{}", file.display());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn sidecar_files_created_after_open_are_restricted() {
+    let dir = TestDir::new("new-sidecars");
+    fs::create_dir_all(dir.path()).expect("create test directory");
+    let path = dir.path().join("aethermail.sqlite");
+
+    let database = Database::open(&path).expect("open database");
+    database
+        .messages()
+        .insert(&message("m1", "Subject", "Body"))
+        .expect("insert message");
+
+    let wal = sidecar(&path, "-wal");
+    let shm = sidecar(&path, "-shm");
+    let journal = sidecar(&path, "-journal");
+    fs::write(&journal, "").expect("create journal sidecar");
+    for file in [&wal, &shm, &journal] {
+        set_file_mode(file, 0o644);
+    }
+
+    let page = database
+        .messages()
+        .list("account-1", "INBOX", 10, None)
+        .expect("list messages");
+    assert_eq!(page.messages.len(), 1);
+
+    for file in [&wal, &shm, &journal] {
+        assert_eq!(file_mode(file), 0o600, "{}", file.display());
     }
 }
 

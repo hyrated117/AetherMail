@@ -3,7 +3,7 @@
 
 //! SQLite connection setup and migration application.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -15,12 +15,14 @@ use crate::migrations::{MIGRATIONS, Migration, latest_version};
 /// Local SQLite database.
 ///
 /// The database is not encrypted. On Unix, the database file is created with
-/// mode 0600 or set to mode 0600 before SQLite opens it. Existing sidecar files
-/// are also set to mode 0600. A symlinked or non-regular database path is
+/// mode 0600 or set to mode 0600 before SQLite opens it. Sidecar files (WAL,
+/// shared-memory and journal) are set to mode 0600 before open and after each
+/// storage operation. A symlinked or non-regular database or sidecar path is
 /// rejected.
 #[derive(Debug)]
 pub struct Database {
     connection: Connection,
+    path: Option<PathBuf>,
 }
 
 impl Database {
@@ -33,18 +35,21 @@ impl Database {
         let path = path.as_ref();
         prepare_database_file(path)?;
         let connection = Connection::open(path)?;
-        Self::from_connection(connection)
+        Self::from_connection(connection, Some(path))
     }
 
     /// Open an in-memory database and apply migrations. Used by tests.
     pub fn open_in_memory() -> Result<Self, StorageError> {
-        Self::from_connection(Connection::open_in_memory()?)
+        Self::from_connection(Connection::open_in_memory()?, None)
     }
 
-    fn from_connection(connection: Connection) -> Result<Self, StorageError> {
+    fn from_connection(connection: Connection, path: Option<&Path>) -> Result<Self, StorageError> {
         connection.busy_timeout(Duration::from_secs(5))?;
 
-        let mut database = Self { connection };
+        let mut database = Self {
+            connection,
+            path: path.map(Path::to_path_buf),
+        };
         database.migrate()?;
 
         // Set the journal mode after migration so a rejected schema is not
@@ -55,6 +60,7 @@ impl Database {
         database
             .connection
             .pragma_update(None, "synchronous", "NORMAL")?;
+        database.restrict_sidecars()?;
         Ok(database)
     }
 
@@ -85,19 +91,34 @@ impl Database {
                 .map_err(|source| migration_error(migration, source))?;
         }
 
+        self.restrict_sidecars()?;
         Ok(())
     }
 
     /// Current schema version stored in `PRAGMA user_version`.
     pub fn schema_version(&self) -> Result<i64, StorageError> {
-        self.connection
+        let result = self
+            .connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
-            .map_err(StorageError::from)
+            .map_err(StorageError::from);
+        self.restrict_sidecars()?;
+        result
+    }
+
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.connection
+    }
+
+    pub(crate) fn restrict_sidecars(&self) -> Result<(), StorageError> {
+        if let Some(path) = &self.path {
+            restrict_sidecar_permissions(path)?;
+        }
+        Ok(())
     }
 
     /// Access the message repository.
     pub fn messages(&self) -> MessageRepository<'_> {
-        MessageRepository::new(&self.connection)
+        MessageRepository::new(self)
     }
 }
 
@@ -108,15 +129,26 @@ fn migration_error(migration: &Migration, source: rusqlite::Error) -> StorageErr
     }
 }
 
+const SIDECAR_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
+
 /// Prepare the database file and any existing sidecar files.
 fn prepare_database_file(path: &Path) -> Result<(), std::io::Error> {
     prepare_file(path, true)?;
-    for suffix in ["-wal", "-shm", "-journal"] {
-        let mut sidecar = path.as_os_str().to_os_string();
-        sidecar.push(suffix);
-        prepare_file(Path::new(&sidecar), false)?;
+    restrict_sidecar_permissions(path)
+}
+
+/// Check sidecar files and restrict their permissions.
+fn restrict_sidecar_permissions(path: &Path) -> Result<(), std::io::Error> {
+    for suffix in SIDECAR_SUFFIXES {
+        prepare_file(&sidecar_path(path, suffix), false)?;
     }
     Ok(())
+}
+
+fn sidecar_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut sidecar = path.as_os_str().to_os_string();
+    sidecar.push(suffix);
+    PathBuf::from(sidecar)
 }
 
 /// Check one path and restrict its permissions.

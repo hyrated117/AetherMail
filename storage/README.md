@@ -15,10 +15,12 @@ crate directly.
 ## Security boundary
 
 The database is **not encrypted**. On Unix, the database file is created with
-mode `0600` or set to mode `0600` before SQLite opens it. Existing sidecar
-files are also set to mode `0600`. A symlinked or non-regular database path is
-rejected. These measures do not replace encryption. Do not store real mail in
-this store until encrypted storage is implemented.
+mode `0600` or set to mode `0600` before SQLite opens it. Sidecar files are
+checked and set to mode `0600` before open and after each storage operation.
+This includes WAL, shared-memory and journal files created later. A symlinked
+or non-regular database or sidecar path is rejected. These measures do not
+replace encryption. Do not store real mail in this store until encrypted
+storage is implemented.
 
 The core storage guard is the only production caller. It checks policy and
 writes the required audit event before it uses this crate. The storage layer
@@ -69,8 +71,8 @@ cargo test -p aethermail-storage
 
 The tests cover migrations and idempotence, schema-too-new rejection without
 modification, account-scoped insert/get/delete, account-scoped FTS5 search,
-snippets, limits,
-quoted input, paginated folder listing, tie ordering, empty pages, exact page
-boundaries, new messages between pages, the 100-row limit, index updates,
-deletion, file persistence, private file permissions, existing sidecar
-permissions, symlink rejection and non-regular path rejection.
+snippets, limits, quoted input, paginated folder listing, tie ordering, empty
+pages, exact page boundaries, new messages between pages, the 100-row limit,
+index updates, deletion, file persistence, private file permissions, sidecar
+permissions before and after open, symlink rejection and non-regular path
+rejection.
