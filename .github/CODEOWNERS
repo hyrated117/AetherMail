@@ -1,0 +1,4 @@
+# Default code owner for every path: the Project Owner.
+# Enable "Require review from Code Owners" in branch protection to enforce it.
+# Update this handle if ownership changes; see GOVERNANCE.md.
+* @hyrated117

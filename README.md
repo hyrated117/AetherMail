@@ -1,0 +1,62 @@
+# AetherMail AI
+
+Secure, AI-assisted email for the terminal. Built in Rust around a security-first core.
+
+> **Status: foundation slice.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, local mail storage and the terminal UI are not implemented. Do not use it with a real mailbox.
+
+## What works now
+
+- Apache-2.0 licence, DCO contribution process and BDFL governance.
+- A Rust workspace with `aethermail-core`, `aethermail-security` and `aethermail-cli`.
+- Built-in capability policy. Core mail capabilities are allowed; all AI, plugins and telemetry are denied by default.
+- A local append-only audit log in JSON Lines format.
+- `--safe-mode`: denies every capability, including mail and AI.
+- A `SecretStore` interface. There is no production secret-store backend yet.
+
+## Quick start
+
+Rust stable (edition 2024, minimum Rust 1.88) is required.
+
+```sh
+cargo run -p aethermail-cli -- status
+cargo run -p aethermail-cli -- --safe-mode status
+cargo run -p aethermail-cli -- policy
+cargo run -p aethermail-cli -- audit --limit 10
+cargo test --workspace --all-targets --locked
+```
+
+The audit log lives in the platform data directory under `aethermail/audit.jsonl` (`~/.local/share/aethermail/` on Linux, `~/Library/Application Support/aethermail/` on macOS, `%LOCALAPPDATA%\aethermail\` on Windows). Set `AETHERMAIL_DATA_DIR` to override it. On Unix, a new data directory uses mode `0700` and the log file uses mode `0600`.
+
+## Policy decisions
+
+These are built-in decisions, not a feature list:
+
+| Capability  | Standard | Safe mode |
+| ----------- | -------- | --------- |
+| `mail.sync` | allow    | deny      |
+| `mail.send` | allow    | deny      |
+| `ai.local`  | deny     | deny      |
+| `ai.cloud`  | deny     | deny      |
+| `plugins`   | deny     | deny      |
+| `telemetry` | deny     | deny      |
+
+## Repository layout
+
+- `core/`, `security/`, `cli/`: current workspace members.
+- `storage/`, `mail/`, `ai/`, `search/`, `localization/`, `sdk/`: planned layers with README notes only. They contain no implementation yet.
+- `desktop/`, `mobile/`, `web/`: future clients. Not started.
+- `docs/`, `tests/`, `infrastructure/`: documentation, future cross-layer tests and operational assets.
+
+See [docs/architecture/overview.md](docs/architecture/overview.md) for the frozen layer boundaries.
+
+## Security status
+
+Do not treat this slice as production ready. It has no end-to-end encryption and makes no enterprise compliance claim. See [docs/security/controls.md](docs/security/controls.md) for the exact status of each required control. The local audit log is append-only by convention, not tamper-evident against a local user with file access.
+
+## Contributing
+
+Contributions use the Developer Certificate of Origin (DCO). Sign off every commit with `git commit -s`. You keep copyright in your contributions. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [GOVERNANCE.md](GOVERNANCE.md).
+
+## Licence and trademarks
+
+Code is licensed under [Apache-2.0](LICENSE). The AetherMail AI name and logo are project trademarks and are not licensed under Apache-2.0. See [TRADEMARKS.md](TRADEMARKS.md).

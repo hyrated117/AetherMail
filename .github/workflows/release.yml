@@ -1,0 +1,85 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, sign and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache: "false"
+
+      - name: Prepare output directory
+        run: mkdir -p dist
+
+      - name: Generate SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist/aethermail-linux-x86_64.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Test
+        run: cargo test --workspace --all-targets --locked
+
+      - name: Check dependency policy
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          rust-version: "1.88.0"
+          command: check
+
+      - name: Build release binary
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p aethermail-cli
+          cp target/release/aethermail dist/aethermail-linux-x86_64
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Create checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum aethermail-linux-x86_64 aethermail-linux-x86_64.spdx.json > SHA256SUMS
+
+      - name: Sign artifacts
+        run: |
+          set -euo pipefail
+          for file in dist/aethermail-linux-x86_64 dist/aethermail-linux-x86_64.spdx.json dist/SHA256SUMS; do
+            cosign sign-blob --yes --bundle "${file}.sigstore.json" "${file}" < /dev/null
+          done
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* --title "AetherMail AI ${TAG}" --generate-notes --verify-tag
+          fi
