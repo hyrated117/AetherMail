@@ -698,6 +698,37 @@ fn non_regular_sidecars_created_after_open_are_rejected() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn rejected_insert_does_not_persist() {
+    let dir = TestDir::new("rejected-insert");
+    fs::create_dir_all(dir.path()).expect("create test directory");
+    let path = dir.path().join("aethermail.sqlite");
+
+    {
+        let database = Database::open(&path).expect("open database");
+        let journal = sidecar(&path, "-journal");
+        fs::create_dir(&journal).expect("create journal sidecar directory");
+
+        assert_invalid_input(
+            database
+                .messages()
+                .insert(&message("m1", "Subject", "Body")),
+            "-journal",
+        );
+        fs::remove_dir(&journal).expect("remove journal sidecar directory");
+    }
+
+    let database = Database::open(&path).expect("reopen database");
+    assert!(
+        database
+            .messages()
+            .get("account-1", "m1")
+            .expect("get rejected message")
+            .is_none()
+    );
+}
+
 #[test]
 fn newer_schema_file_is_not_modified() {
     let dir = TestDir::new("schema");

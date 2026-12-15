@@ -16,11 +16,12 @@ crate directly.
 
 The database is **not encrypted**. On Unix, the database file is created with
 mode `0600` or set to mode `0600` before SQLite opens it. Sidecar files are
-checked and set to mode `0600` before open and after each storage operation.
-This includes WAL, shared-memory and journal files created later. A symlinked
-or non-regular database or sidecar path is rejected. These measures do not
-replace encryption. Do not store real mail in this store until encrypted
-storage is implemented.
+checked and set to mode `0600` before open, before each storage operation and
+after each storage operation. This includes WAL, shared-memory and journal
+files created later. A tampered sidecar blocks the operation before it runs. A
+symlinked or non-regular database or sidecar path is rejected. These measures
+do not replace encryption. Do not store real mail in this store until
+encrypted storage is implemented.
 
 The core storage guard is the only production caller. It checks policy and
 writes the required audit event before it uses this crate. The storage layer

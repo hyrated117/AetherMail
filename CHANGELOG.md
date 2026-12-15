@@ -26,8 +26,10 @@ All notable changes to this project are recorded in this file. The format follow
   or write.
 - A workspace test fails if any crate except `aethermail-core` depends directly
   on `aethermail-storage`.
-- SQLite sidecar files created after open, including WAL, shared-memory and
-  journal files, are checked and restricted to mode `0600` on Unix.
+- SQLite sidecar files, including WAL, shared-memory and journal files, are
+  checked and restricted to mode `0600` on Unix before open, before each
+  storage operation and after each storage operation. A tampered sidecar
+  blocks reads and writes.
 - AI (local and remote), plugins and telemetry are denied by default.
 - The SQLite store is unencrypted. Encryption remains roadmap work.
 - The audit log uses private permissions on Unix. It is not tamper-evident.
