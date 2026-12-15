@@ -16,7 +16,7 @@ message records.
 | Token rotation | Not implemented | No tokens are requested or stored. Rotation will depend on what each provider supports. |
 | Native secret storage | Interface only | The `SecretStore` trait and redacted value type exist in `security/`. No production backend exists and no command reads or writes secrets. |
 | Encrypted storage | Roadmap | Not implemented. The SQLite storage layer exists and is unencrypted. Do not store real mail until encryption is added. |
-| Storage file permissions | Implemented, Unix only | The database and its WAL, shared-memory and journal sidecar files are set to mode `0600` before open and after storage operations. This does not encrypt the data. |
+| Storage file permissions | Implemented, Unix only | The database and its WAL, shared-memory and journal sidecar files are checked and set to mode `0600` before opening, before each storage operation and after storage operations. A tampered sidecar blocks the operation. This does not encrypt the data. |
 | Storage account scoping | Implemented, core guard | `MessageRepository::search`, `list`, `get` and `delete` filter by account; listing also filters by folder. Core storage calls audit the account. The CLI has no storage commands yet. |
 | Storage policy and audit gate | Implemented, core guard | Core checks `mail.sync` before opening storage and before each read or write. It appends `storage_opened`, `storage_read`, `storage_write` or `storage_denied` events. A workspace test fails if any other crate depends directly on `aethermail-storage`. The CLI has no storage commands yet. |
 | Capability-based plugins | Not implemented | Capability identifiers and built-in deny-by-default policy decisions exist. There is no plugin loader. |

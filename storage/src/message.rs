@@ -130,6 +130,7 @@ impl<'a> MessageRepository<'a> {
 
     /// Insert one message and update the FTS5 index through the database trigger.
     pub fn insert(&self, message: &NewMessage) -> Result<(), StorageError> {
+        self.database.restrict_sidecars()?;
         self.database.connection().execute(
             "INSERT INTO messages (
                 id, account_id, folder, remote_uid, subject, sender, recipients, body, received_at, is_read
@@ -152,6 +153,7 @@ impl<'a> MessageRepository<'a> {
 
     /// Read one message in one account by local identifier.
     pub fn get(&self, account_id: &str, id: &str) -> Result<Option<StoredMessage>, StorageError> {
+        self.database.restrict_sidecars()?;
         let message = self
             .database
             .connection()
@@ -188,6 +190,7 @@ impl<'a> MessageRepository<'a> {
     /// Returns `true` when a row was deleted. The FTS5 index is updated by the
     /// database trigger.
     pub fn delete(&self, account_id: &str, id: &str) -> Result<bool, StorageError> {
+        self.database.restrict_sidecars()?;
         let changed = self.database.connection().execute(
             "DELETE FROM messages WHERE account_id = ?1 AND id = ?2",
             params![account_id, id],
@@ -207,6 +210,7 @@ impl<'a> MessageRepository<'a> {
         query: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>, StorageError> {
+        self.database.restrict_sidecars()?;
         let limit = limit.min(MAX_LIMIT);
         if limit == 0 {
             return Ok(Vec::new());
@@ -259,6 +263,7 @@ impl<'a> MessageRepository<'a> {
         limit: usize,
         cursor: Option<&MailboxCursor>,
     ) -> Result<MailboxPage, StorageError> {
+        self.database.restrict_sidecars()?;
         let limit = limit.min(MAX_LIMIT);
         if limit == 0 {
             return Ok(MailboxPage {

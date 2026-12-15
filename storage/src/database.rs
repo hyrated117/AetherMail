@@ -16,9 +16,9 @@ use crate::migrations::{MIGRATIONS, Migration, latest_version};
 ///
 /// The database is not encrypted. On Unix, the database file is created with
 /// mode 0600 or set to mode 0600 before SQLite opens it. Sidecar files (WAL,
-/// shared-memory and journal) are set to mode 0600 before open and after each
-/// storage operation. A symlinked or non-regular database or sidecar path is
-/// rejected.
+/// shared-memory and journal) are set to mode 0600 before open, before each
+/// storage operation and after each storage operation. A symlinked or
+/// non-regular database or sidecar path is rejected.
 #[derive(Debug)]
 pub struct Database {
     connection: Connection,
@@ -97,6 +97,7 @@ impl Database {
 
     /// Current schema version stored in `PRAGMA user_version`.
     pub fn schema_version(&self) -> Result<i64, StorageError> {
+        self.restrict_sidecars()?;
         let result = self
             .connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
