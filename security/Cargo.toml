@@ -13,11 +13,16 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+test-keys = []
+
 [dependencies]
+getrandom = { workspace = true }
 keyring-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 time = { workspace = true }
+zeroize = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { workspace = true }

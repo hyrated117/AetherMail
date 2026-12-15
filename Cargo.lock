@@ -38,12 +38,14 @@ name = "aethermail-security"
 version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
+ "getrandom",
  "keyring-core",
  "serde",
  "serde_json",
  "time",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
+ "zeroize",
 ]
 
 [[package]]

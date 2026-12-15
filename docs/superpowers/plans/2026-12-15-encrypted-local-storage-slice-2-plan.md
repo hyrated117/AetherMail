@@ -1,9 +1,10 @@
 # Encrypted Local Storage Slice 2 Key Contract and Metadata Implementation Plan
 
-Status: Plan only. Do not implement until approved. This plan defines the key
-contract that slice 3 needs and the key identifier and audit metadata that the
-design rollout assigns to slice 2. It does not change code, dependencies, the
-lockfile, notices, storage behavior or any slice 3 entry gate.
+Status: Approved by the Project Owner (@hyrated117) on 2026-12-15 and
+implemented in the `security` crate. This plan defines the key contract that
+slice 3 needs and the key identifier and audit metadata that the design rollout
+assigns to slice 2. It does not authorize changes to storage, core, CLI, notices
+or any other slice 3 entry gate.
 
 Date: 2026-12-15
 
@@ -334,9 +335,10 @@ Rules:
   here.
 - `read_storage_key_id(path)` returns `Ok(None)` only when the path is missing.
   For an existing path, reject a symbolic link or non-regular file with fixed
-  `KeyError::InvalidKeyIdPath`. On Unix, ensure the regular file has mode
-  `0600` before reading. Read the exact text and decode it. Do not create or
-  change the identifier file on this path.
+  `KeyError::InvalidKeyIdPath`. On Unix, tighten an existing regular file to
+  mode `0600` through the opened file handle before reading. Read at most the
+  exact identifier length and decode it. Do not create, replace or rewrite the
+  identifier file on this path.
 - `create_storage_key_id(path, id)` creates a new file with create-new
   semantics and mode `0600` on Unix. Never truncate, overwrite or recreate an
   existing path. Reject an existing file, symbolic link or non-regular path
@@ -607,7 +609,7 @@ Stop and report before merging if any of these occurs:
 
 ## What this plan does not do
 
-- It does not implement any code or dependency change now.
+- It does not add storage encryption, SQLite open changes or startup wiring.
 - It does not start slice 3 or mark any slice 3 entry gate approved.
 - It does not open a database, use the real OS credential store or change
   storage behavior.

@@ -4,8 +4,10 @@
 //! Local append-only audit log.
 //!
 //! Events are JSON Lines records with a UTC timestamp, an action and a short
-//! detail string. Callers must never put secrets, tokens, message bodies,
-//! attachment contents or full email addresses in the detail.
+//! detail string. Key and migration details contain only format version,
+//! schema version, counts and outcomes. Callers must never put a key, key
+//! identifier, secret, token, message body, attachment content, search term,
+//! full path or full email address in the detail.
 //!
 //! On Unix, the log file is created with mode 0600, and a symlinked data
 //! directory or log file is rejected. The log is append-only by convention:
@@ -39,6 +41,16 @@ pub enum AuditAction {
     StorageWrite,
     /// A storage operation was denied by policy.
     StorageDenied,
+    /// A database key operation failed.
+    KeyFailure,
+    /// A storage migration could not start.
+    MigrationBlocked,
+    /// A storage migration started.
+    MigrationStarted,
+    /// A storage migration completed.
+    MigrationCompleted,
+    /// A storage migration failed.
+    MigrationFailed,
 }
 
 impl AuditAction {
@@ -50,6 +62,11 @@ impl AuditAction {
             Self::StorageRead => "storage_read",
             Self::StorageWrite => "storage_write",
             Self::StorageDenied => "storage_denied",
+            Self::KeyFailure => "key_failure",
+            Self::MigrationBlocked => "migration_blocked",
+            Self::MigrationStarted => "migration_started",
+            Self::MigrationCompleted => "migration_completed",
+            Self::MigrationFailed => "migration_failed",
         }
     }
 }
@@ -67,7 +84,10 @@ pub struct AuditEvent {
     pub timestamp: String,
     /// The action that occurred.
     pub action: AuditAction,
-    /// Short context. Must not contain secrets or message content.
+    /// Short context. Key and migration details contain only format version,
+    /// schema version, counts and outcomes. Must not contain a key, key
+    /// identifier, message content, search term, full path or other sensitive
+    /// data.
     pub detail: String,
 }
 
@@ -293,6 +313,26 @@ mod tests {
     impl Drop for TestDir {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn new_key_and_migration_actions_have_stable_names_and_json() {
+        let cases = [
+            (AuditAction::KeyFailure, "key_failure"),
+            (AuditAction::MigrationBlocked, "migration_blocked"),
+            (AuditAction::MigrationStarted, "migration_started"),
+            (AuditAction::MigrationCompleted, "migration_completed"),
+            (AuditAction::MigrationFailed, "migration_failed"),
+        ];
+
+        for (action, text) in cases {
+            assert_eq!(action.as_str(), text);
+            assert_eq!(action.to_string(), text);
+            let json = serde_json::to_string(&action).expect("encode audit action");
+            assert_eq!(json, format!("\"{text}\""));
+            let decoded: AuditAction = serde_json::from_str(&json).expect("decode audit action");
+            assert_eq!(decoded, action);
         }
     }
 
