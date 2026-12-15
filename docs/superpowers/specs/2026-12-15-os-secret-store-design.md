@@ -1,5 +1,10 @@
 # OS Secret Store Design
 
+- 2026-12-15: The encrypted storage slice 2 key contract changes `SecretValue`
+  to own a zeroizing Rust string buffer. Copies made by an OS backend, platform
+  library, allocator, swap, hibernation, core dump or crash dump are still
+  outside the guarantee.
+
 ## Intent
 
 Implement the local secret-storage backend for the existing `SecretStore` trait
@@ -23,8 +28,10 @@ the operating system's protection.
 - No core startup wiring, CLI commands, OAuth or mail callers.
 - No encrypted secret file, passphrase, fallback store or file format.
 - No new audit events for secret access in this slice.
-- No memory zeroization guarantee. The current `SecretValue` documentation
-  stays accurate.
+- No guarantee for copies made by an OS backend, platform library, allocator,
+  swap, hibernation, core dump or crash dump. After the slice 2 key contract,
+  `SecretValue` owns a zeroizing Rust string buffer; the change-record note
+  above records that update.
 - No changes to policy, SQLite storage or client boundaries.
 
 ## Constraints

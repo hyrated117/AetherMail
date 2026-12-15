@@ -11,6 +11,7 @@ use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use keyring_core::{CredentialStore, Entry as KeyringEntry, Error as KeyringError};
+use zeroize::Zeroizing;
 
 const SERVICE_NAME: &str = "AetherMail AI";
 const DENIED_DETAIL: &str = "operating system denied access to the credential store";
@@ -60,23 +61,43 @@ impl fmt::Display for SecretId {
 /// A secret value that is redacted from debug output.
 ///
 /// The value is not serializable. Backends must not write it to logs, audit
-/// events or error messages. This type does not guarantee memory zeroization.
-#[derive(Clone, PartialEq, Eq)]
-pub struct SecretValue(String);
+/// events or error messages. The owned Rust string buffer clears on drop.
+/// Copies made by an OS backend, platform library, allocator, swap,
+/// hibernation, core dump or crash dump are not covered. This type does not
+/// guarantee full memory protection.
+pub struct SecretValue(Zeroizing<String>);
 
 impl SecretValue {
     /// Wrap a secret value.
     pub fn new(value: impl Into<String>) -> Self {
-        Self(value.into())
+        Self(Zeroizing::new(value.into()))
+    }
+
+    pub(crate) fn from_zeroizing(value: Zeroizing<String>) -> Self {
+        Self(value)
     }
 
     /// Expose the secret to a backend or protocol implementation.
     ///
     /// Call this only at the point where the value is needed.
     pub fn expose(&self) -> &str {
-        &self.0
+        self.0.as_str()
     }
 }
+
+impl Clone for SecretValue {
+    fn clone(&self) -> Self {
+        Self::new(self.expose().to_owned())
+    }
+}
+
+impl PartialEq for SecretValue {
+    fn eq(&self, other: &Self) -> bool {
+        self.expose() == other.expose()
+    }
+}
+
+impl Eq for SecretValue {}
 
 impl fmt::Debug for SecretValue {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -156,7 +177,7 @@ impl OsSecretStore {
     }
 
     #[cfg(test)]
-    fn with_store(store: Arc<CredentialStore>) -> Self {
+    pub(crate) fn with_store(store: Arc<CredentialStore>) -> Self {
         Self {
             store,
             lock: Mutex::new(()),

@@ -9,6 +9,10 @@ before then.
   records the two temporary plaintext exceptions in “Encryption boundary and
   storage behavior”. Slice 4 removes the startup exception. Slice 5 removes the
   test-helper exception.
+- 2026-12-15: Slice 2 key contract approved and implemented in the `security`
+  crate. It adds the database key type, key identifier metadata, zeroizing
+  secret text and key and migration audit action names. Storage and startup stay
+  unwired.
 
 ## Intent
 
@@ -156,10 +160,10 @@ and the operating-system credential store instead of custom cryptography.
   crate. Do not use time, process IDs, addresses or UUIDs as key material.
 - Wrap key bytes in a small key type with no `Debug`, `Display` or `Serialize`
   output. Zeroize memory on drop where the chosen crate supports it. Expose
-  bytes only to the storage open function. `SecretValue` is a plain `String`
-  today and does not promise zeroization. Slice 2 must either add a zeroizing
-  key path that clears the text or state this limit clearly. Do not claim full
-  memory zeroization.
+  bytes only to the storage open function. After the slice 2 key contract,
+  `SecretValue` owns a zeroizing `String` buffer. Copies held by an OS backend,
+  platform library, allocator, swap, hibernation, core dump or crash dump are
+  still outside the guarantee. Do not claim full memory zeroization.
 - No recovery phrase, recovery key or key backup exists in this slice. If the
   OS credential entry is lost, the encrypted database cannot be opened. The
   migration warning, README and security docs must say this clearly. The OS may
