@@ -1,0 +1,17 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "aethermail-storage"
+description = "Local SQLite storage, migrations and FTS5 search for AetherMail AI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rusqlite = { workspace = true }

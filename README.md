@@ -2,12 +2,15 @@
 
 Secure, AI-assisted email for the terminal. Built in Rust around a security-first core.
 
-> **Status: foundation slice.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, local mail storage and the terminal UI are not implemented. Do not use it with a real mailbox.
+> **Status: foundation slice with local storage.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, mail sync and the terminal UI are not implemented. The SQLite storage layer has migrations and FTS5 search, but the CLI does not open it. Do not use it with a real mailbox.
 
 ## What works now
 
 - Apache-2.0 licence, DCO contribution process and BDFL governance.
-- A Rust workspace with `aethermail-core`, `aethermail-security` and `aethermail-cli`.
+- A Rust workspace with `aethermail-core`, `aethermail-security`,
+  `aethermail-storage` and `aethermail-cli`.
+- A local SQLite storage layer with versioned migrations, a message repository
+  and FTS5 search. The CLI does not open it yet.
 - Built-in capability policy. Core mail capabilities are allowed; all AI, plugins and telemetry are denied by default.
 - A local append-only audit log in JSON Lines format.
 - `--safe-mode`: denies every capability, including mail and AI.
@@ -15,7 +18,7 @@ Secure, AI-assisted email for the terminal. Built in Rust around a security-firs
 
 ## Quick start
 
-Rust stable (edition 2024, minimum Rust 1.88) is required.
+Rust stable (edition 2024, minimum Rust 1.89) is required.
 
 ```sh
 cargo run -p aethermail-cli -- status
@@ -42,8 +45,8 @@ These are built-in decisions, not a feature list:
 
 ## Repository layout
 
-- `core/`, `security/`, `cli/`: current workspace members.
-- `storage/`, `mail/`, `ai/`, `search/`, `localization/`, `sdk/`: planned layers with README notes only. They contain no implementation yet.
+- `core/`, `security/`, `storage/`, `cli/`: current workspace members.
+- `mail/`, `ai/`, `search/`, `localization/`, `sdk/`: planned layers with README notes only. They contain no implementation yet.
 - `desktop/`, `mobile/`, `web/`: future clients. Not started.
 - `docs/`, `tests/`, `infrastructure/`: documentation, future cross-layer tests and operational assets.
 
@@ -51,7 +54,7 @@ See [docs/architecture/overview.md](docs/architecture/overview.md) for the froze
 
 ## Security status
 
-Do not treat this slice as production ready. It has no end-to-end encryption and makes no enterprise compliance claim. See [docs/security/controls.md](docs/security/controls.md) for the exact status of each required control. The local audit log is append-only by convention, not tamper-evident against a local user with file access.
+Do not treat this slice as production ready. It has no end-to-end encryption and makes no enterprise compliance claim. The SQLite store is unencrypted. Do not store real mail in it yet. See [docs/security/controls.md](docs/security/controls.md) for the exact status of each required control. The local audit log is append-only by convention, not tamper-evident against a local user with file access.
 
 ## Contributing
 

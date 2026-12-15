@@ -8,7 +8,10 @@ All notable changes to this project are recorded in this file. The format follow
 
 - Apache-2.0 licence, `NOTICE`, DCO contribution terms, BDFL governance and trademark policy.
 - Frozen repository layout for the Rust core, security, storage, mail, AI, search, localization, SDK and platform clients.
-- Cargo workspace with `aethermail-core`, `aethermail-security` and `aethermail-cli`.
+- Cargo workspace with `aethermail-core`, `aethermail-security`,
+  `aethermail-storage` and `aethermail-cli`.
+- SQLite storage crate with versioned migrations, a message repository and
+  FTS5 search.
 - Built-in capability policy, local JSON Lines audit log and safe mode.
 - `SecretStore` interface for future native secret storage.
 - CLI commands `status`, `policy` and `audit`.
@@ -18,5 +21,6 @@ All notable changes to this project are recorded in this file. The format follow
 
 - Safe mode denies every capability.
 - AI (local and remote), plugins and telemetry are denied by default.
+- The SQLite store is unencrypted. Encryption remains roadmap work.
 - The audit log uses private permissions on Unix. It is not tamper-evident.
 - No mail, OAuth, AI, PGP, attachment, plugin or TUI code exists in this slice.

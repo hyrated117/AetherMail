@@ -4,7 +4,8 @@
 
 AetherMail AI is at the **foundation slice** stage. No production release exists.
 
-The current code contains built-in policy decisions, local audit logging, a safe mode flag and a secret-store interface. It does not contain mail transport, OAuth login, AI providers, PGP, attachment handling, plugins or a terminal UI. Do not use it with a real mailbox, real secrets or sensitive data.
+The current code contains built-in policy decisions, local audit logging, an unencrypted local SQLite storage layer with FTS5 search, a safe mode flag and a secret-store interface. It does not contain mail transport, OAuth login, AI providers, PGP, attachment handling, plugins or a terminal UI. Do not use it with a real mailbox, real secrets or sensitive data. The SQLite
+store is unencrypted.
 
 See [docs/security/controls.md](docs/security/controls.md) for the exact status of every planned control. The project makes no end-to-end encryption or compliance claim at this stage.
 
