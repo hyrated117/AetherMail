@@ -3,8 +3,9 @@
 
 //! Message records and the local repository.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 
+use crate::database::Database;
 use crate::error::StorageError;
 use crate::query::build_match_query;
 
@@ -119,17 +120,17 @@ pub struct MailboxPage {
 /// Repository for local message records.
 #[derive(Debug)]
 pub struct MessageRepository<'a> {
-    connection: &'a Connection,
+    database: &'a Database,
 }
 
 impl<'a> MessageRepository<'a> {
-    pub(crate) fn new(connection: &'a Connection) -> Self {
-        Self { connection }
+    pub(crate) fn new(database: &'a Database) -> Self {
+        Self { database }
     }
 
     /// Insert one message and update the FTS5 index through the database trigger.
     pub fn insert(&self, message: &NewMessage) -> Result<(), StorageError> {
-        self.connection.execute(
+        self.database.connection().execute(
             "INSERT INTO messages (
                 id, account_id, folder, remote_uid, subject, sender, recipients, body, received_at, is_read
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -146,12 +147,14 @@ impl<'a> MessageRepository<'a> {
                 if message.is_read { 1_i64 } else { 0_i64 },
             ],
         )?;
-        Ok(())
+        self.database.restrict_sidecars()
     }
 
     /// Read one message in one account by local identifier.
     pub fn get(&self, account_id: &str, id: &str) -> Result<Option<StoredMessage>, StorageError> {
-        self.connection
+        let message = self
+            .database
+            .connection()
             .query_row(
                 "SELECT id, account_id, folder, remote_uid, subject, sender, recipients, body,
                         received_at, is_read, created_at
@@ -175,7 +178,9 @@ impl<'a> MessageRepository<'a> {
                 },
             )
             .optional()
-            .map_err(StorageError::from)
+            .map_err(StorageError::from)?;
+        self.database.restrict_sidecars()?;
+        Ok(message)
     }
 
     /// Delete one message in one account by local identifier.
@@ -183,10 +188,11 @@ impl<'a> MessageRepository<'a> {
     /// Returns `true` when a row was deleted. The FTS5 index is updated by the
     /// database trigger.
     pub fn delete(&self, account_id: &str, id: &str) -> Result<bool, StorageError> {
-        let changed = self.connection.execute(
+        let changed = self.database.connection().execute(
             "DELETE FROM messages WHERE account_id = ?1 AND id = ?2",
             params![account_id, id],
         )?;
+        self.database.restrict_sidecars()?;
         Ok(changed > 0)
     }
 
@@ -210,7 +216,7 @@ impl<'a> MessageRepository<'a> {
             return Ok(Vec::new());
         };
 
-        let mut statement = self.connection.prepare(
+        let mut statement = self.database.connection().prepare(
             "SELECT m.id, m.folder, m.subject, m.sender, m.received_at,
                     snippet(messages_fts, -1, '[', ']', '...', 16) AS snippet,
                     bm25(messages_fts) AS score
@@ -234,8 +240,11 @@ impl<'a> MessageRepository<'a> {
             })
         })?;
 
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(StorageError::from)
+        let hits = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(StorageError::from)?;
+        self.database.restrict_sidecars()?;
+        Ok(hits)
     }
 
     /// List one mailbox folder in pages, newest first.
@@ -262,7 +271,7 @@ impl<'a> MessageRepository<'a> {
         let cursor_received_at = cursor.map(|cursor| cursor.received_at.as_str());
         let cursor_id = cursor.map(|cursor| cursor.id.as_str());
 
-        let mut statement = self.connection.prepare(
+        let mut statement = self.database.connection().prepare(
             "SELECT id, subject, sender, recipients, received_at, is_read
              FROM messages
              WHERE account_id = ?1
@@ -282,6 +291,7 @@ impl<'a> MessageRepository<'a> {
             message_summary,
         )?;
         let mut messages = rows.collect::<Result<Vec<_>, _>>()?;
+        self.database.restrict_sidecars()?;
 
         let next_cursor = if messages.len() > limit {
             messages.pop();
