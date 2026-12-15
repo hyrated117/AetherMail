@@ -7,11 +7,12 @@
 //!
 //! - capability identifiers and built-in policy decisions;
 //! - an append-only local audit log;
-//! - the secret-store interface.
+//! - the secret-store interface and operating-system credential store backend.
 //!
-//! It does not provide a production secret-store backend, a prompt firewall,
-//! AI output validation, or an attachment sandbox yet. Those controls stay on
-//! the roadmap and must not be described as implemented.
+//! It does not wire secret storage into core startup or clients. It also does
+//! not provide a prompt firewall, AI output validation, or an attachment sandbox
+//! yet. Those controls stay on the roadmap and must not be described as
+//! implemented.
 
 #![forbid(unsafe_code)]
 
@@ -23,4 +24,4 @@ pub mod secret;
 pub use audit::{AuditAction, AuditError, AuditEvent, AuditLog};
 pub use capability::Capability;
 pub use policy::{Decision, PolicyEngine, RuntimeMode};
-pub use secret::{SecretId, SecretStore, SecretStoreError, SecretValue};
+pub use secret::{OsSecretStore, SecretId, SecretStore, SecretStoreError, SecretValue};

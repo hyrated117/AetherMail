@@ -9,7 +9,7 @@ A layer existing in this layout does not mean it has code. The exact status of s
 | Path | Layer | Status |
 | ---- | ----- | ------ |
 | `core/` | Rust application core and startup | Started: startup, mode, policy, audit and storage guard wiring |
-| `security/` | Capabilities, policy, audit, secret-store contract and future security controls | Started: built-in policy, local audit, secret-store trait |
+| `security/` | Capabilities, policy, audit, secret-store contract and future security controls | Started: built-in policy, local audit, secret-store trait and OS credential store backend (not wired) |
 | `storage/` | Local SQLite state, cache, outbox and FTS5 index | Started: SQLite migrations, message repository, FTS5 search, account-scoped access and paginated folder listing. The core guard opens it in standard mode; no CLI storage commands yet. No sync, outbox or encryption. |
 | `search/` | Query and indexing layer over local search | Not implemented; the FTS5 index lives in `storage/` for now. |
 | `mail/` | IMAP, SMTP, Gmail, Microsoft 365 and OAuth2 | Not implemented |
@@ -54,7 +54,7 @@ The core storage guard opens the database only after policy and audit. Every
 storage read and write checks `mail.sync` and writes an audit event before it
 runs. Safe mode does not open the database.
 
-The target startup flow adds secret storage, a database integrity check, keymap
-validation, mail sync, a prompt firewall and UI startup between these steps.
+The target startup flow adds secret-storage wiring, a database integrity check,
+keymap validation, mail sync, a prompt firewall and UI startup between these steps.
 Those stages do not exist yet and are not added as empty placeholders. Audit
 stays before storage in this slice so storage startup failures can be recorded.
