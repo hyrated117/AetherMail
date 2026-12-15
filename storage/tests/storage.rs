@@ -633,6 +633,71 @@ fn sidecar_files_created_after_open_are_restricted() {
     }
 }
 
+#[cfg(unix)]
+fn assert_invalid_input<T: std::fmt::Debug>(result: Result<T, StorageError>, label: &str) {
+    use std::io::ErrorKind;
+
+    match result {
+        Err(StorageError::Io(error)) => {
+            assert_eq!(error.kind(), ErrorKind::InvalidInput, "{label}");
+        }
+        other => panic!("expected an invalid input error for {label}, got {other:?}"),
+    }
+}
+
+#[cfg(unix)]
+fn assert_sidecar_rejected(suffix: &str, replace: impl FnOnce(&Path)) {
+    let dir = TestDir::new(&format!("sidecar{}", suffix.trim_start_matches('-')));
+    fs::create_dir_all(dir.path()).expect("create test directory");
+    let path = dir.path().join("aethermail.sqlite");
+    let database = Database::open(&path).expect("open database");
+    database
+        .messages()
+        .insert(&message("m1", "Subject", "Body"))
+        .expect("insert message");
+
+    let sidecar_path = sidecar(&path, suffix);
+    if sidecar_path.exists() {
+        fs::remove_file(&sidecar_path).expect("remove existing sidecar");
+    }
+    replace(&sidecar_path);
+
+    assert_invalid_input(
+        database.messages().list("account-1", "INBOX", 10, None),
+        suffix,
+    );
+    assert_invalid_input(
+        database
+            .messages()
+            .insert(&message("m2", "Subject", "Body")),
+        suffix,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_sidecars_created_after_open_are_rejected() {
+    use std::os::unix::fs::symlink;
+
+    for suffix in ["-wal", "-shm", "-journal"] {
+        assert_sidecar_rejected(suffix, |sidecar_path| {
+            let target = sidecar_path.with_file_name("target");
+            fs::write(&target, "").expect("write target");
+            symlink(&target, sidecar_path).expect("create sidecar symlink");
+        });
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn non_regular_sidecars_created_after_open_are_rejected() {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        assert_sidecar_rejected(suffix, |sidecar_path| {
+            fs::create_dir(sidecar_path).expect("create sidecar directory");
+        });
+    }
+}
+
 #[test]
 fn newer_schema_file_is_not_modified() {
     let dir = TestDir::new("schema");
