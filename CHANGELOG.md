@@ -24,6 +24,8 @@ All notable changes to this project are recorded in this file. The format follow
 - Safe mode denies every capability.
 - Storage access checks `mail.sync` and writes an audit event before each read
   or write.
+- A workspace test fails if any crate except `aethermail-core` depends directly
+  on `aethermail-storage`.
 - AI (local and remote), plugins and telemetry are denied by default.
 - The SQLite store is unencrypted. Encryption remains roadmap work.
 - The audit log uses private permissions on Unix. It is not tamper-evident.

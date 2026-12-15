@@ -22,8 +22,9 @@ this store until encrypted storage is implemented.
 
 The core storage guard is the only production caller. It checks policy and
 writes the required audit event before it uses this crate. The storage layer
-does not make policy decisions and does not write audit events. Do not call this
-crate directly from a client.
+does not make policy decisions and does not write audit events. A workspace
+test fails if any crate except `aethermail-core` depends directly on this
+crate. Do not call this crate directly from a client.
 
 ## Schema
 
