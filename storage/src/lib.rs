@@ -9,8 +9,8 @@
 //! The database is not encrypted yet.
 //!
 //! The core storage guard checks policy and writes audit events before it uses
-//! this crate. The CLI has no storage commands yet and does not call this crate
-//! directly.
+//! this crate. The CLI `storage` commands use the core guard and do not call
+//! this crate directly.
 
 #![forbid(unsafe_code)]
 

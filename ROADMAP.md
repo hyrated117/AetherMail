@@ -13,7 +13,7 @@ The repository is a foundation slice. It does not read or send mail, use AI prov
 What exists now:
 
 - Rust workspace with `aethermail-core`, `aethermail-security`, `aethermail-storage` and `aethermail-cli`.
-- SQLite storage with migrations, FTS5 search, account scoping and paginated listing. The core storage guard checks `mail.sync` and writes audit events.
+- SQLite storage with migrations, FTS5 search, account scoping and paginated listing. The core storage guard checks `mail.sync` and writes audit events. The CLI has `storage add`, `list`, `show`, `search` and `delete` commands that use the guard.
 - Built-in policy engine, local JSON Lines audit log and `--safe-mode`.
 - `SecretStore` trait and OS credential store backend for macOS Keychain, Windows Credential Manager and Linux Secret Service. It is not wired into startup or the CLI yet.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
@@ -24,7 +24,7 @@ What exists now:
 ## Build order
 
 1. **Finish the foundation.** Keep security boundaries, tests and checks strong. Do not wire new features around policy or audit.
-2. **Core and terminal client.** Add CLI storage commands and a keyboard-only terminal interface. Add fast local search, offline access and instant startup. Add multilingual, RTL and accessible output from the start. Add screen reader support and a high-contrast mode when the interface exists.
+2. **Core and terminal client.** Add a keyboard-only terminal interface and grow the CLI storage commands. Add fast local search, offline access and instant startup. Add multilingual, RTL and accessible output from the start. Add screen reader support and a high-contrast mode when the interface exists.
 3. **Mail providers and identity.** Add IMAP, SMTP, Gmail and Microsoft 365. Use PKCE OAuth. Add refresh token rotation. Wire the native secret store into the login flow.
 4. **Regional compliance layer.** Design and add controls for GDPR, UK GDPR, the Australian Privacy Act and CCPA. This layer should support regional policy, data residency, retention limits, export, deletion, consent and auditable access. It must not claim legal compliance before implementation, tests and legal review.
 5. **AI safety baseline.** Add the prompt firewall, AI output validation and user consent first. Only then add local and remote AI providers. AI stays denied by default.

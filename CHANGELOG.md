@@ -20,15 +20,19 @@ All notable changes to this project are recorded in this file. The format follow
 - `SecretStore` interface and `OsSecretStore` backend for macOS Keychain,
   Windows Credential Manager and Linux Secret Service. The backend is not
   wired into core startup or the CLI yet.
-- CLI commands `status`, `policy` and `audit`.
+- CLI commands `status`, `policy`, `audit` and `storage`. The `storage` commands are `add` (one JSON message on standard input), `list`, `show`, `search` and `delete`. They call only the core guard, so policy and audit checks apply.
 - Project roadmap in `ROADMAP.md`.
 - GitHub Actions for CI, CodeQL, DCO checks and releases, plus a cargo-deny policy and Dependabot configuration. CI also checks the security crate for the macOS and Windows keyring targets.
 
 ### Security
 
-- Safe mode denies every capability.
+- Safe mode denies every capability, including the CLI storage commands.
 - Storage access checks `mail.sync` and writes an audit event before each read
   or write.
+- CLI output escapes terminal control characters in storage results and audit
+  details to prevent terminal escape injection. `storage add` reads message
+  JSON from standard input so message text does not go in command-line
+  arguments, and parse errors show only the line and column.
 - A workspace test fails if any crate except `aethermail-core` depends directly
   on `aethermail-storage`.
 - SQLite sidecar files, including WAL, shared-memory and journal files, are
