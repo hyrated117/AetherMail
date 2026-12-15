@@ -4,12 +4,13 @@
 //! Local SQLite storage for AetherMail AI.
 //!
 //! This crate provides versioned migrations, a message repository,
-//! account-scoped FTS5 search and paginated mailbox listing. It does not
-//! contain mail transport, OAuth, AI, policy decisions or audit logging. The
-//! database is not encrypted yet.
+//! account-scoped records, FTS5 search and paginated mailbox listing. It does
+//! not contain mail transport, OAuth, AI, policy decisions or audit logging.
+//! The database is not encrypted yet.
 //!
-//! Callers must check the policy and write the required audit event before
-//! they use this crate. The CLI does not open the storage layer in this stage.
+//! The core storage guard checks policy and writes audit events before it uses
+//! this crate. The CLI has no storage commands yet and does not call this crate
+//! directly.
 
 #![forbid(unsafe_code)]
 

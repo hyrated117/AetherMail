@@ -113,12 +113,16 @@ fn policy_lists_builtin_decisions() {
 #[test]
 fn audit_shows_only_the_requested_number_of_recent_events() {
     let dir = TestDir::new("audit");
-    let output = run(dir.path(), &["audit", "--limit", "1"]);
+    let previous = run(dir.path(), &["status"]);
+    assert_success(&previous);
+    let output = run(dir.path(), &["audit", "--limit", "2"]);
 
     assert_success(&output);
     let text = stdout(&output);
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 1);
+    assert_eq!(lines.len(), 2);
     assert!(lines[0].contains("app_started"));
     assert!(lines[0].contains("version=0.1.0; mode=standard"));
+    assert!(lines[1].contains("storage_opened"));
+    assert!(lines[1].contains("schema=1"));
 }

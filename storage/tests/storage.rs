@@ -69,7 +69,10 @@ fn insert_get_and_delete_round_trip() {
     new_message.is_read = true;
 
     messages.insert(&new_message).expect("insert message");
-    let stored = messages.get("m1").expect("get message").expect("message");
+    let stored = messages
+        .get("account-1", "m1")
+        .expect("get message")
+        .expect("message");
 
     assert_eq!(stored.id, "m1");
     assert_eq!(stored.account_id, "account-1");
@@ -83,9 +86,52 @@ fn insert_get_and_delete_round_trip() {
     assert!(stored.is_read);
     assert!(!stored.created_at.is_empty());
 
-    assert!(messages.get("missing").expect("get missing").is_none());
-    assert!(messages.delete("m1").expect("delete message"));
-    assert!(!messages.delete("m1").expect("delete missing message"));
+    assert!(
+        messages
+            .get("account-1", "missing")
+            .expect("get missing")
+            .is_none()
+    );
+    assert!(messages.delete("account-1", "m1").expect("delete message"));
+    assert!(
+        !messages
+            .delete("account-1", "m1")
+            .expect("delete missing message")
+    );
+}
+
+#[test]
+fn get_and_delete_are_scoped_to_account() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+    let mut other = message("b1", "Other account", "Body");
+    other.account_id = "account-2".to_owned();
+    messages
+        .insert(&other)
+        .expect("insert other account message");
+
+    assert!(
+        messages
+            .get("account-1", "b1")
+            .expect("get other account message")
+            .is_none()
+    );
+    assert!(
+        !messages
+            .delete("account-1", "b1")
+            .expect("delete other account message")
+    );
+    assert!(
+        messages
+            .get("account-2", "b1")
+            .expect("get own account message")
+            .is_some()
+    );
+    assert!(
+        messages
+            .delete("account-2", "b1")
+            .expect("delete own account message")
+    );
 }
 
 #[test]
@@ -203,7 +249,7 @@ fn delete_removes_message_from_search() {
             .len(),
         1
     );
-    assert!(messages.delete("m1").expect("delete message"));
+    assert!(messages.delete("account-1", "m1").expect("delete message"));
     assert!(
         messages
             .search("account-1", "invoice", 10)
@@ -458,7 +504,7 @@ fn database_file_persists_across_reopen() {
         let database = Database::open(&path).expect("reopen database");
         let stored = database
             .messages()
-            .get("m1")
+            .get("account-1", "m1")
             .expect("get message")
             .expect("message");
         assert_eq!(stored.subject, "Persisted");

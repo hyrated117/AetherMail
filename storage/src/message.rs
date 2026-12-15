@@ -149,15 +149,15 @@ impl<'a> MessageRepository<'a> {
         Ok(())
     }
 
-    /// Read one message by local identifier.
-    pub fn get(&self, id: &str) -> Result<Option<StoredMessage>, StorageError> {
+    /// Read one message in one account by local identifier.
+    pub fn get(&self, account_id: &str, id: &str) -> Result<Option<StoredMessage>, StorageError> {
         self.connection
             .query_row(
                 "SELECT id, account_id, folder, remote_uid, subject, sender, recipients, body,
                         received_at, is_read, created_at
                  FROM messages
-                 WHERE id = ?1",
-                [id],
+                 WHERE account_id = ?1 AND id = ?2",
+                params![account_id, id],
                 |row| {
                     Ok(StoredMessage {
                         id: row.get(0)?,
@@ -178,14 +178,15 @@ impl<'a> MessageRepository<'a> {
             .map_err(StorageError::from)
     }
 
-    /// Delete one message by local identifier.
+    /// Delete one message in one account by local identifier.
     ///
     /// Returns `true` when a row was deleted. The FTS5 index is updated by the
     /// database trigger.
-    pub fn delete(&self, id: &str) -> Result<bool, StorageError> {
-        let changed = self
-            .connection
-            .execute("DELETE FROM messages WHERE id = ?1", [id])?;
+    pub fn delete(&self, account_id: &str, id: &str) -> Result<bool, StorageError> {
+        let changed = self.connection.execute(
+            "DELETE FROM messages WHERE account_id = ?1 AND id = ?2",
+            params![account_id, id],
+        )?;
         Ok(changed > 0)
     }
 

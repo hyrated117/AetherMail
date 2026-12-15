@@ -15,3 +15,4 @@ workspace = true
 
 [dependencies]
 aethermail-security = { workspace = true }
+aethermail-storage = { workspace = true }

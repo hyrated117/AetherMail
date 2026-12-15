@@ -31,6 +31,14 @@ pub const AUDIT_FILE_NAME: &str = "audit.jsonl";
 pub enum AuditAction {
     /// The application completed startup preparation.
     AppStarted,
+    /// The local storage was opened and migrations completed.
+    StorageOpened,
+    /// A storage read was allowed and is about to run.
+    StorageRead,
+    /// A storage write was allowed and is about to run.
+    StorageWrite,
+    /// A storage operation was denied by policy.
+    StorageDenied,
 }
 
 impl AuditAction {
@@ -38,6 +46,10 @@ impl AuditAction {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::AppStarted => "app_started",
+            Self::StorageOpened => "storage_opened",
+            Self::StorageRead => "storage_read",
+            Self::StorageWrite => "storage_write",
+            Self::StorageDenied => "storage_denied",
         }
     }
 }

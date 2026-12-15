@@ -3,9 +3,9 @@
 
 //! Application startup for AetherMail AI.
 //!
-//! This crate composes the security boundaries that exist in the foundation
-//! slice: runtime mode, built-in policy and the local audit log. Mail, storage
-//! and AI services are not part of this slice.
+//! This crate composes the foundation boundaries: runtime mode, built-in
+//! policy, the local audit log and guarded local storage. Mail and AI services
+//! are not part of this slice.
 
 #![forbid(unsafe_code)]
 
@@ -13,7 +13,19 @@ use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
-use aethermail_security::{AuditAction, AuditError, AuditLog, PolicyEngine, RuntimeMode};
+use aethermail_security::{
+    AuditAction, AuditError, AuditLog, Capability, Decision, PolicyEngine, RuntimeMode,
+};
+use aethermail_storage::Database;
+
+use crate::storage::DATABASE_FILE_NAME;
+
+mod storage;
+
+pub use aethermail_storage::{
+    MailboxCursor, MailboxPage, MessageSummary, NewMessage, SearchHit, StorageError, StoredMessage,
+};
+pub use storage::StorageAccessError;
 
 /// Product name used in output.
 pub const APP_NAME: &str = "AetherMail AI";
@@ -33,12 +45,14 @@ pub struct AppConfig {
     pub data_dir: Option<PathBuf>,
 }
 
-/// A started application core with its effective policy and audit log.
+/// A started application core with its effective policy, audit log and optional
+/// local storage.
 #[derive(Debug)]
 pub struct App {
     mode: RuntimeMode,
     policy: PolicyEngine,
     audit: AuditLog,
+    storage: Option<Database>,
 }
 
 /// Errors that stop the application from starting.
@@ -48,6 +62,8 @@ pub enum StartupError {
     DataDirUnavailable,
     /// The local audit log could not be opened or written.
     Audit(AuditError),
+    /// The local storage database could not be opened.
+    Storage(StorageError),
 }
 
 impl fmt::Display for StartupError {
@@ -57,6 +73,7 @@ impl fmt::Display for StartupError {
                 "no data directory is available; set AETHERMAIL_DATA_DIR or a home directory",
             ),
             Self::Audit(error) => write!(formatter, "{error}"),
+            Self::Storage(error) => write!(formatter, "{error}"),
         }
     }
 }
@@ -66,6 +83,7 @@ impl Error for StartupError {
         match self {
             Self::DataDirUnavailable => None,
             Self::Audit(error) => Some(error),
+            Self::Storage(error) => Some(error),
         }
     }
 }
@@ -76,13 +94,21 @@ impl From<AuditError> for StartupError {
     }
 }
 
+impl From<StorageError> for StartupError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
+    }
+}
+
 impl App {
     /// Start the application core.
     ///
     /// Startup prepares the runtime mode and policy, opens the local audit log
     /// and records an `app_started` event. If the audit log cannot be opened or
-    /// written, startup fails. Later stages load secrets and start mail or AI
-    /// services only after this step, and only when the policy allows them.
+    /// written, startup fails. If the policy allows `mail.sync`, startup opens
+    /// the local SQLite store and records a `storage_opened` event. Later
+    /// stages load secrets and start mail or AI services only after this step,
+    /// and only when the policy allows them.
     pub fn start(config: AppConfig) -> Result<Self, StartupError> {
         let data_dir = match config.data_dir {
             Some(directory) => directory,
@@ -101,10 +127,20 @@ impl App {
             &format!("version={VERSION}; mode={}", mode.as_str()),
         )?;
 
+        let storage = if policy.check(Capability::MailSync) == Decision::Allow {
+            let database = Database::open(data_dir.join(DATABASE_FILE_NAME))?;
+            let schema = database.schema_version()?;
+            audit.append(AuditAction::StorageOpened, &format!("schema={schema}"))?;
+            Some(database)
+        } else {
+            None
+        };
+
         Ok(Self {
             mode,
             policy,
             audit,
+            storage,
         })
     }
 
@@ -174,7 +210,7 @@ fn platform_data_dir() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, AppConfig};
+    use super::{App, AppConfig, NewMessage, StartupError, StorageAccessError};
     use aethermail_security::{AuditAction, Capability, Decision, RuntimeMode};
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -206,14 +242,64 @@ mod tests {
         }
     }
 
+    fn start_app(dir: &TestDir, safe_mode: bool) -> App {
+        App::start(AppConfig {
+            safe_mode,
+            data_dir: Some(dir.path().to_path_buf()),
+        })
+        .expect("start app")
+    }
+
+    fn message(id: &str, account_id: &str) -> NewMessage {
+        NewMessage {
+            id: id.to_owned(),
+            account_id: account_id.to_owned(),
+            folder: "INBOX".to_owned(),
+            remote_uid: None,
+            subject: "Subject".to_owned(),
+            sender: "sender@example.com".to_owned(),
+            recipients: "recipient@example.com".to_owned(),
+            body: "Body".to_owned(),
+            received_at: "2026-12-01T10:00:00Z".to_owned(),
+            is_read: false,
+        }
+    }
+
+    #[test]
+    fn storage_open_failure_stops_startup() {
+        let dir = TestDir::new("storage-failure");
+        fs::create_dir_all(dir.path()).expect("create data directory");
+        fs::create_dir(dir.path().join("aethermail.sqlite")).expect("create invalid database path");
+
+        let result = App::start(AppConfig {
+            safe_mode: false,
+            data_dir: Some(dir.path().to_path_buf()),
+        });
+        assert!(matches!(result, Err(StartupError::Storage(_))));
+
+        let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit log");
+        assert!(raw.contains("app_started"));
+    }
+
+    #[test]
+    fn standard_start_opens_storage_and_writes_audit_event() {
+        let dir = TestDir::new("standard-start");
+        let app = start_app(&dir, false);
+
+        assert_eq!(app.mode(), RuntimeMode::Standard);
+        assert!(dir.path().join("aethermail.sqlite").is_file());
+
+        let events = app.audit().tail(10).expect("read audit log");
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].action, AuditAction::AppStarted);
+        assert_eq!(events[1].action, AuditAction::StorageOpened);
+        assert_eq!(events[1].detail, "schema=1");
+    }
+
     #[test]
     fn safe_mode_start_denies_all_capabilities_and_writes_audit_event() {
         let dir = TestDir::new("safe-mode");
-        let app = App::start(AppConfig {
-            safe_mode: true,
-            data_dir: Some(dir.path().to_path_buf()),
-        })
-        .expect("start app");
+        let app = start_app(&dir, true);
 
         assert_eq!(app.mode(), RuntimeMode::Safe);
         for capability in Capability::ALL {
@@ -224,9 +310,165 @@ mod tests {
             );
         }
 
+        assert!(!dir.path().join("aethermail.sqlite").exists());
         let events = app.audit().tail(10).expect("read audit log");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].action, AuditAction::AppStarted);
         assert!(events[0].detail.contains("mode=safe_mode"));
+    }
+
+    #[test]
+    fn safe_mode_storage_access_is_denied_and_audited() {
+        let dir = TestDir::new("safe-denied");
+        let app = start_app(&dir, true);
+
+        let error = app
+            .list_messages("account-1", "INBOX", 10, None)
+            .expect_err("storage access should be denied");
+        match error {
+            StorageAccessError::Denied {
+                operation,
+                capability,
+            } => {
+                assert_eq!(operation, "list");
+                assert_eq!(capability, Capability::MailSync);
+            }
+            other => panic!("expected a policy denial, got {other:?}"),
+        }
+
+        assert!(!dir.path().join("aethermail.sqlite").exists());
+        let events = app.audit().tail(10).expect("read audit log");
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].action, AuditAction::AppStarted);
+        assert_eq!(events[1].action, AuditAction::StorageDenied);
+        assert_eq!(
+            events[1].detail,
+            "operation=list; account=account-1; folder=INBOX; limit=10; capability=mail.sync; mode=safe_mode"
+        );
+    }
+
+    #[test]
+    fn guard_audits_reads_and_writes_without_query_text() {
+        let dir = TestDir::new("guard");
+        let app = start_app(&dir, false);
+
+        app.insert_message(&message("m1", "account-1"))
+            .expect("insert message");
+        assert!(
+            app.search_messages("account-1", "secretquery", 10)
+                .expect("search messages")
+                .is_empty()
+        );
+        let page = app
+            .list_messages("account-1", "INBOX", 10, None)
+            .expect("list messages");
+        assert_eq!(page.messages.len(), 1);
+        let stored = app
+            .get_message("account-1", "m1")
+            .expect("get message")
+            .expect("message");
+        assert_eq!(stored.subject, "Subject");
+        assert!(
+            app.delete_message("account-1", "m1")
+                .expect("delete message")
+        );
+
+        let events = app.audit().tail(20).expect("read audit log");
+        let actions: Vec<AuditAction> = events.iter().map(|event| event.action).collect();
+        assert_eq!(
+            actions,
+            vec![
+                AuditAction::AppStarted,
+                AuditAction::StorageOpened,
+                AuditAction::StorageWrite,
+                AuditAction::StorageRead,
+                AuditAction::StorageRead,
+                AuditAction::StorageRead,
+                AuditAction::StorageWrite,
+            ]
+        );
+        assert_eq!(
+            events[2].detail,
+            "operation=insert; account=account-1; message=m1"
+        );
+        assert_eq!(
+            events[3].detail,
+            "operation=search; account=account-1; limit=10"
+        );
+        assert_eq!(
+            events[4].detail,
+            "operation=list; account=account-1; folder=INBOX; limit=10"
+        );
+        assert_eq!(
+            events[5].detail,
+            "operation=get; account=account-1; message=m1"
+        );
+        assert_eq!(
+            events[6].detail,
+            "operation=delete; account=account-1; message=m1"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|event| event.detail.contains("secretquery"))
+        );
+    }
+
+    #[test]
+    fn audit_failure_prevents_storage_access() {
+        let dir = TestDir::new("audit-failure");
+        let app = start_app(&dir, false);
+        let audit_path = app.audit().path().to_path_buf();
+        fs::remove_file(&audit_path).expect("remove audit log");
+        fs::create_dir(&audit_path).expect("replace audit log with a directory");
+
+        let result = app.insert_message(&message("m1", "account-1"));
+        assert!(matches!(result, Err(StorageAccessError::Audit(_))));
+
+        fs::remove_dir(&audit_path).expect("remove audit directory");
+        assert!(
+            app.get_message("account-1", "m1")
+                .expect("get message")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn get_and_delete_are_scoped_to_account() {
+        let dir = TestDir::new("account-scope");
+        let app = start_app(&dir, false);
+        app.insert_message(&message("b1", "account-2"))
+            .expect("insert message");
+
+        assert!(
+            app.get_message("account-1", "b1")
+                .expect("get other account")
+                .is_none()
+        );
+        assert!(
+            !app.delete_message("account-1", "b1")
+                .expect("delete other account")
+        );
+        assert!(
+            app.get_message("account-2", "b1")
+                .expect("get own account")
+                .is_some()
+        );
+        assert!(
+            app.delete_message("account-2", "b1")
+                .expect("delete own account")
+        );
+
+        let events = app.audit().tail(20).expect("read audit log");
+        assert!(
+            events
+                .iter()
+                .any(|event| event.detail == "operation=get; account=account-1; message=b1")
+        );
+        assert!(
+            events
+                .iter()
+                .any(|event| event.detail == "operation=delete; account=account-1; message=b1")
+        );
     }
 }
