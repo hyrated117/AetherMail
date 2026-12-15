@@ -21,6 +21,5 @@ workspace = true
 aethermail-core = { workspace = true }
 aethermail-security = { workspace = true }
 clap = { workspace = true }
-
-[dev-dependencies]
+serde = { workspace = true }
 serde_json = { workspace = true }

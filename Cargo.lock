@@ -20,6 +20,7 @@ dependencies = [
  "aethermail-core",
  "aethermail-security",
  "clap",
+ "serde",
  "serde_json",
 ]
 

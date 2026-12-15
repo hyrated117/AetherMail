@@ -2,7 +2,7 @@
 
 Secure, AI-assisted email for the terminal. Built in Rust around a security-first core.
 
-> **Status: foundation slice with local storage.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, mail sync and the terminal UI are not implemented. The core opens the SQLite store in standard mode through a policy and audit guard. The CLI has no storage commands yet. Do not use it with a real mailbox.
+> **Status: foundation slice with local storage.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, mail sync and the terminal UI are not implemented. The core opens the SQLite store in standard mode through a policy and audit guard. The CLI has `storage` commands for add, list, show, search and delete. They call only the core guard. Do not use it with a real mailbox.
 
 ## What works now
 
@@ -11,8 +11,9 @@ Secure, AI-assisted email for the terminal. Built in Rust around a security-firs
   `aethermail-storage` and `aethermail-cli`.
 - A local SQLite storage layer with versioned migrations, a message repository,
   account-scoped records, FTS5 search and paginated folder listing. The core
-  opens it in standard mode through a policy and audit guard. The CLI has no
-  storage commands yet.
+  opens it in standard mode through a policy and audit guard. The CLI has
+  `storage` commands for add, list, show, search and delete that call the core
+  guard. CLI output escapes terminal control characters.
 - Built-in capability policy. Core mail capabilities are allowed; storage access checks `mail.sync`. All AI, plugins and telemetry are denied by default.
 - A local append-only audit log in JSON Lines format.
 - `--safe-mode`: denies every capability, including mail and AI.
@@ -27,8 +28,16 @@ cargo run -p aethermail-cli -- status
 cargo run -p aethermail-cli -- --safe-mode status
 cargo run -p aethermail-cli -- policy
 cargo run -p aethermail-cli -- audit --limit 10
+cargo run -p aethermail-cli -- storage list account-1 INBOX
+cargo run -p aethermail-cli -- storage show account-1 m1
+cargo run -p aethermail-cli -- storage search account-1 invoice
+cargo run -p aethermail-cli -- storage delete account-1 m1
 cargo test --workspace --all-targets --locked
 ```
+
+`storage add` reads one JSON message object from standard input (`cargo run -p
+aethermail-cli -- storage add < message.json`). Message text never goes in
+command-line arguments. Safe mode denies every `storage` command.
 
 The audit log lives in the platform data directory under `aethermail/audit.jsonl` (`~/.local/share/aethermail/` on Linux, `~/Library/Application Support/aethermail/` on macOS, `%LOCALAPPDATA%\aethermail\` on Windows). Set `AETHERMAIL_DATA_DIR` to override it. On Unix, a new data directory uses mode `0700` and the log file uses mode `0600`.
 

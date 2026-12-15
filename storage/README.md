@@ -9,8 +9,8 @@ This crate is the local SQLite storage layer for AetherMail AI. It contains:
 
 It does not contain mail transport, OAuth, AI, policy decisions or audit
 logging. The core storage guard checks policy and writes audit events before
-it calls this crate. The CLI has no storage commands yet and does not call this
-crate directly.
+it calls this crate. The CLI has `storage` commands for add, list, show, search
+and delete. They call only the core guard and do not call this crate directly.
 
 ## Security boundary
 
@@ -27,7 +27,8 @@ The core storage guard is the only production caller. It checks policy and
 writes the required audit event before it uses this crate. The storage layer
 does not make policy decisions and does not write audit events. A workspace
 test fails if any crate except `aethermail-core` depends directly on this
-crate. Do not call this crate directly from a client.
+crate. Do not call this crate directly from a client. The CLI `storage`
+commands use the core guard.
 
 ## Schema
 
