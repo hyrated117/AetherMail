@@ -16,6 +16,7 @@ message records.
 | Token rotation | Not implemented | No tokens are requested or stored. Rotation will depend on what each provider supports. |
 | Native secret storage | Interface only | The `SecretStore` trait and redacted value type exist in `security/`. No production backend exists and no command reads or writes secrets. |
 | Encrypted storage | Roadmap | Not implemented. The SQLite storage layer exists and is unencrypted. Do not store real mail until encryption is added. |
+| Storage account scoping | Implemented, storage API only | `MessageRepository::search` and `list` filter by account; listing also filters by folder. The CLI does not open the storage layer yet, and storage access is not audited yet. |
 | Capability-based plugins | Not implemented | Capability identifiers and built-in deny-by-default policy decisions exist. There is no plugin loader. |
 | Safe Mode recovery | Implemented, foundation scope | `--safe-mode` denies all capabilities. There are no plugins or user configuration files to disable yet. |
 | Audit service | Implemented, local foundation | Writes JSON Lines events to `audit.jsonl`. On Unix, a new directory is `0700`, the log file is `0600`, and symlinked data directories or log files are rejected. It records startup only. It is not tamper-evident against a local user and is not a remote or enterprise audit service. |
@@ -30,6 +31,7 @@ message records.
 
 - Do not call this slice end-to-end encrypted. Transport encryption, OAuth and PGP do not exist yet.
 - Do not call the local SQLite store encrypted. It is plaintext on disk.
+- Do not call storage account scoping a complete access control. It is an API filter, and the CLI does not use it yet.
 - Do not call the local audit log secure against a local administrator. It is an append-only file with restricted permissions.
 - Do not call the policy engine a full policy service. It has compiled-in defaults and no configuration loader.
 - Do not call the secret-store interface a vault. It stores nothing.

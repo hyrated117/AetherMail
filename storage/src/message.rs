@@ -8,6 +8,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::error::StorageError;
 use crate::query::build_match_query;
 
+const MAX_LIMIT: usize = 100;
+
 /// A message to insert into the local store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewMessage {
@@ -27,7 +29,7 @@ pub struct NewMessage {
     pub recipients: String,
     /// Plain-text message body.
     pub body: String,
-    /// RFC 3339 receive time.
+    /// UTC RFC 3339 receive time.
     pub received_at: String,
     /// Whether the message is marked as read.
     pub is_read: bool,
@@ -52,7 +54,7 @@ pub struct StoredMessage {
     pub recipients: String,
     /// Plain-text message body.
     pub body: String,
-    /// RFC 3339 receive time.
+    /// UTC RFC 3339 receive time.
     pub received_at: String,
     /// Whether the message is marked as read.
     pub is_read: bool,
@@ -60,21 +62,58 @@ pub struct StoredMessage {
     pub created_at: String,
 }
 
-/// One FTS5 search result.
+/// One FTS5 search result for one account.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SearchHit {
+    /// Local message identifier.
+    pub id: String,
+    /// Mailbox folder name.
+    pub folder: String,
+    /// Message subject.
+    pub subject: String,
+    /// Sender address.
+    pub sender: String,
+    /// UTC RFC 3339 receive time.
+    pub received_at: String,
+    /// Snippet with `[...]` around the matching text.
+    pub snippet: String,
+    /// BM25 score. Lower values rank first.
+    pub score: f64,
+}
+
+/// A message summary for mailbox listing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageSummary {
     /// Local message identifier.
     pub id: String,
     /// Message subject.
     pub subject: String,
     /// Sender address.
     pub sender: String,
-    /// RFC 3339 receive time.
+    /// Recipient addresses.
+    pub recipients: String,
+    /// UTC RFC 3339 receive time.
     pub received_at: String,
-    /// Snippet with `[...]` around the matching text.
-    pub snippet: String,
-    /// BM25 score. Lower values rank first.
-    pub score: f64,
+    /// Whether the message is marked as read.
+    pub is_read: bool,
+}
+
+/// Cursor for the next page of a mailbox listing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailboxCursor {
+    /// UTC RFC 3339 receive time of the last message on the previous page.
+    pub received_at: String,
+    /// Identifier of the last message on the previous page.
+    pub id: String,
+}
+
+/// One page of messages from a mailbox folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailboxPage {
+    /// Messages in the requested folder, newest first.
+    pub messages: Vec<MessageSummary>,
+    /// Cursor for the next page, when more messages exist.
+    pub next_cursor: Option<MailboxCursor>,
 }
 
 /// Repository for local message records.
@@ -150,13 +189,18 @@ impl<'a> MessageRepository<'a> {
         Ok(changed > 0)
     }
 
-    /// Search subject, sender, recipients and body with FTS5.
+    /// Search one account's subject, sender, recipients and body with FTS5.
     ///
     /// The limit is capped at 100. A blank query or a limit of zero returns an
     /// empty result. Search terms are treated as literal words, not FTS5
     /// operators.
-    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>, StorageError> {
-        let limit = limit.min(100);
+    pub fn search(
+        &self,
+        account_id: &str,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<SearchHit>, StorageError> {
+        let limit = limit.min(MAX_LIMIT);
         if limit == 0 {
             return Ok(Vec::new());
         }
@@ -166,28 +210,102 @@ impl<'a> MessageRepository<'a> {
         };
 
         let mut statement = self.connection.prepare(
-            "SELECT m.id, m.subject, m.sender, m.received_at,
+            "SELECT m.id, m.folder, m.subject, m.sender, m.received_at,
                     snippet(messages_fts, -1, '[', ']', '...', 16) AS snippet,
                     bm25(messages_fts) AS score
              FROM messages_fts
              JOIN messages AS m ON m.rowid = messages_fts.rowid
              WHERE messages_fts MATCH ?1
-             ORDER BY score, m.received_at DESC
-             LIMIT ?2",
+               AND m.account_id = ?2
+             ORDER BY score, m.received_at DESC, m.id
+             LIMIT ?3",
         )?;
 
-        let rows = statement.query_map(params![match_query, limit as i64], |row| {
+        let rows = statement.query_map(params![match_query, account_id, limit as i64], |row| {
             Ok(SearchHit {
                 id: row.get(0)?,
-                subject: row.get(1)?,
-                sender: row.get(2)?,
-                received_at: row.get(3)?,
-                snippet: row.get(4)?,
-                score: row.get(5)?,
+                folder: row.get(1)?,
+                subject: row.get(2)?,
+                sender: row.get(3)?,
+                received_at: row.get(4)?,
+                snippet: row.get(5)?,
+                score: row.get(6)?,
             })
         })?;
 
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(StorageError::from)
     }
+
+    /// List one mailbox folder in pages, newest first.
+    ///
+    /// Messages are ordered by `received_at` and then by `id`, both descending.
+    /// The limit is capped at 100. A limit of zero returns an empty page. Pass
+    /// the `next_cursor` from a page to read the next page.
+    pub fn list(
+        &self,
+        account_id: &str,
+        folder: &str,
+        limit: usize,
+        cursor: Option<&MailboxCursor>,
+    ) -> Result<MailboxPage, StorageError> {
+        let limit = limit.min(MAX_LIMIT);
+        if limit == 0 {
+            return Ok(MailboxPage {
+                messages: Vec::new(),
+                next_cursor: None,
+            });
+        }
+
+        let fetch_limit = (limit + 1) as i64;
+        let cursor_received_at = cursor.map(|cursor| cursor.received_at.as_str());
+        let cursor_id = cursor.map(|cursor| cursor.id.as_str());
+
+        let mut statement = self.connection.prepare(
+            "SELECT id, subject, sender, recipients, received_at, is_read
+             FROM messages
+             WHERE account_id = ?1
+               AND folder = ?2
+               AND (?3 IS NULL OR (received_at, id) < (?3, ?4))
+             ORDER BY received_at DESC, id DESC
+             LIMIT ?5",
+        )?;
+        let rows = statement.query_map(
+            params![
+                account_id,
+                folder,
+                cursor_received_at,
+                cursor_id,
+                fetch_limit
+            ],
+            message_summary,
+        )?;
+        let mut messages = rows.collect::<Result<Vec<_>, _>>()?;
+
+        let next_cursor = if messages.len() > limit {
+            messages.pop();
+            messages.last().map(|message| MailboxCursor {
+                received_at: message.received_at.clone(),
+                id: message.id.clone(),
+            })
+        } else {
+            None
+        };
+
+        Ok(MailboxPage {
+            messages,
+            next_cursor,
+        })
+    }
+}
+
+fn message_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> {
+    Ok(MessageSummary {
+        id: row.get(0)?,
+        subject: row.get(1)?,
+        sender: row.get(2)?,
+        recipients: row.get(3)?,
+        received_at: row.get(4)?,
+        is_read: row.get::<_, i64>(5)? != 0,
+    })
 }

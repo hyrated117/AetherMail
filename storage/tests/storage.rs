@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aethermail_storage::{Database, NewMessage, StorageError};
+use aethermail_storage::{Database, MailboxPage, NewMessage, StorageError};
 
 struct TestDir(PathBuf);
 
@@ -46,6 +46,19 @@ fn message(id: &str, subject: &str, body: &str) -> NewMessage {
         received_at: "2026-12-01T10:00:00Z".to_owned(),
         is_read: false,
     }
+}
+
+fn message_at(id: &str, subject: &str, received_at: &str) -> NewMessage {
+    let mut item = message(id, subject, "Body");
+    item.received_at = received_at.to_owned();
+    item
+}
+
+fn page_ids(page: &MailboxPage) -> Vec<&str> {
+    page.messages
+        .iter()
+        .map(|message| message.id.as_str())
+        .collect()
 }
 
 #[test]
@@ -98,18 +111,23 @@ fn search_finds_subject_and_body_matches() {
         .insert(&message("m3", "Newsletter", "Weekly product news."))
         .expect("insert m3");
 
-    let hits = messages.search("invoice", 10).expect("search invoice");
+    let hits = messages
+        .search("account-1", "invoice", 10)
+        .expect("search invoice");
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, "m1");
+    assert_eq!(hits[0].folder, "INBOX");
     assert!(hits[0].snippet.to_lowercase().contains("invoice"));
     assert!(hits[0].score.is_finite());
 
-    let hits = messages.search("CONTRACT", 10).expect("search contract");
+    let hits = messages
+        .search("account-1", "CONTRACT", 10)
+        .expect("search contract");
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, "m2");
 
     let hits = messages
-        .search("newsletter", 10)
+        .search("account-1", "newsletter", 10)
         .expect("search newsletter");
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, "m3");
@@ -130,11 +148,22 @@ fn search_respects_limit_and_blank_queries() {
             .expect("insert message");
     }
 
-    assert_eq!(messages.search("example", 2).expect("search").len(), 2);
-    assert!(messages.search("   ", 10).expect("blank search").is_empty());
+    assert_eq!(
+        messages
+            .search("account-1", "example", 2)
+            .expect("search")
+            .len(),
+        2
+    );
     assert!(
         messages
-            .search("example", 0)
+            .search("account-1", "   ", 10)
+            .expect("blank search")
+            .is_empty()
+    );
+    assert!(
+        messages
+            .search("account-1", "example", 0)
             .expect("zero limit")
             .is_empty()
     );
@@ -150,13 +179,13 @@ fn search_handles_quotes_and_operator_words() {
 
     assert_eq!(
         messages
-            .search("\"invoice\"", 10)
+            .search("account-1", "\"invoice\"", 10)
             .expect("quoted search")
             .len(),
         1
     );
-    assert!(messages.search("invoice AND", 10).is_ok());
-    assert!(messages.search("\"", 10).is_ok());
+    assert!(messages.search("account-1", "invoice AND", 10).is_ok());
+    assert!(messages.search("account-1", "\"", 10).is_ok());
 }
 
 #[test]
@@ -167,9 +196,248 @@ fn delete_removes_message_from_search() {
         .insert(&message("m1", "Invoice", "Please pay the invoice."))
         .expect("insert message");
 
-    assert_eq!(messages.search("invoice", 10).expect("search").len(), 1);
+    assert_eq!(
+        messages
+            .search("account-1", "invoice", 10)
+            .expect("search")
+            .len(),
+        1
+    );
     assert!(messages.delete("m1").expect("delete message"));
-    assert!(messages.search("invoice", 10).expect("search").is_empty());
+    assert!(
+        messages
+            .search("account-1", "invoice", 10)
+            .expect("search")
+            .is_empty()
+    );
+}
+
+#[test]
+fn search_is_scoped_to_account() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+    messages
+        .insert(&message("a1", "Invoice A", "Body A"))
+        .expect("insert a1");
+    let mut other = message("b1", "Invoice B", "Body B");
+    other.account_id = "account-2".to_owned();
+    messages.insert(&other).expect("insert b1");
+
+    let hits = messages
+        .search("account-1", "invoice", 10)
+        .expect("search account-1");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "a1");
+    assert_eq!(hits[0].folder, "INBOX");
+
+    let hits = messages
+        .search("account-2", "invoice", 10)
+        .expect("search account-2");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].id, "b1");
+
+    assert!(
+        messages
+            .search("account-3", "invoice", 10)
+            .expect("search account-3")
+            .is_empty()
+    );
+}
+
+#[test]
+fn list_returns_folder_messages_newest_first() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+
+    let oldest = message_at("m1", "Oldest", "2026-12-01T10:00:00Z");
+    let middle = message_at("m2", "Middle", "2026-12-02T10:00:00Z");
+    let mut newest = message_at("m3", "Newest", "2026-12-03T10:00:00Z");
+    newest.is_read = true;
+    let mut other_folder = message("m4", "Other folder", "Body");
+    other_folder.folder = "Archive".to_owned();
+    let mut other_account = message("m5", "Other account", "Body");
+    other_account.account_id = "account-2".to_owned();
+
+    for item in [&oldest, &middle, &newest, &other_folder, &other_account] {
+        messages.insert(item).expect("insert message");
+    }
+
+    let page = messages
+        .list("account-1", "INBOX", 10, None)
+        .expect("list INBOX");
+    assert_eq!(page_ids(&page), vec!["m3", "m2", "m1"]);
+    assert!(page.next_cursor.is_none());
+
+    let first = &page.messages[0];
+    assert_eq!(first.subject, "Newest");
+    assert_eq!(first.sender, "sender@example.com");
+    assert_eq!(first.recipients, "recipient@example.com");
+    assert_eq!(first.received_at, "2026-12-03T10:00:00Z");
+    assert!(first.is_read);
+}
+
+#[test]
+fn list_paginates_with_cursor() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+
+    for index in 0..5 {
+        let item = message_at(
+            &format!("m{index}"),
+            &format!("Message {index}"),
+            &format!("2026-12-0{}T10:00:00Z", index + 1),
+        );
+        messages.insert(&item).expect("insert message");
+    }
+
+    let first = messages
+        .list("account-1", "INBOX", 2, None)
+        .expect("first page");
+    assert_eq!(page_ids(&first), vec!["m4", "m3"]);
+    let cursor = first.next_cursor.expect("first cursor");
+
+    let second = messages
+        .list("account-1", "INBOX", 2, Some(&cursor))
+        .expect("second page");
+    assert_eq!(page_ids(&second), vec!["m2", "m1"]);
+    let cursor = second.next_cursor.expect("second cursor");
+
+    let third = messages
+        .list("account-1", "INBOX", 2, Some(&cursor))
+        .expect("third page");
+    assert_eq!(page_ids(&third), vec!["m0"]);
+    assert!(third.next_cursor.is_none());
+}
+
+#[test]
+fn list_breaks_ties_by_id() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+
+    for id in ["a", "b", "c"] {
+        messages
+            .insert(&message_at(id, id, "2026-12-01T10:00:00Z"))
+            .expect("insert message");
+    }
+
+    let first = messages
+        .list("account-1", "INBOX", 2, None)
+        .expect("first page");
+    assert_eq!(page_ids(&first), vec!["c", "b"]);
+    let cursor = first.next_cursor.expect("cursor");
+
+    let second = messages
+        .list("account-1", "INBOX", 2, Some(&cursor))
+        .expect("second page");
+    assert_eq!(page_ids(&second), vec!["a"]);
+    assert!(second.next_cursor.is_none());
+}
+
+#[test]
+fn list_handles_empty_folder_and_zero_limit() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+
+    let empty = messages
+        .list("account-1", "INBOX", 10, None)
+        .expect("empty list");
+    assert!(empty.messages.is_empty());
+    assert!(empty.next_cursor.is_none());
+
+    messages
+        .insert(&message("m1", "Subject", "Body"))
+        .expect("insert message");
+    let zero = messages
+        .list("account-1", "INBOX", 0, None)
+        .expect("zero limit");
+    assert!(zero.messages.is_empty());
+    assert!(zero.next_cursor.is_none());
+}
+
+#[test]
+fn list_stops_at_exact_page_boundary() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+
+    for index in 0..4 {
+        let item = message_at(
+            &format!("m{index}"),
+            &format!("Message {index}"),
+            &format!("2026-12-0{}T10:00:00Z", index + 1),
+        );
+        messages.insert(&item).expect("insert message");
+    }
+
+    let first = messages
+        .list("account-1", "INBOX", 2, None)
+        .expect("first page");
+    assert_eq!(page_ids(&first), vec!["m3", "m2"]);
+    let cursor = first.next_cursor.expect("cursor");
+
+    let second = messages
+        .list("account-1", "INBOX", 2, Some(&cursor))
+        .expect("second page");
+    assert_eq!(page_ids(&second), vec!["m1", "m0"]);
+    assert!(second.next_cursor.is_none());
+}
+
+#[test]
+fn list_cursor_ignores_newer_messages() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+
+    for index in 0..3 {
+        let item = message_at(
+            &format!("m{index}"),
+            &format!("Message {index}"),
+            &format!("2026-12-0{}T10:00:00Z", index + 1),
+        );
+        messages.insert(&item).expect("insert message");
+    }
+
+    let first = messages
+        .list("account-1", "INBOX", 2, None)
+        .expect("first page");
+    assert_eq!(page_ids(&first), vec!["m2", "m1"]);
+    let cursor = first.next_cursor.expect("cursor");
+
+    messages
+        .insert(&message_at("m3", "Newer", "2026-12-04T10:00:00Z"))
+        .expect("insert newer message");
+
+    let second = messages
+        .list("account-1", "INBOX", 10, Some(&cursor))
+        .expect("second page");
+    assert_eq!(page_ids(&second), vec!["m0"]);
+    assert!(second.next_cursor.is_none());
+}
+
+#[test]
+fn limits_are_capped_at_100() {
+    let database = Database::open_in_memory().expect("open database");
+    let messages = database.messages();
+
+    for index in 0..105 {
+        let item = message(&format!("m{index}"), &format!("Message {index}"), "example");
+        messages.insert(&item).expect("insert message");
+    }
+
+    let page = messages
+        .list("account-1", "INBOX", 500, None)
+        .expect("list page");
+    assert_eq!(page.messages.len(), 100);
+    let cursor = page.next_cursor.expect("cursor");
+
+    let rest = messages
+        .list("account-1", "INBOX", 500, Some(&cursor))
+        .expect("next page");
+    assert_eq!(rest.messages.len(), 5);
+    assert!(rest.next_cursor.is_none());
+
+    let hits = messages
+        .search("account-1", "example", 500)
+        .expect("search");
+    assert_eq!(hits.len(), 100);
 }
 
 #[test]

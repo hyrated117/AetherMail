@@ -2,15 +2,16 @@
 
 Secure, AI-assisted email for the terminal. Built in Rust around a security-first core.
 
-> **Status: foundation slice with local storage.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, mail sync and the terminal UI are not implemented. The SQLite storage layer has migrations and FTS5 search, but the CLI does not open it. Do not use it with a real mailbox.
+> **Status: foundation slice with local storage.** This repository does not read or send mail yet. OAuth login, IMAP/SMTP, AI providers, PGP, attachments, plugins, mail sync and the terminal UI are not implemented. The SQLite storage layer has migrations, account-scoped FTS5 search and paginated folder listing, but the CLI does not open it. Do not use it with a real mailbox.
 
 ## What works now
 
 - Apache-2.0 licence, DCO contribution process and BDFL governance.
 - A Rust workspace with `aethermail-core`, `aethermail-security`,
   `aethermail-storage` and `aethermail-cli`.
-- A local SQLite storage layer with versioned migrations, a message repository
-  and FTS5 search. The CLI does not open it yet.
+- A local SQLite storage layer with versioned migrations, a message repository,
+  account-scoped FTS5 search and paginated folder listing. The CLI does not
+  open it yet.
 - Built-in capability policy. Core mail capabilities are allowed; all AI, plugins and telemetry are denied by default.
 - A local append-only audit log in JSON Lines format.
 - `--safe-mode`: denies every capability, including mail and AI.

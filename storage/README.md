@@ -5,7 +5,7 @@ This crate is the local SQLite storage layer for AetherMail AI. It contains:
 - versioned migrations applied through `PRAGMA user_version`;
 - a `messages` table for local message records;
 - an FTS5 index over subject, sender, recipients and body;
-- a `MessageRepository` with `insert`, `get`, `delete` and `search`.
+- a `MessageRepository` with `insert`, `get`, `delete`, `search` and `list`.
 
 It does not contain mail transport, OAuth, AI, policy decisions or audit
 logging. The CLI does not open this crate yet.
@@ -36,10 +36,21 @@ The FTS5 tokenizer is `unicode61 remove_diacritics 2`.
 
 ## Search
 
-`MessageRepository::search` treats each whitespace-separated term as a literal
-word and joins the terms with `AND`. FTS5 operators and punctuation in user
-input do not become query syntax. The result limit is capped at 100. A blank
-query returns an empty result.
+`MessageRepository::search` takes an account ID and searches that account's
+subject, sender, recipients and body. It treats each whitespace-separated term
+as a literal word and joins the terms with `AND`. FTS5 operators and punctuation
+in user input do not become query syntax. The result limit is capped at 100. A
+blank query returns an empty result. Each hit includes the folder name.
+
+## Listing
+
+`MessageRepository::list` takes an account ID, a folder name, a limit and an
+optional cursor. It returns message summaries without bodies, ordered by
+`received_at` and then `id`, both descending. The limit is capped at 100. A
+limit of zero returns an empty page. `next_cursor` is set when more messages
+exist. Pass that cursor to read the next page. The cursor points at the last
+returned message, so new messages do not shift later pages. Use UTC RFC 3339
+values for `received_at` so text order matches time order.
 
 ## Tests
 
@@ -48,6 +59,8 @@ cargo test -p aethermail-storage
 ```
 
 The tests cover migrations and idempotence, schema-too-new rejection without
-modification, insert/get/delete, FTS5 search, snippets, limits, quoted input,
-index updates, deletion, file persistence, private file permissions, existing
-sidecar permissions, symlink rejection and non-regular path rejection.
+modification, insert/get/delete, account-scoped FTS5 search, snippets, limits,
+quoted input, paginated folder listing, tie ordering, empty pages, exact page
+boundaries, new messages between pages, the 100-row limit, index updates,
+deletion, file persistence, private file permissions, existing sidecar
+permissions, symlink rejection and non-regular path rejection.
