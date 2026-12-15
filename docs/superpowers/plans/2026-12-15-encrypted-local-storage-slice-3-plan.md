@@ -83,27 +83,31 @@ The design note says: "Every production open path requires a key. Do not keep a
 public unkeyed file open helper. A plaintext open path exists only inside the
 private migration reader and its tests."
 
-Slice 3 also keeps core startup on the plaintext path until slice 4. The
+Slice 3 also keeps core startup on the plaintext path until slice 4. Core is a
+separate crate, so the open function that core calls must be public. The
 current core caller uses `Database::open`. The rule cannot hold in slice 3
-without wiring startup early or breaking core startup. Resolve this conflict
-before coding with this decision:
+without wiring startup early or breaking core startup. This plan resolves the
+conflict with one recorded, temporary departure from the design rule:
 
 - Remove the public unkeyed `Database::open` and `Database::open_in_memory` from
-  the storage API. The keyed file path is the only public file open path, and
-  the keyed in-memory path is test-only. New code and tests use those paths.
-- The current core startup caller stays on plaintext until slice 4. Give that
-  caller one temporary compatibility function,
-  `open_legacy_plaintext_for_startup`, for this caller only. Mark it deprecated
-  and document that slice 4 removes it. It is a deliberate, bounded slice 3
-  exception to the design rule, not a general storage open helper. Do not
-  expose it as `Database::open`.
-- Do not add another unkeyed open helper or caller. Do not use the temporary
-  function in tests, the CLI or new library code. Slice 4 replaces the core
-  call with the keyed open path and removes the temporary function.
-- Add a repository check that only the core startup caller uses the temporary
-  function. Stop if another caller appears.
-- The design rule remains the rule for every other open path and for the final
-  state after slice 4. Do not describe the user-visible store as encrypted yet.
+  the storage API.
+- Add exactly one public unkeyed file open,
+  `open_legacy_plaintext_for_startup`, for the current core startup caller only.
+  Mark it deprecated and document that slice 4 removes it. It must stay public
+  because core is a separate crate. Do not expose it as `Database::open`.
+- This function is a deliberate slice 3 exception to the design rule. It is
+  not a general supported open path. After slice 4 removes it, the design rule
+  holds for every production open path and no public unkeyed open helper
+  remains. The rule applies to every other open path in slice 3.
+- The keyed file path is the only supported public production open path. The
+  keyed in-memory path is test-only. New code and tests use those paths, not
+  the legacy helper.
+- Do not add another public unkeyed open helper or caller. Do not use the
+  legacy helper in tests, the CLI or new library code. Slice 4 replaces the
+  core call with the keyed open path and removes the helper.
+- Add a repository check that only the core startup caller uses the legacy
+  helper. Stop if another caller appears.
+- Do not describe the user-visible store as encrypted yet.
 
 ## Step 1: Apply the approved dependency, licence and notice gate
 
@@ -247,7 +251,7 @@ Do not claim that the memory-failure path is tested.
   shared lock is held, drop releases the lock, and a dead process does not leave
   a blocking lock.
 - Remove the public unkeyed `Database::open` and `Database::open_in_memory`.
-  Add the temporary `open_legacy_plaintext_for_startup` compatibility function
+  Add the single public unkeyed `open_legacy_plaintext_for_startup` function
   from the decision section and use it only in the current core startup caller.
   Add the check that no other caller uses it.
 - Move existing file and in-memory storage tests to fixed test keys through
@@ -278,8 +282,8 @@ Do not claim that the memory-failure path is tested.
 ## Step 7: Update code docs and run final checks
 
 - Update `storage/README.md` and storage crate docs. State that the keyed open
-  path exists, that the temporary plaintext startup compatibility function is
-  removed in slice 4, and that the CLI is not wired to a key yet. State that
+  path exists, that the temporary public unkeyed startup compatibility function
+  is removed in slice 4, and that the CLI is not wired to a key yet. State that
   the store used by the app remains plaintext until slice 4.
 - Do not change `README.md`, `ROADMAP.md` or `docs/security/controls.md` to say
   the store is encrypted until startup and CLI wiring pass in slice 4.
