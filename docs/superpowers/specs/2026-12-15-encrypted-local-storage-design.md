@@ -41,8 +41,7 @@ and the operating-system credential store instead of custom cryptography.
 - No user passphrase, recovery phrase, key backup, key export or key rotation
   command in the first slice.
 - No per-account keys in the first slice. One key protects one local store.
-- No new workspace crate, custom cipher, custom SQLite VFS or new `unsafe`
-  code.
+- No new workspace crate, custom cipher or custom SQLite VFS.
 - No automatic migration during startup. No silent write to a plaintext store.
 - No promise of physical erasure from backups, snapshots, SSDs, filesystem
   free space or user copies.
@@ -76,10 +75,10 @@ and the operating-system credential store instead of custom cryptography.
    migrations and queries keep working. The cipher code is maintained outside
    this project. The cost is a larger dependency, a licence policy change and
    cross-platform build checks.
-2. **Field-level encryption in the storage crate.** Rejected. Account, folder,
-   subject and timestamps would stay plaintext. FTS5 search would need a new
-   index design and would leak search terms or miss matches. Every new column
-   could forget encryption.
+2. **Field-level or body-only encryption in the storage crate.** Rejected.
+   Account, folder, sender, recipient, subject and timestamp values would stay
+   plaintext. FTS5 search would need a new index design and could leak search
+   terms or miss matches. Every new column could forget encryption.
 3. **A custom encrypted file container or SQLite VFS.** Rejected. It needs
    custom cryptography or `unsafe` code, random-access handling and recovery
    logic. It adds risk without adding protection over SQLCipher.
@@ -87,9 +86,6 @@ and the operating-system credential store instead of custom cryptography.
    Full-disk encryption helps, but it does not protect copied database files,
    backups, synced folders, other user accounts or systems with it disabled.
    It stays a useful separate layer.
-5. **Encrypt only message bodies and keep metadata plaintext.** Rejected. It
-   leaks senders, recipients, subjects and folder names. It also breaks
-   search and ordering unless a second index is built.
 
 ## Design
 
@@ -128,10 +124,11 @@ and the operating-system credential store instead of custom cryptography.
   message or debug output.
 - Do not enable a plaintext database header. Keep the default encrypted
   format so the file does not show the SQLite magic text or schema metadata.
-- Set SQLite `temp_store = MEMORY` on storage connections. This keeps sort and
-  FTS5 temporary data in memory and prevents plaintext temporary files. If a
-  large operation cannot fit in memory, fail it instead of spilling plaintext
-  data to disk. State this memory trade-off in user docs when implemented.
+- Verify the bundled build does not use file-based temporary stores. Set
+  `temp_store = MEMORY` on storage connections. This keeps sort and FTS5
+  temporary data in memory. If an operation cannot fit or fails, return a
+  fixed error; do not fall back to file temporary storage. State this memory
+  trade-off in user docs when implemented.
 - Review SQLCipher memory options and zeroize key buffers. Do not claim that
   memory is protected from a compromised user session.
 
@@ -154,7 +151,10 @@ and the operating-system credential store instead of custom cryptography.
   crate. Do not use time, process IDs, addresses or UUIDs as key material.
 - Wrap key bytes in a small key type with no `Debug`, `Display` or `Serialize`
   output. Zeroize memory on drop where the chosen crate supports it. Expose
-  bytes only to the storage open function.
+  bytes only to the storage open function. `SecretValue` is a plain `String`
+  today and does not promise zeroization. Slice 2 must either add a zeroizing
+  key path that clears the text or state this limit clearly. Do not claim full
+  memory zeroization.
 - No recovery phrase, recovery key or key backup exists in this slice. If the
   OS credential entry is lost, the encrypted database cannot be opened. The
   migration warning, README and security docs must say this clearly. The OS may
@@ -164,10 +164,7 @@ and the operating-system credential store instead of custom cryptography.
 
 | State | Action |
 | --- | --- |
-| No `storage.key-id`, no database | First run. Create the identifier file, generate and store the key, then create the encrypted database through a temporary file and rename. |
-| `storage.key-id` exists, no key, no database | Retry after a failed first run. Generate and store a key for the existing identifier, then create the database. |
-| Key exists, database missing | Create a new database with the existing key after checking that no migration artifacts exist. |
-| Identifier exists, database missing, key missing | Treat as first-run setup with that identifier. Do not invent a second identifier in the same directory. |
+| Database missing | After checking that no migration artifacts exist, ensure `storage.key-id` exists and create it if missing. Ensure a key exists in the OS store and generate one if missing. Create the encrypted database through a temporary file and rename. |
 | Encrypted database exists, key missing | Fail closed with a fixed error. Never generate a replacement key or modify the database. Tell the user to restore the key or backup. |
 | Encrypted database exists, identifier missing | Fail closed. Never create a new identifier or key over an existing database. |
 | OS store unavailable or access denied | Fail closed with the existing fixed secret-store error. No key file, passphrase or plaintext fallback. |
@@ -182,9 +179,11 @@ and the operating-system credential store instead of custom cryptography.
 
 ### Encryption boundary and storage behavior
 
-- SQLCipher encrypts the active database file and its WAL, shared-memory and
-  journal sidecars. All message fields, account IDs, folder names, timestamps,
-  schema data, indexes and FTS5 shadow tables are inside the encrypted file.
+- SQLCipher encrypts database pages, WAL frames and rollback journal pages.
+  All message fields, account IDs, folder names, timestamps, schema data,
+  indexes and FTS5 shadow tables are encrypted. The `-shm` file is a transient
+  WAL index and does not contain page data; it keeps private permissions and
+  is removed with the sidecars when safe.
 - Existing file permission checks stay. On Unix, database and sidecar files
   stay at mode `0600`. Symlinked or non-regular paths are still rejected.
   Permission checks are defense in depth, not a substitute for encryption.
@@ -194,10 +193,12 @@ and the operating-system credential store instead of custom cryptography.
 - In-memory test databases use the same keyed open path. Tests that prove
   encryption at rest use real temporary files and inspect the raw bytes.
 - Use an operating-system file lock on a file named `storage.lock` in the data
-  directory. Normal sessions take a shared lock and hold it while storage is
-  open. Migration takes an exclusive lock and holds it for the full copy and
-  swap. The OS must release the lock when a process exits so stale locks do
-  not block recovery. Do not use a PID file.
+  directory. Create it with mode `0600`, reject symlinks and non-regular
+  files, and do not delete it while the app can run. Removing a lock file can
+  break coordination between processes. Normal sessions take a shared lock and
+  hold it while storage is open. Migration takes an exclusive lock and holds
+  it for the full copy and swap. The OS must release the lock when a process
+  exits so stale locks do not block recovery. Do not use a PID file.
 - A migration cannot safely swap files while another process has the old
   database open. The shared and exclusive lock rule prevents that race.
 - Keep the existing schema migrations and `PRAGMA user_version`. The key
@@ -221,19 +222,22 @@ is not wired now.
 3. In standard mode, inspect the data directory layout for migration
    artifacts and symlinks. Fail closed if a migration is incomplete or a
    temporary or backup file is present.
-4. If the active database is plaintext, return a fixed error that says the
-   store needs migration and names the future migration command. Do not open
-   it for normal use and do not change it.
-5. If no database exists, ensure the identifier and key exist and create the
+4. Take the shared `storage.lock`. Re-check the layout, then inspect the
+   active file header. The SQLite magic text `SQLite format 3\0` marks a
+   plaintext store. Treat any other header as encrypted until the keyed open
+   succeeds or fails with a fixed error. Do not guess from the file extension.
+5. If the active database is plaintext, release the lock and return a fixed
+   error that says the store needs migration and names the future migration
+   command. Do not open it for normal use and do not change it.
+6. If no database exists, ensure the identifier and key exist and create the
    encrypted database through a temporary file and rename.
-6. If an encrypted database exists, read its identifier, load the key from the
-   injected `SecretStore`, take the shared lock, open with SQLCipher and check
-   the key, format and schema version. Append `storage_opened` only after the
-   open succeeds.
-7. Return fixed startup errors for a plaintext store, incomplete migration,
-   missing or unavailable key, and unreadable database. Errors contain no key,
-   path secret, message content or raw platform error text.
-8. Run the requested command through the existing core guard.
+7. If an encrypted database exists, read its identifier, load the key from the
+   injected `SecretStore`, open with SQLCipher and check the key, format and
+   schema version. Append `storage_opened` only after the open succeeds.
+8. Return fixed startup errors for a plaintext store, incomplete migration,
+   storage in use, missing or unavailable key, and unreadable database. Errors
+   contain no key, path secret, message content or raw platform error text.
+9. Run the requested command through the existing core guard.
 
 - Add audit actions for key failure and migration blocked, started, completed
   and failed in the implementation slice. Details contain format version,
@@ -275,19 +279,21 @@ is not wired now.
 
 #### Copy and swap
 
-1. Open the plaintext database only inside the private migration reader.
-   Run an integrity check and checkpoint the WAL with truncate mode. Close the
-   plaintext connection. If the checkpoint fails or is busy, stop with no
-   changes.
+1. Open the plaintext database only inside the private migration reader,
+   using the same SQLCipher build with no key. Slice 1 must verify that this
+   build can read the plaintext schema, rows and FTS5. Run an integrity check
+   and checkpoint the WAL with truncate mode. Close the plaintext connection.
+   If the checkpoint fails or is busy, stop with no changes.
 2. Create `aethermail.sqlite.encrypt-tmp` in the data directory with mode
    `0600` and no overwrite of an existing path. Open it with the key. Apply
    the current schema migrations.
-3. Copy data in one transaction. For schema version 1, copy the `messages`
-   rows with all columns, including `created_at`. Do not copy FTS5 virtual or
-   shadow tables by hand. The existing insert triggers rebuild the FTS5 index.
-   Future tables must be added to an explicit schema inventory. Migration
-   fails closed if the source has an unknown table or the inventory misses a
-   table.
+3. Copy data in one transaction through the storage schema, not through
+   SQLCipher's `sqlcipher_export` helper, so migrations, triggers and the table
+   inventory stay in control. For schema version 1, copy the `messages` rows
+   with all columns, including `created_at`. Do not copy FTS5 virtual or shadow
+   tables by hand. The existing insert triggers rebuild the FTS5 index. Future
+   tables must be added to an explicit schema inventory. Migration fails
+   closed if the source has an unknown table or the inventory misses a table.
 4. Verify the temporary database from disk with the key in a fresh
    connection. Check cipher format, SQLite integrity, FTS5 integrity, schema
    version and row counts. Compare ordered row values for every copied table
@@ -329,9 +335,9 @@ an artifact state. The migration operation handles only these known states:
 ### Errors, policy, audit and safe mode
 
 - Use fixed errors for: plaintext migration needed, migration incomplete,
-  key missing, key store unavailable, key store denied, and storage
-  unreadable. Do not include key material, raw keyring text, SQLite error
-  text, message content or full paths.
+  storage in use, key missing, key store unavailable, key store denied, and
+  storage unreadable. Do not include key material, raw keyring text, SQLite
+  error text, message content or full paths.
 - Do not tell an attacker whether an unreadable file is a wrong key, tampered
   ciphertext or damage. Keep one fixed unreadable error for these cases.
 - Keep `mail.sync` as the storage capability for this slice. Safe mode denies
@@ -343,8 +349,8 @@ an artifact state. The migration operation handles only these known states:
 
 ### Compatibility, versioning and limits
 
-- Version the key identifier and key text formats with `v1`. Unknown or newer
-  formats fail closed.
+- Version the key identifier and key text formats with `v1`. Unknown, newer
+  or malformed formats fail closed.
 - Pin SQLCipher settings in code and tests. Format changes need a version bump
   and an explicit migration.
 - Keep schema migrations separate from encryption format versions. Future
@@ -367,16 +373,17 @@ an artifact state. The migration operation handles only these known states:
 
 - **At-rest checks:** create a file-backed encrypted database with known
   marker strings in every message field. Check the raw database file and its
-  WAL, shared-memory and journal files for those markers and for the SQLite
-  magic text. Run inserts, updates, deletes, search and checkpoints, then check
-  again.
+  WAL, shared-memory and journal files, when present, for those markers and
+  for the SQLite magic text. Run inserts, updates, deletes, search and
+  checkpoints, then check again.
 - **Key checks:** first-run creation, missing identifier, missing key,
   unavailable store, denied store, malformed key text, wrong key and cipher
   failure. Check fixed errors and that no key or content appears in errors or
   debug output. Tests use an in-memory mock `SecretStore` only.
 - **No plaintext temp files:** set a temporary directory and check that no
   plaintext SQLite file appears during normal operations, sorts and FTS5
-  search. Check `temp_store` is `MEMORY`.
+  search. Check `temp_store` is `MEMORY` and confirm the build does not use
+  file-based temporary stores.
 - **Existing storage tests:** run migrations, account scoping, FTS5 search,
   pagination, delete, schema-too-new, private permissions, sidecar permission
   checks, symlink rejection, non-regular rejection and rejection of tampered
@@ -405,8 +412,9 @@ an artifact state. The migration operation handles only these known states:
   after success. Check a busy exclusive lock, symlinks, tampered sidecars,
   newer schema and an unknown table all fail closed with no modification.
 - **Cross-platform checks:** compile and run the storage tests with SQLCipher
-  on Linux, macOS and Windows. Keep the existing macOS and Windows checks for
-  the security crate and add storage checks for the same targets.
+  on native Linux, macOS and Windows runners. Cross-target `cargo check` alone
+  cannot compile the bundled C and OpenSSL code. Keep the existing security
+  crate checks and add native storage checks for slice 3.
 - **Documentation checks after implementation:** update the security controls
   table only when the feature is implemented and tested. Update README,
   architecture, changelog and third-party notices. Keep the current
@@ -414,17 +422,20 @@ an artifact state. The migration operation handles only these known states:
 
 ## Rollout slices (not started)
 
-1. **Licence and build spike.** Approve the SQLCipher licence and notice work.
-   Verify the bundled SQLCipher feature with the vendored OpenSSL provider,
-   FTS5, build time and binary size on the CI targets. Update `deny.toml` and
-   notices only after review. Do not change storage behavior yet.
+1. **Licence and build spike.** Review the SQLCipher and OpenSSL licences and
+   draft the required notices. Verify the bundled SQLCipher feature with the
+   vendored OpenSSL provider, FTS5, plaintext-store read compatibility,
+   temporary-store behavior, build time and binary size on native Linux, macOS
+   and Windows runners. Record the decision and measurements. Change
+   `deny.toml`, `NOTICE`, workspace dependencies or storage code only in later
+   slices. Do not change storage behavior yet.
 2. **Key contract and metadata.** Add the key type, encoding, generation,
    zeroizing and key identifier file checks with mock-store tests. Add the new
    audit action names. Keep storage plaintext and startup unwired.
 3. **Encrypted storage open path.** Switch `rusqlite` to the chosen SQLCipher
-   build. Add the keyed open path, settings, `temp_store`, OS file lock and
-   at-rest tests. Move existing storage tests to a test key. Do not wire
-   startup or the CLI yet.
+   build and apply the approved `deny.toml` and `NOTICE` changes. Add the keyed
+   open path, settings, `temp_store`, OS file lock and at-rest tests. Move
+   existing storage tests to a test key. Do not wire startup or the CLI yet.
 4. **Core startup wiring.** Inject `SecretStore` into startup, construct
    `OsSecretStore` in production, detect plaintext and artifact states, add
    fixed errors and audit events, keep safe mode unchanged.
