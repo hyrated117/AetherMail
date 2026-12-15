@@ -3,9 +3,10 @@
 This page is the source of truth for what exists in the code. If a control is not marked **Implemented**, do not describe it as working.
 
 The current repository is a foundation slice. It does not read or send mail,
-call AI models, store secrets, open attachments, load plugins or provide
-end-to-end encryption. It now includes an unencrypted local SQLite store for
-message records.
+call AI models, open attachments, load plugins or provide end-to-end
+encryption. It now includes an unencrypted local SQLite store for message
+records and an OS credential store backend for secrets. No command or startup
+flow uses the secret store yet.
 
 | Control | Status | Notes |
 | ------- | ------ | ----- |
@@ -14,7 +15,7 @@ message records.
 | Attachment sandbox | Not implemented | No attachment is downloaded, opened or previewed. |
 | PKCE OAuth | Not implemented | No sign-in flow exists. |
 | Token rotation | Not implemented | No tokens are requested or stored. Rotation will depend on what each provider supports. |
-| Native secret storage | Interface only | The `SecretStore` trait and redacted value type exist in `security/`. No production backend exists and no command reads or writes secrets. |
+| Native secret storage | Implemented, OS credential store | The `SecretStore` trait, redacted value type and `OsSecretStore` backend exist in `security/`. The backend uses macOS Keychain, Windows Credential Manager or Linux Secret Service. It is not wired into core startup or the CLI yet, and no command reads or writes secrets. Headless Linux without Secret Service returns `Unavailable`. |
 | Encrypted storage | Roadmap | Not implemented. The SQLite storage layer exists and is unencrypted. Do not store real mail until encryption is added. |
 | Storage file permissions | Implemented, Unix only | The database and its WAL, shared-memory and journal sidecar files are checked and set to mode `0600` before opening, before each storage operation and after storage operations. A tampered sidecar blocks the operation. This does not encrypt the data. |
 | Storage account scoping | Implemented, core guard | `MessageRepository::search`, `list`, `get` and `delete` filter by account; listing also filters by folder. Core storage calls audit the account. The CLI has no storage commands yet. |
@@ -37,7 +38,7 @@ message records.
 - Do not call storage account scoping a complete access control. It is an API filter and core guard, and the CLI has no storage commands yet.
 - Do not call the local audit log secure against a local administrator. It is an append-only file with restricted permissions.
 - Do not call the policy engine a full policy service. It has compiled-in defaults and no configuration loader.
-- Do not call the secret-store interface a vault. It stores nothing.
+- Do not call the OS secret store a vault or claim it protects secrets from a fully compromised user session. It stores credentials in the OS credential store and is not wired to any command yet.
 - Do not list passkeys, MFA, malware scanning, compliance reports or a security score. None of those features exist.
 
 ## GitHub settings still needed

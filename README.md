@@ -16,7 +16,7 @@ Secure, AI-assisted email for the terminal. Built in Rust around a security-firs
 - Built-in capability policy. Core mail capabilities are allowed; storage access checks `mail.sync`. All AI, plugins and telemetry are denied by default.
 - A local append-only audit log in JSON Lines format.
 - `--safe-mode`: denies every capability, including mail and AI.
-- A `SecretStore` interface. There is no production secret-store backend yet.
+- A `SecretStore` interface and operating-system credential store backend for macOS Keychain, Windows Credential Manager and Linux Secret Service. It is not wired into startup or the CLI yet.
 
 ## Quick start
 
@@ -52,7 +52,7 @@ These are built-in decisions, not a feature list:
 - `desktop/`, `mobile/`, `web/`: future clients. Not started.
 - `docs/`, `tests/`, `infrastructure/`: documentation, future cross-layer tests and operational assets.
 
-See [docs/architecture/overview.md](docs/architecture/overview.md) for the frozen layer boundaries.
+See [docs/architecture/overview.md](docs/architecture/overview.md) for the frozen layer boundaries and [ROADMAP.md](ROADMAP.md) for the build order.
 
 ## Security status
 

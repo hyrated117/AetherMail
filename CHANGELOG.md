@@ -17,9 +17,12 @@ All notable changes to this project are recorded in this file. The format follow
 - Startup config validation rejects an explicit empty data directory before
   policy and audit startup.
 - Built-in capability policy, local JSON Lines audit log and safe mode.
-- `SecretStore` interface for future native secret storage.
+- `SecretStore` interface and `OsSecretStore` backend for macOS Keychain,
+  Windows Credential Manager and Linux Secret Service. The backend is not
+  wired into core startup or the CLI yet.
 - CLI commands `status`, `policy` and `audit`.
-- GitHub Actions for CI, CodeQL, DCO checks and releases, plus a cargo-deny policy and Dependabot configuration.
+- Project roadmap in `ROADMAP.md`.
+- GitHub Actions for CI, CodeQL, DCO checks and releases, plus a cargo-deny policy and Dependabot configuration. CI also checks the security crate for the macOS and Windows keyring targets.
 
 ### Security
 
@@ -34,5 +37,7 @@ All notable changes to this project are recorded in this file. The format follow
   blocks reads and writes.
 - AI (local and remote), plugins and telemetry are denied by default.
 - The SQLite store is unencrypted. Encryption remains roadmap work.
+- OS secret-store errors use fixed messages and never include secret values or
+  raw platform text.
 - The audit log uses private permissions on Unix. It is not tamper-evident.
 - No mail, OAuth, AI, PGP, attachment, plugin or TUI code exists in this slice.
