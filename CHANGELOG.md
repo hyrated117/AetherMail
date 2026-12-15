@@ -14,6 +14,8 @@ All notable changes to this project are recorded in this file. The format follow
   search, account-scoped get, delete and search, and paginated mailbox listing.
 - Core storage guard that checks `mail.sync`, writes storage access audit events
   and opens the local store in standard mode.
+- Startup config validation rejects an explicit empty data directory before
+  policy and audit startup.
 - Built-in capability policy, local JSON Lines audit log and safe mode.
 - `SecretStore` interface for future native secret storage.
 - CLI commands `status`, `policy` and `audit`.

@@ -3,9 +3,9 @@
 
 //! Application startup for AetherMail AI.
 //!
-//! This crate composes the foundation boundaries: runtime mode, built-in
-//! policy, the local audit log and guarded local storage. Mail and AI services
-//! are not part of this slice.
+//! This crate composes the foundation boundaries: startup configuration
+//! validation, runtime mode, built-in policy, the local audit log and guarded
+//! local storage. Mail and AI services are not part of this slice.
 
 #![forbid(unsafe_code)]
 
@@ -60,6 +60,8 @@ pub struct App {
 pub enum StartupError {
     /// No data directory could be found. Set `AETHERMAIL_DATA_DIR`.
     DataDirUnavailable,
+    /// The startup configuration is invalid.
+    Config(&'static str),
     /// The local audit log could not be opened or written.
     Audit(AuditError),
     /// The local storage database could not be opened.
@@ -72,6 +74,7 @@ impl fmt::Display for StartupError {
             Self::DataDirUnavailable => formatter.write_str(
                 "no data directory is available; set AETHERMAIL_DATA_DIR or a home directory",
             ),
+            Self::Config(message) => write!(formatter, "invalid configuration: {message}"),
             Self::Audit(error) => write!(formatter, "{error}"),
             Self::Storage(error) => write!(formatter, "{error}"),
         }
@@ -81,7 +84,7 @@ impl fmt::Display for StartupError {
 impl Error for StartupError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::DataDirUnavailable => None,
+            Self::DataDirUnavailable | Self::Config(_) => None,
             Self::Audit(error) => Some(error),
             Self::Storage(error) => Some(error),
         }
@@ -103,13 +106,15 @@ impl From<StorageError> for StartupError {
 impl App {
     /// Start the application core.
     ///
-    /// Startup prepares the runtime mode and policy, opens the local audit log
-    /// and records an `app_started` event. If the audit log cannot be opened or
+    /// Startup validates the configuration, resolves the data directory,
+    /// prepares the runtime mode and policy, opens the local audit log and
+    /// records an `app_started` event. If the audit log cannot be opened or
     /// written, startup fails. If the policy allows `mail.sync`, startup opens
     /// the local SQLite store and records a `storage_opened` event. Later
     /// stages load secrets and start mail or AI services only after this step,
     /// and only when the policy allows them.
     pub fn start(config: AppConfig) -> Result<Self, StartupError> {
+        validate_config(&config)?;
         let data_dir = match config.data_dir {
             Some(directory) => directory,
             None => default_data_dir()?,
@@ -158,6 +163,17 @@ impl App {
     pub fn audit(&self) -> &AuditLog {
         &self.audit
     }
+}
+
+fn validate_config(config: &AppConfig) -> Result<(), StartupError> {
+    if config
+        .data_dir
+        .as_ref()
+        .is_some_and(|directory| directory.as_os_str().is_empty())
+    {
+        return Err(StartupError::Config("data directory must not be empty"));
+    }
+    Ok(())
 }
 
 /// Resolve the application data directory.
@@ -262,6 +278,26 @@ mod tests {
             body: "Body".to_owned(),
             received_at: "2026-12-01T10:00:00Z".to_owned(),
             is_read: false,
+        }
+    }
+
+    #[test]
+    fn empty_config_data_dir_is_rejected() {
+        let error = App::start(AppConfig {
+            safe_mode: false,
+            data_dir: Some(PathBuf::new()),
+        })
+        .expect_err("empty data directory should fail");
+
+        assert_eq!(
+            error.to_string(),
+            "invalid configuration: data directory must not be empty"
+        );
+        match error {
+            StartupError::Config(message) => {
+                assert_eq!(message, "data directory must not be empty");
+            }
+            other => panic!("expected a config error, got {other:?}"),
         }
     }
 
