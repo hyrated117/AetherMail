@@ -68,10 +68,10 @@ at the same versions, but `libsqlite3-sys` now bundles SQLCipher.
 | `sqlcipher-src` | `421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2` | `MIT AND BSD-3-Clause AND blessing AND WTFPL` | `LICENSE`: MIT, Copyright (c) 2026 Luca Cappelletti. `sqlcipher/LICENSE-sqlcipher`: BSD-3-Clause, Copyright (c) 2025, ZETETIC LLC. `sqlcipher/LICENSE-libtomcrypt`: dual choice, public domain or WTFPL. No separate `blessing` file was present. The crate README says the crate is MIT, SQLCipher is BSD-3-Clause, SQLite is public domain, and libtomcrypt is public domain or WTFPL. |
 | `openssl-src` | `300.6.1+3.6.3` | `MIT/Apache-2.0` | Bundles OpenSSL 3.6.3. `LICENSE-MIT`: Copyright (c) 2014 Alex Crichton. `LICENSE-APACHE`: Apache-2.0. `openssl/LICENSE.txt`: Apache-2.0; no specific copyright line in that file. |
 | `openssl-sys` | `0.9.118` | `MIT` | `LICENSE-MIT`: Copyright (c) 2014 Alex Crichton. |
-| `rsqlite-vfs` | `0.2.0` | `MIT` | Added by the lockfile; not used at runtime on this target. |
-| `sqlite-wasm-rs` | `0.7.0` | `MIT` | Added by the lockfile; not used at runtime on this target. |
-| `thiserror` | `2.0.21` | `MIT OR Apache-2.0` | Build helper. |
-| `thiserror-impl` | `2.0.21` | `MIT OR Apache-2.0` | Build helper. |
+| `rsqlite-vfs` | `0.2.0` | `MIT` | No licence file in the crate archive. Lockfile-only via wasm; not in the x86 release tree. |
+| `sqlite-wasm-rs` | `0.7.0` | `MIT` | `LICENSE`: MIT. Lockfile-only via wasm; not in the x86 release tree. |
+| `thiserror` | `2.0.21` | `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE`. Lockfile-only via wasm; not in the x86 release tree. |
+| `thiserror-impl` | `2.0.21` | `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE`. Lockfile-only proc-macro dependency; not in the x86 release tree. |
 
 SQLCipher reports `cipher_provider=openssl`. The build did not select
 LibTomCrypt as the runtime provider. The source crate still contains the
@@ -114,23 +114,32 @@ its full notice in a place users can read.
 
 ### Proposed placement
 
-- Add a root file, `THIRD_PARTY_NOTICES.md`, with the full licence texts.
-- Add a short pointer in `NOTICE` (currently it lists only the AetherMail
-  project notice) to `THIRD_PARTY_NOTICES.md`.
-- Link the file from `README.md`, the security controls page and release
-  notes.
-- Attach `THIRD_PARTY_NOTICES.md` to release assets and source archives so
-  binary users can open it without the source tree.
-- Confirm this placement with maintainers and legal review before slice 3.
+Use the
+[notice placement draft](../reviews/2026-12-15-slice-3-licence-notice-review/notice-drafts/placement.draft.md).
+Slice 3 should:
+
+- add a root file, `THIRD_PARTY_NOTICES.md`, with the full licence texts;
+- add a short pointer in `NOTICE` (currently it lists only the AetherMail
+  project notice) to `THIRD_PARTY_NOTICES.md`, and keep the existing
+  AetherMail notice and trademark paragraph;
+- link the file from `README.md`, `storage/README.md`,
+  `docs/security/controls.md` and release notes;
+- attach `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` to release assets
+  and source archives so binary users can open the notices without the source
+  tree.
+
+Confirm this placement with maintainers and legal review before slice 3.
 
 All real notice edits land in slice 3 with the `deny.toml` and dependency
 changes. Do not change `NOTICE` in slice 1.
 
 ### SQLCipher notice text
 
-Copy this text verbatim from
-`sqlcipher-src-421.0.0.../sqlcipher/LICENSE-sqlcipher` into
-`THIRD_PARTY_NOTICES.md` under a `SQLCipher 4.21.0 (Community Edition)`
+Copy this text verbatim from the packet file
+`licence-files/release/sqlcipher-src-421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2/sqlcipher/LICENSE-sqlcipher`
+in the
+[licence and notice packet](../reviews/2026-12-15-slice-3-licence-notice-review/README.md)
+into `THIRD_PARTY_NOTICES.md` under a `SQLCipher 4.21.0 (Community Edition)`
 heading:
 
 ```text
@@ -169,9 +178,9 @@ Slice 3 should copy the exact files below verbatim. Do not retype them.
 | SQLCipher 4.21.0 | `sqlcipher/LICENSE-sqlcipher` | Full BSD-3-Clause text and copyright line above. |
 | `sqlcipher-src` | `LICENSE` | MIT text, Copyright (c) 2026 Luca Cappelletti. |
 | LibTomCrypt 1.18.2 | `sqlcipher/LICENSE-libtomcrypt` | Dual-licence file (public domain or WTFPL). Legal review must confirm the wording and whether a notice is still needed when the OpenSSL provider is selected. |
-| OpenSSL 3.6.3 | `openssl-src/openssl/LICENSE.txt` | Full Apache-2.0 text. |
-| `openssl-src` | `openssl-src/LICENSE-MIT` and `LICENSE-APACHE` | MIT notice, Copyright (c) 2014 Alex Crichton, and Apache-2.0 text. |
-| `openssl-sys` | `openssl-sys/LICENSE-MIT` | MIT notice, Copyright (c) 2014 Alex Crichton. |
+| OpenSSL 3.6.3 | `openssl/LICENSE.txt` | Full Apache-2.0 text. |
+| `openssl-src` | `LICENSE-MIT` and `LICENSE-APACHE` | MIT notice, Copyright (c) 2014 Alex Crichton, and Apache-2.0 text. |
+| `openssl-sys` | `LICENSE-MIT` | MIT notice, Copyright (c) 2014 Alex Crichton. |
 | SQLite (inside SQLCipher) | no separate `blessing` file found | Crate metadata declares `blessing`; legal review must confirm how to record the public-domain blessing. |
 
 Existing dependencies already built into the binary (for example `rusqlite`

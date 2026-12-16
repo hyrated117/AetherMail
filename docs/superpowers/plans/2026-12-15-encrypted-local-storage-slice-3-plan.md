@@ -240,9 +240,8 @@ Do this step only after the entry gates pass.
 5. Create the approved `THIRD_PARTY_NOTICES.md` file. Copy the exact licence
    files and paths in the approved packet inventory verbatim. Do not retype the
    texts. Use `openssl/LICENSE.txt` from the `openssl-src` crate. Include
-   SQLCipher
-   (`sqlcipher/LICENSE-sqlcipher`), `sqlcipher-src` (`LICENSE`), LibTomCrypt
-   (`sqlcipher/LICENSE-libtomcrypt`) when D3 requires it, OpenSSL
+   SQLCipher (`sqlcipher/LICENSE-sqlcipher`), `sqlcipher-src` (`LICENSE`),
+   LibTomCrypt (`sqlcipher/LICENSE-libtomcrypt`) when D3 requires it, OpenSSL
    (`openssl/LICENSE.txt`), `openssl-src` (`LICENSE-MIT`, `LICENSE-APACHE`),
    `openssl-sys` (`LICENSE-MIT`), and every other component required by D4.
    Follow D4 for `openssl/external/perl/Text-Template-1.56/LICENSE` and the four

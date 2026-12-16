@@ -44,7 +44,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## sqlcipher-src 421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2
 
 Crate wrapper and build script for the bundled SQLCipher source.
-Declared licence: MIT.
+Declared package licence: `MIT AND BSD-3-Clause AND blessing AND WTFPL`. The
+wrapper's own `LICENSE` file is MIT.
 
 File: `licence-files/release/sqlcipher-src-421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2/LICENSE`
 
@@ -597,7 +598,9 @@ DEALINGS IN THE SOFTWARE.
 
 ## Not included in this draft unless legal decides otherwise
 
-`openssl-src` also contains `openssl/external/perl/Text-Template-1.56/LICENSE`
-(exact file copied under `licence-files/release/openssl-src-300.6.1+3.6.3/`).
+The `openssl-src` crate also contains
+`openssl/external/perl/Text-Template-1.56/LICENSE`. The exact file is copied
+at
+`licence-files/release/openssl-src-300.6.1+3.6.3/openssl/external/perl/Text-Template-1.56/LICENSE`.
 It is for a Perl build helper, not code selected for the binary. Decision D4
 covers whether to include it in the whole-binary notice file.

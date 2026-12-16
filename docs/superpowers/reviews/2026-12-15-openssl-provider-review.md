@@ -233,8 +233,8 @@ Recorded facts:
   provider version.
 - LibTomCrypt is present only as source in `sqlcipher-src` and is not the
   runtime provider.
-- The exact OpenSSL licence file is `openssl/LICENSE.txt`; the spike report
-  path is wrong.
+- The exact OpenSSL licence file is `openssl/LICENSE.txt`, and the spike report
+  uses this path.
 - The OpenSSL and wrapper licence files are present in the packet.
 - Legal decisions D1-D5 are still open.
 
