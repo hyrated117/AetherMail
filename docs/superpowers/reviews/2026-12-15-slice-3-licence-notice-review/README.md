@@ -106,7 +106,9 @@ The full package table with exact file paths is in
 ## Decision list
 
 Each decision needs an explicit answer from legal and maintainers. See the
-approval block below.
+approval block below. The draft
+[D1–D5 decision note](../2026-12-16-slice-3-licence-notice-decisions.md) gives
+the trade-offs and recommendations. It leaves the decisions open.
 
 ### D1 — Licence policy for `sqlcipher-src`
 

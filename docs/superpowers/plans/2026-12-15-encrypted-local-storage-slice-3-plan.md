@@ -33,7 +33,9 @@ are true:
   set and its placement (D4 and D5), including existing dependencies, not only
   the new packages. This covers the 143 release components in the packet and
   records the D4 decisions for the four lockfile-only packages and the Perl
-  `Text-Template` build-helper file.
+  `Text-Template` build-helper file. The draft
+  [D1-D5 decision note](../reviews/2026-12-16-slice-3-licence-notice-decisions.md)
+  lists the trade-offs and recommendations. It leaves the decisions open.
 - Maintainers record the explicit OpenSSL provider review. It confirms the
   vendored `openssl-src 300.6.1+3.6.3` build with OpenSSL 3.6.3, the `openssl`
   runtime provider, no system OpenSSL feature, no LibTomCrypt runtime provider,
