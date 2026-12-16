@@ -131,7 +131,8 @@ The spike also confirmed the planned key API and limits:
   logs on every connection and map errors to fixed text. This is slice 3 work,
   not a reason to change the provider.
 - The `cipher_memory_security` decision required before Step 2 is still open.
-  This review does not choose it.
+  This review does not choose it. See the
+  [decision note](2026-12-16-cipher-memory-security-decision.md).
 
 ## 4. Licence and notice terms
 

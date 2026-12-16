@@ -41,6 +41,8 @@ are true:
 - Maintainers record the `cipher_memory_security` decision before slice 3
   starts and before Step 2: enabled, or disabled with a written reason. The
   decision must be linked from the provider review or the entry-gate record.
+  The draft [decision note](../reviews/2026-12-16-cipher-memory-security-decision.md)
+  describes the trade-offs and recommends OFF. It leaves the decision open.
 - Native macOS and Windows spike runs pass and are recorded with run links.
 - The slice 2 key contract is approved and merged. Slice 3 consumes that key
   wrapper and does not add a second key format.
