@@ -151,9 +151,10 @@ records what is present and what still needs a legal decision.
 | SQLite 3.54.1 | `blessing` declared in crate metadata | No separate blessing file exists | D2 must approve wording or a written omission. |
 | LibTomCrypt 1.18.2 | Public domain or WTFPL dual licence | `sqlcipher/LICENSE-libtomcrypt` | D3 must decide whether to include the notice or record an omission. The provider is OpenSSL, not LibTomCrypt. |
 
-Filename correction: the spike report names `OPENSSL-LICENSE.txt`. The
-`openssl-src 300.6.1+3.6.3` archive actually contains
-`openssl/LICENSE.txt`. This review uses the real path.
+Filename correction: an earlier spike report draft named
+`OPENSSL-LICENSE.txt`. The `openssl-src 300.6.1+3.6.3` archive contains
+`openssl/LICENSE.txt` and no `OPENSSL-LICENSE.txt`. The spike report and this
+review use the real path.
 
 The OpenSSL and wrapper terms are present and can be placed in
 `THIRD_PARTY_NOTICES.md` after approval. This review does not make the D1-D5

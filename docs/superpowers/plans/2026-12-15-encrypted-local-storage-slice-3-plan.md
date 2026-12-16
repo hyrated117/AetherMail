@@ -239,8 +239,8 @@ Do this step only after the entry gates pass.
    gap.
 5. Create the approved `THIRD_PARTY_NOTICES.md` file. Copy the exact licence
    files and paths in the approved packet inventory verbatim. Do not retype the
-   texts. Use `openssl/LICENSE.txt` from the `openssl-src` crate, not the stale
-   `OPENSSL-LICENSE.txt` name in the spike report. Include SQLCipher
+   texts. Use `openssl/LICENSE.txt` from the `openssl-src` crate. Include
+   SQLCipher
    (`sqlcipher/LICENSE-sqlcipher`), `sqlcipher-src` (`LICENSE`), LibTomCrypt
    (`sqlcipher/LICENSE-libtomcrypt`) when D3 requires it, OpenSSL
    (`openssl/LICENSE.txt`), `openssl-src` (`LICENSE-MIT`, `LICENSE-APACHE`),

@@ -80,9 +80,9 @@ The full package table with exact file paths is in
 ## Facts that need a review decision
 
 1. **Filename correction:** `openssl-src 300.6.1+3.6.3` contains
-   `openssl/LICENSE.txt`. It does not contain `OPENSSL-LICENSE.txt`, which the
-   spike report names. The packet records the real path and copies the real
-   file.
+   `openssl/LICENSE.txt`. It does not contain `OPENSSL-LICENSE.txt`. An earlier
+   spike report draft used the wrong name; the report now uses the real path.
+   The packet records the real path and copies the real file.
 2. **No separate SQLite `blessing` file:** `sqlcipher-src` declares `blessing`
    in its licence expression. Its README says SQLite is public domain, but the
    archive has no separate blessing or SQLite licence file. Legal must approve

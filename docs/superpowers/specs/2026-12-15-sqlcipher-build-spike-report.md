@@ -66,7 +66,7 @@ at the same versions, but `libsqlite3-sys` now bundles SQLCipher.
 | Crate | Version | Declared licence | Licence files and copyright found |
 | --- | --- | --- | --- |
 | `sqlcipher-src` | `421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2` | `MIT AND BSD-3-Clause AND blessing AND WTFPL` | `LICENSE`: MIT, Copyright (c) 2026 Luca Cappelletti. `sqlcipher/LICENSE-sqlcipher`: BSD-3-Clause, Copyright (c) 2025, ZETETIC LLC. `sqlcipher/LICENSE-libtomcrypt`: dual choice, public domain or WTFPL. No separate `blessing` file was present. The crate README says the crate is MIT, SQLCipher is BSD-3-Clause, SQLite is public domain, and libtomcrypt is public domain or WTFPL. |
-| `openssl-src` | `300.6.1+3.6.3` | `MIT/Apache-2.0` | Bundles OpenSSL 3.6.3. `LICENSE-MIT`: Copyright (c) 2014 Alex Crichton. `LICENSE-APACHE`: Apache-2.0. `OPENSSL-LICENSE.txt`: Apache-2.0; no specific copyright line in that file. |
+| `openssl-src` | `300.6.1+3.6.3` | `MIT/Apache-2.0` | Bundles OpenSSL 3.6.3. `LICENSE-MIT`: Copyright (c) 2014 Alex Crichton. `LICENSE-APACHE`: Apache-2.0. `openssl/LICENSE.txt`: Apache-2.0; no specific copyright line in that file. |
 | `openssl-sys` | `0.9.118` | `MIT` | `LICENSE-MIT`: Copyright (c) 2014 Alex Crichton. |
 | `rsqlite-vfs` | `0.2.0` | `MIT` | Added by the lockfile; not used at runtime on this target. |
 | `sqlite-wasm-rs` | `0.7.0` | `MIT` | Added by the lockfile; not used at runtime on this target. |
@@ -169,7 +169,7 @@ Slice 3 should copy the exact files below verbatim. Do not retype them.
 | SQLCipher 4.21.0 | `sqlcipher/LICENSE-sqlcipher` | Full BSD-3-Clause text and copyright line above. |
 | `sqlcipher-src` | `LICENSE` | MIT text, Copyright (c) 2026 Luca Cappelletti. |
 | LibTomCrypt 1.18.2 | `sqlcipher/LICENSE-libtomcrypt` | Dual-licence file (public domain or WTFPL). Legal review must confirm the wording and whether a notice is still needed when the OpenSSL provider is selected. |
-| OpenSSL 3.6.3 | `openssl-src/OPENSSL-LICENSE.txt` | Full Apache-2.0 text. |
+| OpenSSL 3.6.3 | `openssl-src/openssl/LICENSE.txt` | Full Apache-2.0 text. |
 | `openssl-src` | `openssl-src/LICENSE-MIT` and `LICENSE-APACHE` | MIT notice, Copyright (c) 2014 Alex Crichton, and Apache-2.0 text. |
 | `openssl-sys` | `openssl-sys/LICENSE-MIT` | MIT notice, Copyright (c) 2014 Alex Crichton. |
 | SQLite (inside SQLCipher) | no separate `blessing` file found | Crate metadata declares `blessing`; legal review must confirm how to record the public-domain blessing. |

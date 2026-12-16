@@ -136,8 +136,8 @@ Tom St Denis
 
 Bundled C source in `openssl-src`; selected SQLCipher provider for slice 3.
 Declared licence of OpenSSL: Apache-2.0. The exact upstream file is
-`openssl/LICENSE.txt` inside the `openssl-src` crate, not
-`OPENSSL-LICENSE.txt` as the spike report states.
+`openssl/LICENSE.txt` inside the `openssl-src` crate. The archive contains no
+`OPENSSL-LICENSE.txt` file.
 
 File: `licence-files/release/openssl-src-300.6.1+3.6.3/openssl/LICENSE.txt`
 
