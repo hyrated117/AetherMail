@@ -108,7 +108,9 @@ entry-gate record linked from the provider review:
 
 ## 5. Native macOS and Windows spike runs
 
-Record in the
+Use the
+[native macOS and Windows spike runbook](2026-12-16-native-macos-windows-spike-runbook.md)
+to prepare the two native runs. Record in the
 [SQLCipher build spike report](../specs/2026-12-15-sqlcipher-build-spike-report.md):
 
 - [ ] Native macOS x86_64 build, spike test and release build pass.

@@ -342,7 +342,9 @@ toolchains:
 
 The [slice 3 entry-gate closure checklist](../reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
 lists the records and approvals still needed for the open native macOS and
-Windows gate and for every other open entry gate.
+Windows gate and for every other open entry gate. Use the
+[native macOS and Windows spike runbook](../reviews/2026-12-16-native-macos-windows-spike-runbook.md)
+to prepare the missing native runs.
 
 | Platform | Build | Spike test | Release build | Status |
 | --- | --- | --- | --- | --- |
