@@ -11,6 +11,7 @@ notices, other entry gates or slice 3 implementation.
 
 Sources:
 
+- [Slice 3 entry-gate closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md)
 - [SQLCipher build spike report](../specs/2026-12-15-sqlcipher-build-spike-report.md)
 - [Slice 3 licence and notice review packet](2026-12-15-slice-3-licence-notice-review/README.md)
 - [Slice 3 implementation plan](../plans/2026-12-15-encrypted-local-storage-slice-3-plan.md)

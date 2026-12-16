@@ -113,6 +113,7 @@ Decision: **Open. Not selected.** Circle one after review.
 
 ## Sources
 
+- [Slice 3 entry-gate closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md)
 - [SQLCipher API: `cipher_memory_security`](https://www.zetetic.net/sqlcipher/sqlcipher-api/#cipher_memory_security)
 - [SQLCipher changelog](https://github.com/sqlcipher/sqlcipher/blob/master/CHANGELOG.md)
   — 4.5.0 process-lifetime behavior and 4.18.0 Windows log-write fix.

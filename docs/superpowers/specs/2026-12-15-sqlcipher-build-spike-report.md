@@ -340,6 +340,10 @@ toolchains:
 
 ## Linux, macOS and Windows matrix
 
+The [slice 3 entry-gate closure checklist](../reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
+lists the records and approvals still needed for the open native macOS and
+Windows gate and for every other open entry gate.
+
 | Platform | Build | Spike test | Release build | Status |
 | --- | --- | --- | --- | --- |
 | Linux x86_64 native, Rust 1.100.1 | Pass | Pass | Pass | Verified |

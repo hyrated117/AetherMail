@@ -177,6 +177,7 @@ Decisions: **Open. None selected.** Mark one choice for each item after review.
 
 ## Sources
 
+- [Slice 3 entry-gate closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md)
 - [Slice 3 licence and notice review packet](2026-12-15-slice-3-licence-notice-review/README.md)
 - [New-components notice draft](2026-12-15-slice-3-licence-notice-review/notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md)
 - [Notice placement draft](2026-12-15-slice-3-licence-notice-review/notice-drafts/placement.draft.md)

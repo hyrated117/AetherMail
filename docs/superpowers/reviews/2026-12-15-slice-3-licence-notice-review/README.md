@@ -16,6 +16,9 @@ only.
 Windows spike runs, and the slice 2 key contract. Those remain separate entry
 gates and are not approved here. Slice 3 encryption is not implemented.
 
+The [slice 3 entry-gate closure checklist](../2026-12-16-slice-3-entry-gate-closure-checklist.md)
+lists the records and approvals still needed to close all open entry gates.
+
 ## Snapshot and method
 
 - Base: local commit `6fcd5d0`, clean working tree.

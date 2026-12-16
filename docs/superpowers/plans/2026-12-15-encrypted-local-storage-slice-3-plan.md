@@ -49,6 +49,10 @@ are true:
 - The slice 2 key contract is approved and merged. Slice 3 consumes that key
   wrapper and does not add a second key format.
 
+The [entry-gate closure checklist](../reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
+lists the records and approvals still needed to close each open gate. It is a
+draft and approves no gate.
+
 If any gate is still open, stop. Do not skip or weaken a gate.
 
 ## Merge gates
