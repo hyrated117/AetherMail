@@ -1,14 +1,16 @@
 # Slice 3 Reviewer Checklist
 
-Status: **Draft for reviewer use. No decision is recorded. No gate is approved.**
+Status: **Draft for reviewer use. No decision is recorded. No gate is approved by
+this checklist.**
 
 Date: 2026-12-17
 
 This checklist names the decisions and confirmations still needed from the
 legal reviewer, the maintainer reviewer and the Project Owner before slice 3
 can start. Record each item in the linked source document. Do not write a
-name, date or decision here without a real recorded review. All slice 3 entry
-gates stay open.
+name, date or decision here without a real recorded review. The slice 3 entry
+gates stay open except the design amendment gate, which the closure checklist
+records as closed.
 
 Sources:
 

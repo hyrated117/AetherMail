@@ -10,7 +10,9 @@ The [roadmap](../../../ROADMAP.md) and the
 undecided: `storage/`, `mail/`, `sync/`, `ai/`, `sdk/`, `mobile/` and `web/`.
 This note lists the trade-offs and open questions for a public decision under
 [GOVERNANCE.md](../../../GOVERNANCE.md). It records no decision and changes no
-licence, file, architecture or gate.
+licence, file, architecture or gate. The prepared
+[public review request](2026-12-17-open-source-component-public-review-request.md)
+is not yet published.
 
 ## Current facts
 

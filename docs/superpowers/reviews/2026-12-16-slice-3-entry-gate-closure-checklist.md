@@ -1,6 +1,6 @@
 # Slice 3 Entry-Gate Closure Checklist
 
-Status: **Draft. No gate is approved. No box is checked.**
+Status: **Draft. No gate is approved by this checklist. No box is checked.**
 
 Date: 2026-12-16
 

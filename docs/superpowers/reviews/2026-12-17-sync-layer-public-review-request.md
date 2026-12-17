@@ -51,7 +51,10 @@ These are the four open questions in the
 
 The hard preconditions in the note also apply. Real mailbox data, accounts,
 OAuth tokens and messages stay blocked until encrypted local storage is
-implemented and verified. All slice 3 entry gates remain open.
+implemented and verified. The slice 3 entry gates stay open except the design
+amendment gate, which the
+[closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md) records
+as closed.
 
 ## Reviewers needed
 

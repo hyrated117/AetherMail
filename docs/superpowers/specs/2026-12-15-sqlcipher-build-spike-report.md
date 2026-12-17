@@ -10,7 +10,8 @@ Plan: `docs/superpowers/plans/2026-12-15-encrypted-local-storage-slice-1-plan.md
 ## Recommendation
 
 Run more checks before slice 3 starts. The technical spike passed on Linux,
-including Rust 1.89.0, but two plan stop conditions are open:
+including Rust 1.89.0, but two plan stop conditions are open and the SBOM check
+is unverified:
 
 1. **Licence review:** `sqlcipher-src` declares
    `MIT AND BSD-3-Clause AND blessing AND WTFPL`. The identifiers `blessing`
