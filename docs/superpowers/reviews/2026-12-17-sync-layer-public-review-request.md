@@ -62,6 +62,37 @@ This request is open to public contributors and maintainers with experience in
 architecture, security, encryption, mail protocols, offline sync or testing.
 This request names no reviewer and commits no reviewer to take part.
 
+## Reviewer answer template
+
+After this request is published, copy this template into the public review
+record. Leave fields blank until a real reviewer gives an answer. Do not write
+a reviewer name, date or decision in this request file.
+
+```text
+Reviewer name or handle:
+Date:
+Role or relevant experience (optional):
+Conflict of interest, if any:
+
+1. Does the proposed split keep `sync/` small enough: planning and rules only,
+   with all side effects in `core`?
+   Answer:
+
+2. Is pausing destructive or sending actions on a stale version acceptable,
+   even when a provider could technically apply them?
+   Answer:
+
+3. Is the conservative send rule right: never auto-retry an uncertain send
+   unless the provider can prove the message is absent?
+   Answer:
+
+4. Should a later policy design split sync capabilities, or keep `mail.sync`
+   and `mail.send` as the only gates?
+   Answer:
+
+Additional risks, boundaries or test cases:
+```
+
 ## Review outcome and next steps
 
 Under [GOVERNANCE.md](../../../GOVERNANCE.md), an architecture change needs a

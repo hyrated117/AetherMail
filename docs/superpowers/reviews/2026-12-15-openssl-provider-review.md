@@ -278,6 +278,12 @@ gate remains open and slice 3 must not start Step 1.
 - Decision: approve / reject / approve with conditions (circle one)
 - Maintainer: ______________________________
 - Date: ____________________________________
+- Scope or version reviewed (this review record and commit):
+  __________________________________________
+- Evidence link (review comment, issue or record):
+  __________________________________________
+- Outcome in the reviewer's own words:
+  __________________________________________
 - Build and version check confirmed (`bundled-sqlcipher-vendored-openssl`,
   `openssl-src 300.6.1+3.6.3`, OpenSSL 3.6.3, no system OpenSSL library and no
   `sqlcipher` system-library feature): yes / no

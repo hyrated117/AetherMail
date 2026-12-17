@@ -170,6 +170,12 @@ Decisions: **Open. None selected.** Mark one choice for each item after review.
 - Legal reviewer: ____________________________________
 - Maintainer reviewer: ________________________________
 - Date: ______________________________________________
+- Scope or version reviewed (document and commit):
+  ____________________________________________________________
+- Evidence links (review comment, issue or record for each reviewer):
+  ____________________________________________________________
+- Outcome in each reviewer's own words:
+  ____________________________________________________________
 - Conditions or changes:
   ____________________________________________________________
 - Approval record or link (to be filled after approval):

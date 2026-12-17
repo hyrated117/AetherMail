@@ -179,7 +179,9 @@ workspace code or the real manifests to make the run pass.
 
 ## 4. Fill the spike report
 
-Add a native run record to the spike report for each job with:
+Add a native run record to the spike report for each job. Copy the
+[native run record template](../specs/2026-12-15-sqlcipher-build-spike-report.md#native-run-record-template-blank)
+and fill it with these fields:
 
 - run link and baseline commit SHA;
 - runner label, OS version, x86_64 architecture and UTC date;

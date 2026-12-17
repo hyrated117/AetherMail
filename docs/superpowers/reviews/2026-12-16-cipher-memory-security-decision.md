@@ -114,6 +114,12 @@ Decision: **Open. Not selected.** Circle one after review.
 
 - Maintainer: ____________________________________
 - Date: __________________________________________
+- Scope or version reviewed (this decision note and commit):
+  ____________________________________________________________
+- Evidence link (review comment, issue or record):
+  ____________________________________________________________
+- Outcome in the reviewer's own words:
+  ____________________________________________________________
 - Decision: OFF / ON
 - Written reason (required for OFF):
   ____________________________________________________________

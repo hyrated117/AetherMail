@@ -34,9 +34,103 @@ real review. Neither records a decision or approval.
 | AI safety gates | Open. No AI code exists. Prompt firewall, output validation, consent, policy checks and audit events are not implemented. AI stays denied by default. | [Security controls](security/controls.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Localisation timing | Open. No localisation code exists. The requirement starts with the v0.1 terminal interface. | [Localization README](../localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Open-source component decisions | Open. All seven components are undecided. None is closed or paid-only. Review request not published. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md), [open-source review request](superpowers/reviews/2026-12-17-open-source-component-public-review-request.md), [roadmap](../ROADMAP.md), [proposed constitution](../CONSTITUTION.md) |
-| Proposed constitution adoption | Open. Proposed draft, not adopted. Architecture, security, open-source, legal, accessibility, localisation, platform and maintainability reviews are not recorded. | [Proposed constitution](../CONSTITUTION.md) |
+| Proposed constitution adoption | Open. Proposed draft, not adopted. Architecture, security, open-source, legal, accessibility, localisation, platform and maintainability reviews are not recorded. | [Proposed constitution](../CONSTITUTION.md), [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
 | Release checks and repository settings | Open. No release has been made. Workflows have not run. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md) |
 | Proposed roadmap | Open. Proposed roadmap for v0.1–v1.0. It approves no gate. | [Roadmap](../ROADMAP.md) |
+
+## Decisions needed and where to record them
+
+This table gathers the deciding role and the place to record the outcome from
+the source records in this index. It records no decision and approves nothing.
+Where a role is not named, the item stays open.
+
+| Open item | Who decides, as recorded | Where the outcome is recorded |
+| --- | --- | --- |
+| Licence decisions D1–D3 and SQLCipher notices | Legal reviewer and maintainer reviewer, together. | Licence packet approval block and D1–D5 decision note. |
+| Whole-binary notice set and placement D4–D5 | Legal reviewer and maintainer reviewer, together. | Same packet approval block and D1–D5 decision note. |
+| OpenSSL provider review | Maintainer reviewer. | Section 8 approval block in the OpenSSL provider review. Update the status only after the block is signed. |
+| `cipher_memory_security` decision | Maintainer reviewer. | Decision record in the decision note, or the entry-gate record linked from the provider review. |
+| Native macOS and Windows spike runs | No reviewer decision. Real native runs are required. | Native run record and both native rows in the spike report. A reviewer signature does not replace a run. |
+| Slice 2 key contract merge | No deciding role is named in the records. | Closure checklist section 6. Local merge commit `528cd3a` is recorded, and the items stay open. |
+| Project Owner approval of the revised slice 3 plan | Project Owner. This is not an entry gate. | Slice 3 plan status or an approval record linked from it. Change the status only after all gate records exist. |
+| Encryption before real mail access | No deciding role is named in the records. | Constitution, roadmap, security controls and closure checklist. The SQLite store is unencrypted and real mail stays blocked. |
+| Sync layer design and architecture change | Project Owner final decision under GOVERNANCE.md after public review. | Public review record, then a dated Project Owner decision record linked to the evidence. If approved, a separate approved change updates the architecture overview. |
+| AI safety gates | GOVERNANCE.md gives the Project Owner the final decision on security changes. No gate decision is recorded. | No outcome record is named. Security controls, constitution and roadmap state that AI stays denied by default until a recorded policy decision allows it. |
+| Localisation timing | No deciding role is named in the records. | Constitution, roadmap and the localization README. |
+| Open-source component decisions | Project Owner final decision after public review and legal and open-source review. | Public review record, legal and open-source review findings, then a Project Owner decision under GOVERNANCE.md. If terms change, update the decision note, roadmap and constitution together. |
+| Proposed constitution adoption | The eight review areas and Project Owner approval under GOVERNANCE.md. | Dated review sign-offs and a Project Owner approval record under GOVERNANCE.md. Use the constitution review checklist. |
+| Release checks and repository settings | No deciding role is named for each item. Confirm from GitHub repository settings or a real workflow run. | [CI checklist](ci-and-repository-settings-checklist.md) with date and evidence link. Release requirements go in the [pre-release verification checklist](pre-release-verification-checklist.md). |
+| Proposed roadmap | No deciding role is recorded in the index. | The roadmap. It approves no gate. |
+
+## Evidence missing where no deciding role is named
+
+This section lists evidence that is absent from the source records for items
+that name no deciding role. It names no role, records no decision and changes
+no gate status.
+
+### Slice 2 key contract merge
+
+- No named person or role is recorded to verify or accept the section 6
+  items.
+- The three boxes in
+  [closure checklist section 6](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md#6-slice-2-key-contract-merge)
+  stay unchecked. No dated sign-off record with a reviewer name, role, scope,
+  evidence link and outcome exists.
+- The record shows a local merge commit `528cd3a` with parents `fc3b1d4` and
+  `4a2139f` on `freebuff-base`, with a check dated 2026-12-17. It records no
+  remote merge, review, test result or CI result for that merge.
+
+### Encryption before real mail access
+
+- No record shows encrypted local storage implemented or verified.
+  [Security controls](security/controls.md) mark encrypted storage as Roadmap
+  and the SQLite store as unencrypted. The slice 3 entry gate boxes stay
+  unchecked.
+- No real mailbox flow exists. Real mailbox accounts, tokens and messages stay
+  blocked.
+- The slice 3 entry gate records lack real reviewer names, dates and decisions:
+  D1–D5 licence and notice approvals, OpenSSL provider approval, the
+  `cipher_memory_security` decision, native macOS and Windows spike runs with
+  run links, and slice 2 merge sign-off. The design amendment is the one closed
+  gate.
+- The revised slice 3 plan is not approved. The
+  [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
+  says slice 3 must not start until the entry gates close and the Project Owner
+  records plan approval.
+- No deciding role for this gate is named in the records.
+
+### Localisation timing
+
+- No localisation code exists. No user-facing command text is localized yet
+  ([localization/README.md](../localization/README.md)). No TUI or keymap
+  system exists ([security controls](security/controls.md)).
+- No localisation review is recorded: no reviewer name, role, date, scope,
+  evidence link or outcome exists in the
+  [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md).
+  The [proposed constitution](../CONSTITUTION.md) is not adopted and stays
+  proposed until all eight reviews and the Project Owner approval are recorded
+  under GOVERNANCE.md. The [roadmap](../ROADMAP.md) is a proposed roadmap and
+  approves no gate.
+- No deciding role for the timing item is named in the records.
+
+### Release checks and repository settings
+
+- Every repository setting is not verified in the
+  [CI and repository settings checklist](ci-and-repository-settings-checklist.md):
+  branch protection, code owner review, required CI and DCO checks, secret
+  scanning, push protection, private vulnerability reporting, CodeQL code
+  scanning, and release tag or release environment approval. No evidence from
+  GitHub repository settings is recorded.
+- No workflow run is recorded for CI, CodeQL, DCO or Release. Every workflow
+  check is not verified, and the exact required check names that GitHub shows
+  are not confirmed. The `docs-links` job has no recorded run.
+- Every item in the
+  [pre-release verification checklist](pre-release-verification-checklist.md)
+  is not verified: signed artifacts, checksums, SBOM, release notes, notices,
+  security scan, release approval and release workflow run. No release has
+  been made.
+- No deciding role is named for each item. Confirm from GitHub repository
+  settings or a real workflow run, with a date and an evidence link.
 
 ## Review records and draft notes
 
@@ -46,6 +140,7 @@ real review. Neither records a decision or approval.
 | Review outcome sign-off template | Blank template. No review outcome or sign-off recorded. | [Sign-off template](review-outcome-sign-off-template.md) |
 | Slice 3 entry-gate closure checklist | Draft. No box is checked. This checklist approves no gate. | [Closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 | Slice 3 reviewer checklist | Draft for reviewer use. No decision recorded. This checklist approves no gate. | [Reviewer checklist](superpowers/reviews/2026-12-17-slice-3-reviewer-checklist.md) |
+| Proposed constitution review checklist | Draft for reviewer use. No review recorded. This checklist approves nothing. | [Constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
 | Licence and notice review packet | Draft for legal and maintainer review. No approval recorded. | [Licence and notice packet](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/README.md) |
 | Third-party notice draft for new components | Review draft only. Not final. | [New-components notice draft](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md) |
 | Whole-binary notice assembly index | Review draft only. Not the final notice file. | [Whole-binary index draft](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/notice-drafts/THIRD_PARTY_NOTICES.whole-binary-index.draft.md) |

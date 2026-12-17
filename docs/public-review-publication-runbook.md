@@ -37,6 +37,23 @@ seven components remain undecided.
   private process in [SECURITY.md](../SECURITY.md).
 - No personal data, private mailbox data or secrets are posted.
 
+## Owner input needed before publication
+
+These fields stay blank until the Project Owner gives the answer. This
+runbook does not choose a host or publish anything.
+
+- Public host or review channel URL for each request:
+  ____________________________________________________________
+- Who posts each request:
+  ____________________________________________________________
+- Public review record path chosen for each request:
+  ____________________________________________________________
+- Date the prerequisites above were confirmed, and by whom:
+  ____________________________________________________________
+
+At the check on 2026-12-17, no remote is configured and no public host is
+chosen. Both requests stay prepared and not published.
+
 ## Publish the requests
 
 1. Post the full text of each prepared request in its chosen public channel.

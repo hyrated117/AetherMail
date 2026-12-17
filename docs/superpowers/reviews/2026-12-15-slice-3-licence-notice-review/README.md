@@ -210,6 +210,10 @@ legal and maintainer approval are recorded.
 
 - Legal reviewer: ____________________  Date: ____________
 - Maintainer reviewer: ________________  Date: ____________
+- Scope or version reviewed (packet, decision note and commit):
+  ____________________________________________________________
+- Evidence links (review comment, issue or record for each reviewer):
+  ____________________________________________________________
 - D1 decision (licence policy): ______________________________
 - D2 decision (SQLite blessing): _____________________________
 - D3 decision (LibTomCrypt): _________________________________
@@ -217,6 +221,8 @@ legal and maintainer approval are recorded.
   - Lockfile-only packages: __________________________________
   - Perl Text-Template helper: ______________________________
 - D5 decision (placement and final files): ___________________
+- Outcome in each reviewer's own words:
+  ____________________________________________________________
 - Conditions or notes: _______________________________________
 - Approved commit/change record (to be filled during slice 3):
   ____________________________________________________________

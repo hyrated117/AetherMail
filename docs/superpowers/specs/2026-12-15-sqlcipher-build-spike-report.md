@@ -365,6 +365,36 @@ to prepare the missing native runs.
 | Linux cross-check to macOS | Failed in OpenSSL build | Not applicable | Not applicable | Not a native result |
 | Linux cross-check to Windows | Failed in OpenSSL setup | Not applicable | Not applicable | Not a native result |
 
+## Native run record template (blank)
+
+Status: **Blank template. No native run is recorded.**
+
+Use this template with the
+[native macOS and Windows spike runbook](../reviews/2026-12-16-native-macos-windows-spike-runbook.md).
+Copy it for each native run and fill it only with real run results. A reviewer
+signature does not replace a run.
+
+```text
+### Native run record — <macOS x86_64 | Windows x86_64>
+
+- Run link:
+- Baseline commit SHA:
+- Runner label:
+- OS version:
+- Architecture:
+- UTC date and time:
+- Rust version:
+- Cargo version:
+- C compiler version:
+- Perl version:
+- Spike test result:
+- Key output lines:
+- Release build result:
+- Release build wall time:
+- Release binary size:
+- Differences from Linux or failures:
+```
+
 ## Baseline and spike measurements
 
 Same machine and Rust 1.100.1 toolchain. Both release builds used fresh target
