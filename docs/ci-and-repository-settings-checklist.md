@@ -55,19 +55,11 @@ checks.
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | `signoff`. | Not verified. No run is recorded. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | SBOM, tests, dependency policy, release build, SHA-256 checksums, cosign signing and GitHub release publish. | Not verified. No run is recorded and no release has been made. |
 
-## Release requirements to verify before the first release
+## Release requirements
 
-[ROADMAP.md](../ROADMAP.md) requires these items in each public release. The
-[release workflow](../.github/workflows/release.yml) prepares part of this
-list, but it has not run.
-
-| Requirement | Prepared item or step | Status |
-| --- | --- | --- |
-| Signed artifacts | Keyless Sigstore cosign signatures for the binary, SBOM and checksum file. | Not verified |
-| SHA-256 checksums | `dist/SHA256SUMS`. | Not verified |
-| SBOM | SPDX JSON file `dist/aethermail-linux-x86_64.spdx.json` from Anchore Syft. | Not verified |
-| Release notes | `gh release create ... --generate-notes`. | Not verified |
-| Security scan result | Required by the roadmap. No security scan result is recorded yet. | Not verified |
+Release requirements are tracked in one place only: the
+[pre-release verification checklist](pre-release-verification-checklist.md).
+Every item there is not verified. Do not duplicate those rows here.
 
 No workflow has been verified, no public release exists and no item in this
 checklist approves a gate.
