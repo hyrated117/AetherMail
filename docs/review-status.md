@@ -8,7 +8,10 @@ The source records still control. Use
 [docs/security/controls.md](security/controls.md) for control status and the
 [slice 3 entry-gate closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
 for slice 3 gate records. If this index and a source record disagree, the
-source record controls.
+source record controls. Use the
+[review outcome recording guide](review-outcome-guide.md) and the
+[blank sign-off template](review-outcome-sign-off-template.md) only after a
+real review. Neither records a decision or approval.
 
 ## Open slice 3 entry gates
 
@@ -39,6 +42,8 @@ source record controls.
 
 | Record or draft | Status | Link |
 | --- | --- | --- |
+| Review outcome recording guide | Guide only. No decision or approval recorded. | [Recording guide](review-outcome-guide.md) |
+| Review outcome sign-off template | Blank template. No review outcome or sign-off recorded. | [Sign-off template](review-outcome-sign-off-template.md) |
 | Slice 3 entry-gate closure checklist | Draft. No box is checked. This checklist approves no gate. | [Closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 | Slice 3 reviewer checklist | Draft for reviewer use. No decision recorded. This checklist approves no gate. | [Reviewer checklist](superpowers/reviews/2026-12-17-slice-3-reviewer-checklist.md) |
 | Licence and notice review packet | Draft for legal and maintainer review. No approval recorded. | [Licence and notice packet](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/README.md) |

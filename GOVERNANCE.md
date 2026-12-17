@@ -35,6 +35,10 @@ Anyone who submits a contribution under the Developer Certificate of Origin is a
 - **Security reports:** stay private until a fix and disclosure plan are ready. Follow [SECURITY.md](SECURITY.md).
 - **Urgent fixes:** the Project Owner or a maintainer may act quickly to contain a security problem, then document the change in public when it is safe.
 
+## Review records
+
+Open gates, design notes and licence decisions need a written record after a real review. Follow the [review outcome recording guide](docs/review-outcome-guide.md) and use the [blank sign-off template](docs/review-outcome-sign-off-template.md). A draft, a request or a comment is not an approval. Fill a sign-off only after a review, with reviewer name, date, evidence and outcome. The [review status index](docs/review-status.md) links current open items and records.
+
 ## Copyright and licence
 
 - Contributors keep copyright in their own contributions and license them under Apache-2.0.
