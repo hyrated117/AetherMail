@@ -131,10 +131,11 @@ Every pull request is expected to run:
 Every commit needs a DCO sign-off.
 
 Current state: `ci.yml` runs formatting, lint, tests, cross-platform security
-checks and `cargo deny`. `codeql.yml` runs CodeQL. No workflow runs
-`cargo audit` yet. The workflows have not run, and branch protection and
-required checks still need repository settings. This baseline is a target
-until it is configured and passes. Do not claim it is enforced before then.
+checks, `cargo deny` and a `cargo audit` job that uses the pinned RustSec
+`audit-check` action. `codeql.yml` runs CodeQL. The workflows have not run, and
+branch protection and required checks still need repository settings. This
+baseline is a target until it is configured and passes. Do not claim it is
+enforced before then.
 
 ## Review, adoption and changes
 

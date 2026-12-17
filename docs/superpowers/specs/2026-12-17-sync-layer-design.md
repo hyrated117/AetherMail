@@ -6,9 +6,11 @@ approve an architecture change, a slice or any entry gate. All entry gates
 remain open.
 
 Approval needs a public review and a recorded Project Owner decision under
-[GOVERNANCE.md](../../../GOVERNANCE.md). Before any `sync/` folder, crate or
-code is added, the approval must be recorded and the architecture document must
-be updated through a separate approved change. This draft leaves
+[GOVERNANCE.md](../../../GOVERNANCE.md). The prepared review request is
+[2026-12-17-sync-layer-public-review-request.md](../reviews/2026-12-17-sync-layer-public-review-request.md).
+Before any `sync/` folder, crate or code is added, the approval must be
+recorded and the architecture document must be updated through a separate
+approved change. This draft leaves
 [docs/architecture/overview.md](../../architecture/overview.md) unchanged.
 
 ## Intent
@@ -482,7 +484,8 @@ present now.
 - **Cross-platform and quality checks:** target the checks in the roadmap:
   formatting, clippy with warnings denied, tests, dependency checks, security
   scan and CodeQL. Keep no `unsafe` code. New dependencies need a licence
-  review before use, and `cargo audit` is a target check, not a current claim.
+  review before use. `cargo audit` now has a CI job with `cargo deny`, but the
+  workflow has not run yet and is not a current passing claim.
 - **Docs checks after implementation:** update security controls, architecture,
   README and changelog only when a feature exists and passes tests. Keep
   current text that says sync does not exist until then.

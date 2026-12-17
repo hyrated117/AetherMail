@@ -803,10 +803,12 @@ Step 7.
 
 Current workflow facts checked on 2026-12-17:
 
-- `.github/workflows/ci.yml` has three jobs, all on `ubuntu-latest`: `rust`
+- `.github/workflows/ci.yml` has four jobs, all on `ubuntu-latest`: `rust`
   (fmt, clippy, test, release build), `cross-platform` (`cargo check -p
-  aethermail-security` for `x86_64-apple-darwin` and `x86_64-pc-windows-msvc`)
-  and `supply-chain` (`cargo-deny-action` with `rust-version: "1.89.0"`).
+  aethermail-security` for `x86_64-apple-darwin` and `x86_64-pc-windows-msvc`),
+  `supply-chain` (`cargo-deny-action` with `rust-version: "1.89.0"`) and
+  `audit` (pinned RustSec `audit-check` v2.0.0 running `cargo audit` with
+  `checks: write`).
 - `ci.yml` has no native macOS or Windows test job and no explicit Rust 1.89.0
   test job. `.github/workflows/release.yml` also runs on `ubuntu-latest` only.
 - `Cargo.toml` sets `rust-version = "1.89"`; `rust-toolchain.toml` sets
