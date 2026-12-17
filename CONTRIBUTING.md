@@ -74,6 +74,18 @@ The full DCO 1.1 text is available at <https://developercertificate.org/>.
 6. Do not describe a security control as implemented unless code and tests exist. See [docs/security/controls.md](docs/security/controls.md).
 7. New dependencies need a clear reason. They must pass `cargo deny check` and fit the licence policy in `deny.toml`.
 
+## Documentation checks
+
+When you change documentation, check these items before you open a pull request:
+
+- **Local links:** open each relative link and confirm the target file exists.
+- **Anchors:** open each link with `#` and confirm the heading exists in the target file. Ignore example links inside fenced code blocks.
+- **Gate wording:** match the gate wording to the source record. Use the [review status index](docs/review-status.md) and the [slice 3 entry-gate closure checklist](docs/superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md). Do not change a gate status or add an approval unless a real review record supports it. Follow the [review outcome recording guide](docs/review-outcome-guide.md) and use the [blank sign-off template](docs/review-outcome-sign-off-template.md).
+- **Unchecked boxes:** confirm a review checklist box stays unchecked until a real review exists. A draft, a request, a comment or a docs fix is not a real review. Do not check any box in a documentation-only change.
+- **Review status index:** if you add, rename or remove an open gate, review record or draft note, or change its recorded status, update [docs/review-status.md](docs/review-status.md). Keep each link working and use the same status as the source record.
+
+A documentation change never records a decision, approves a gate or checks a gate box.
+
 Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open a public issue for a vulnerability.
 
 By contributing, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
