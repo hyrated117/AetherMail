@@ -1,0 +1,21 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "aethermail-core"
+description = "Application startup and shared core for AetherMail AI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aethermail-security = { workspace = true }
+aethermail-storage = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

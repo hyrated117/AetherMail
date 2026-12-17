@@ -1,0 +1,61 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: DCO
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  signoff:
+    name: Check commit sign-offs
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out commits
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check Signed-off-by lines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          signoff_re='^[Ss][Ii][Gg][Nn][Ee][Dd]-[Oo][Ff][Ff]-[Bb][Yy]: [^<>]+ <([^<>]+)>$'
+          commits=$(git rev-list --no-merges "${BASE_SHA}..${HEAD_SHA}")
+          if [ -z "${commits}" ]; then
+            echo "No non-merge commits to check."
+            exit 0
+          fi
+
+          failed=0
+          for sha in ${commits}; do
+            message=$(git log -1 --format=%B "${sha}" | tr -d '\r')
+            author_email=$(git log -1 --format=%ae "${sha}" | tr '[:upper:]' '[:lower:]')
+            matched=0
+
+            while IFS= read -r line; do
+              if [[ "${line}" =~ ${signoff_re} ]]; then
+                signer_email="${BASH_REMATCH[1],,}"
+                if [[ "${signer_email}" == "${author_email}" ]]; then
+                  matched=1
+                  break
+                fi
+              fi
+            done <<< "${message}"
+
+            if [[ "${matched}" -eq 1 ]]; then
+              echo "OK ${sha}"
+            else
+              echo "::error::Commit ${sha} needs a Signed-off-by line with the commit author's email. Use 'git commit -s'."
+              failed=1
+            fi
+          done
+
+          exit "${failed}"

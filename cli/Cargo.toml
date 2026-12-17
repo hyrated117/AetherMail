@@ -1,0 +1,25 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "aethermail-cli"
+description = "Command-line interface for AetherMail AI (foundation slice)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aethermail"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+aethermail-core = { workspace = true }
+aethermail-security = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

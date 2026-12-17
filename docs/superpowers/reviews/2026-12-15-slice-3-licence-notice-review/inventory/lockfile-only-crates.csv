@@ -1,0 +1,5 @@
+package,version,role,declared_license,license_files,archive,archive_sha256
+rsqlite-vfs,0.2.0,sqlite-wasm-rs dependency; not in x86 release graph,MIT,,rsqlite-vfs-0.2.0.crate,353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7
+sqlite-wasm-rs,0.7.0,wasm-only dependency; not in x86 release graph,MIT,licence-files/lockfile-only/sqlite-wasm-rs-0.7.0/LICENSE,sqlite-wasm-rs-0.7.0.crate,041d3b724dec5e8a8d664028967a027b9a02b304101e83f4db79af17efc8d860
+thiserror,2.0.21,sqlite-wasm-rs / rsqlite-vfs dependency; not in x86 release graph,MIT OR Apache-2.0,licence-files/lockfile-only/thiserror-2.0.21/LICENSE-APACHE;licence-files/lockfile-only/thiserror-2.0.21/LICENSE-MIT,thiserror-2.0.21.crate,09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e
+thiserror-impl,2.0.21,proc-macro dependency of thiserror; not in x86 release graph,MIT OR Apache-2.0,licence-files/lockfile-only/thiserror-impl-2.0.21/LICENSE-APACHE;licence-files/lockfile-only/thiserror-impl-2.0.21/LICENSE-MIT,thiserror-impl-2.0.21.crate,fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524
