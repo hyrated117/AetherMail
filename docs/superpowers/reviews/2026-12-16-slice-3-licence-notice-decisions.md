@@ -37,7 +37,9 @@ globally, or allow them only for `sqlcipher-src`?
 **Recommendation:** Use narrow exceptions for `sqlcipher-src` for
 `BSD-3-Clause`, `blessing` and `WTFPL`. Keep the global allow list unchanged.
 Confirm in Step 1 that `cargo deny` accepts this scope. If it does not, stop
-and ask legal and maintainers before using a global entry.
+and ask legal and maintainers before using a global entry. See the
+[D1 narrow exception dry run](2026-12-15-slice-3-licence-notice-review/evidence/d1-narrow-exception-dry-run.md)
+for the scratch test result.
 
 ## D2 — SQLite `blessing` notice wording
 
@@ -188,4 +190,5 @@ Decisions: **Open. None selected.** Mark one choice for each item after review.
 - [New-components notice draft](2026-12-15-slice-3-licence-notice-review/notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md)
 - [Notice placement draft](2026-12-15-slice-3-licence-notice-review/notice-drafts/placement.draft.md)
 - [Lockfile-only package inventory](2026-12-15-slice-3-licence-notice-review/inventory/lockfile-only-crates.md)
+- [D1 narrow exception dry run](2026-12-15-slice-3-licence-notice-review/evidence/d1-narrow-exception-dry-run.md)
 - [Slice 3 plan](../plans/2026-12-15-encrypted-local-storage-slice-3-plan.md)

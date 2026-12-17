@@ -40,6 +40,12 @@ lists the records and approvals still needed to close all open entry gates.
   were copied byte for byte with their upstream relative paths. No licence text
   was rewritten.
 
+**Lockfile drift note (2026-12-17):** a fresh unlocked `cargo fetch` resolves
+`sqlite-wasm-rs 0.7.1` and `sqlcipher-src 422.0.0`, while this packet snapshot
+uses `sqlite-wasm-rs 0.7.0` and `sqlcipher-src 421.0.0`. The
+[D1 narrow exception dry run](evidence/d1-narrow-exception-dry-run.md) records
+the same finding. This note records no decision.
+
 ## Measured package counts
 
 | Scope | Linux | macOS | Windows | Union |

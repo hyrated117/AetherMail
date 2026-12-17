@@ -91,8 +91,7 @@ Complete the maintainer approval block in
 ## 4. `cipher_memory_security` decision
 
 Complete one decision record in the
-[decision note](2026-12-16-cipher-memory-security-decision.md), or in the
-entry-gate record linked from the provider review:
+[decision note](2026-12-16-cipher-memory-security-decision.md#decision-to-record):
 
 - [ ] Maintainer name and date.
 - [ ] Choose **OFF** or **ON**. Do not leave both choices selected.
@@ -103,7 +102,7 @@ entry-gate record linked from the provider review:
       benchmark results, lock-limit checks, and the benchmark or review link
       required by the decision note.
 - [ ] Record notes or conditions, if any.
-- [ ] Link the decision from the provider review or the entry-gate record.
+- [ ] Link the completed decision from the provider review.
 - [ ] Update the decision status only after the record is complete.
 
 ## 5. Native macOS and Windows spike runs
