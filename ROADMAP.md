@@ -2,13 +2,18 @@
 
 AetherMail AI aims to be a trusted, secure, accessible, reliable and maintainable open-source email platform. It does not aim to have the most features, the most AI or the most integrations. The code is open source under Apache-2.0, and users keep the rights that licence gives them: use, modify, fork, distribute, sell services around the code and build commercial products on it.
 
-The project can sustain itself with an open core or paid services around the open-source code. Such services must not remove the rights that Apache-2.0 gives users.
+Status: **Proposed roadmap for v0.1–v1.0.** The
+[project constitution](CONSTITUTION.md) records the proposed mission, safety
+gates and open-source commitment. Neither document approves a gate. All
+current entry gates remain open.
+
+The project can sustain itself with an open core or paid services around the open-source code. Such services must not remove the rights that Apache-2.0 gives users. See "Open-source commitment and revenue model" below for the component list and the DCO limits.
 
 The source of truth for security status is [docs/security/controls.md](docs/security/controls.md). Do not describe a control as working until it is implemented and verified.
 
 ## Current status
 
-The repository is a foundation slice. It does not read or send mail, use AI providers, open attachments, load plugins or provide a graphical, mobile or web client.
+The repository is a foundation slice. It does not read or send mail, use AI providers, open attachments, load plugins or provide a graphical, mobile or web client. The local SQLite store is unencrypted. The encrypted local storage plan for slice 3 is not approved, and its entry gates are open.
 
 What exists now:
 
@@ -21,11 +26,143 @@ What exists now:
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
 - Release workflow prepared with checksums, Sigstore signing and an SPDX JSON SBOM. No release has been made.
 
+## Proposed release plan (v0.1–v1.0)
+
+This plan sets release targets. It does not approve a slice, a design or an
+entry gate. Start dates and feature scope stay flexible, but the safety gates
+below are not optional.
+
+### v0.1 — Terminal
+
+- Terminal interface, local SQLite storage, local search, IMAP, SMTP and
+  OAuth2.
+- **Encryption before real mail access.** Encrypted local storage must be
+  implemented and verified before any real mailbox account, token or message
+  is accessed or stored. Until then, mail work uses fixed test data only. The
+  slice 3 encrypted local storage work stays behind its open entry gates. This
+  roadmap does not approve it.
+- **Localisation starts here.** Multilingual output, RTL layout and
+  accessibility work start with the terminal interface, not later. v0.1 must
+  not lock the design to left-to-right English-only text.
+- OAuth2 uses PKCE. Secrets go through the native secret store. No token is
+  logged or put in command-line arguments.
+
+### v0.2 — AI Summary, AI Reply, localisation and accessibility
+
+- AI Summary and AI Reply.
+- **AI safety gates first.** No AI provider adapter and no AI feature may be
+  added before the prompt firewall, AI output validation, user consent flow,
+  policy checks and audit events exist and pass tests. AI capabilities stay
+  denied by default until a recorded policy decision allows them.
+- Expand localisation, RTL layout and accessibility coverage. Accessibility is
+  tested, not only listed as a goal.
+
+### v0.3 — Desktop app, policies and encryption hardening
+
+- Tauri desktop client as a thin interface over the Rust core.
+- Policies: add policy configuration loading and controlled policy updates
+  beyond the built-in defaults. Policy, audit and safe mode keep priority.
+  Safe mode still denies every capability.
+- Encryption hardening: extend encrypted data scope and key-lifecycle controls.
+  Baseline encrypted local storage is already a v0.1 precondition before real
+  mail access.
+
+### v0.4 — Mobile app, notifications and translation
+
+- Flutter mobile client with a Rust FFI boundary and mobile-native secret
+  storage.
+- Notifications. They follow policy, privacy and audit rules.
+- Translation of message content. This is separate from interface
+  localisation. Localisation covers interface text, layout, RTL and
+  accessibility.
+
+### v1.0 — Stable release
+
+- Terminal, desktop, mobile and web clients. A web client cannot use IMAP or
+  SMTP directly, so it needs an approved server-side boundary or WASM-safe
+  subset design before code is written.
+- Multilingual, accessible, secure and provider neutral.
+- **Provider neutral** means every mail and AI provider follows the same
+  capability, policy, audit and safety rules. Provider adapters sit behind
+  shared interfaces. No provider gets a shortcut around the core.
+- All required security controls are implemented and verified, and the release
+  requirements below are met. No compliance or security claim is made before
+  that.
+
+## Sync layer design requirement
+
+The proposed plan uses a sync layer for mail synchronisation. The current
+architecture freeze in [docs/architecture/overview.md](docs/architecture/overview.md)
+does not include a `sync/` layer, and no `sync/` folder exists in the
+repository.
+
+Adding a `sync/` layer is an architecture change. It needs a public design
+note and approval under [GOVERNANCE.md](GOVERNANCE.md) before the folder, crate
+or any sync code is added. The design note must define:
+
+- the boundary between `sync/`, `core/`, `storage/`, `mail/`, `security/` and
+  the clients;
+- policy, audit and safe-mode checks for every sync action;
+- encrypted storage and key access, and how sync never bypasses them;
+- offline queue, conflict handling, retries and failure recovery;
+- provider-neutral behaviour and tests;
+- how real mailbox data stays blocked until the encryption gate passes.
+
+Until that design note is approved, `sync/` is a planning name only. The
+existing `mail.sync` capability protects current storage access. It does not
+mean mail sync exists.
+
+## Open-source commitment and revenue model
+
+Keep open source genuinely open. The proposed open components are:
+
+- Core
+- CLI
+- Desktop
+- Search
+- Security
+- Localization
+
+All code currently in the repository is licensed under Apache-2.0. The
+proposed list does not include `storage/`, `mail/`, `sync/`, `ai/`, `sdk/`,
+`mobile/` or `web/`. Those components are undecided. Do not describe them as
+closed. A public decision is needed before any of them is treated as closed or
+paid-only.
+
+The DCO sets the limit on this model:
+
+- Contributors keep copyright in their contributions and licence them under
+  Apache-2.0. There is no CLA at launch.
+- The project cannot relicense existing contributions under different terms
+  without permission from the relevant copyright holders.
+- A component that is already open under Apache-2.0 stays open for existing
+  code unless the rights holders agree otherwise.
+- Paid services and an open core may exist around the open code. They must not
+  remove the rights Apache-2.0 gives users.
+
+## Required CI checks (target)
+
+The target is that every pull request runs:
+
+- `cargo fmt --check`
+- `cargo clippy -- -D warnings`
+- `cargo test`
+- `cargo audit`
+- `cargo deny`
+- CodeQL
+
+Current state: `.github/workflows/ci.yml` runs formatting, lint, tests,
+cross-platform security checks and `cargo deny`. `.github/workflows/codeql.yml`
+runs CodeQL. No workflow runs `cargo audit` yet. The workflows have not run,
+and branch protection, required checks and other repository settings still
+need setup. Do not claim these checks are required and passing on every pull
+request until they are configured and pass.
+
 ## Build order
 
-1. **Finish the foundation.** Keep security boundaries, tests and checks strong. Do not wire new features around policy or audit.
+1. **Finish the foundation.** Keep security boundaries, tests and checks strong. Do not wire new features around policy or audit. Complete and verify encrypted local storage before real mail access, and keep all current gates open until their records exist.
 2. **Core and terminal client.** Add a keyboard-only terminal interface and grow the CLI storage commands. Add fast local search, offline access and instant startup. Add multilingual, RTL and accessible output from the start. Add screen reader support and a high-contrast mode when the interface exists.
-3. **Mail providers and identity.** Add IMAP, SMTP, Gmail and Microsoft 365. Use PKCE OAuth. Add refresh token rotation. Wire the native secret store into the login flow.
+3. **Sync design and mail providers.** Write and approve the `sync/` design note before sync code. Add IMAP, SMTP, Gmail and Microsoft 365. Use PKCE OAuth. Add refresh token rotation. Wire the native secret store into the login flow. Real mail access waits for the encryption gate.
 4. **Regional compliance layer.** Design and add controls for GDPR, UK GDPR, the Australian Privacy Act and CCPA. This layer should support regional policy, data residency, retention limits, export, deletion, consent and auditable access. It must not claim legal compliance before implementation, tests and legal review.
 5. **AI safety baseline.** Add the prompt firewall, AI output validation and user consent first. Only then add local and remote AI providers. AI stays denied by default.
 6. **Attachments and plugins.** Add an attachment sandbox before attachment preview or opening. Add the capability-based plugin system with deny-by-default permissions. Make security shortcuts immutable.
@@ -67,4 +204,4 @@ Some controls exist in a limited form. Many are not implemented yet because the 
 
 ## Decision rule
 
-Prefer a smaller trusted system over a larger feature list. Every new feature must respect policy, audit, safe mode, least privilege and the layer boundaries in [docs/architecture/overview.md](docs/architecture/overview.md).
+Prefer a smaller trusted system over a larger feature list. Every new feature must respect policy, audit, safe mode, least privilege and the layer boundaries in [docs/architecture/overview.md](docs/architecture/overview.md), and the rules in [CONSTITUTION.md](CONSTITUTION.md).
