@@ -61,7 +61,7 @@ These are built-in decisions, not a feature list:
 - `desktop/`, `mobile/`, `web/`: future clients. Not started.
 - `docs/`, `tests/`, `infrastructure/`: documentation, future cross-layer tests and operational assets.
 
-See [docs/architecture/overview.md](docs/architecture/overview.md) for the frozen layer boundaries, [ROADMAP.md](ROADMAP.md) for the build order and proposed release plan, and [CONSTITUTION.md](CONSTITUTION.md) for the proposed mission, safety gates and open-source rules.
+See [docs/architecture/overview.md](docs/architecture/overview.md) for the frozen layer boundaries, [ROADMAP.md](ROADMAP.md) for the build order and proposed release plan, and [CONSTITUTION.md](CONSTITUTION.md) for the proposed mission, safety gates and open-source rules. See [docs/documentation-map.md](docs/documentation-map.md) for the documentation map and the meaning of status words.
 
 ## Security status
 
