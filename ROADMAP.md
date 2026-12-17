@@ -127,7 +127,8 @@ All code currently in the repository is licensed under Apache-2.0. The
 proposed list does not include `storage/`, `mail/`, `sync/`, `ai/`, `sdk/`,
 `mobile/` or `web/`. Those components are undecided. Do not describe them as
 closed. A public decision is needed before any of them is treated as closed or
-paid-only.
+paid-only. See the [draft decision note](docs/superpowers/reviews/2026-12-17-open-source-component-decisions.md)
+for the trade-offs and open questions. It records no decision.
 
 The DCO sets the limit on this model:
 
