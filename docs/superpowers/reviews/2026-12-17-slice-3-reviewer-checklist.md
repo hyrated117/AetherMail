@@ -12,6 +12,9 @@ name, date or decision here without a real recorded review. The slice 3 entry
 gates stay open except the design amendment gate, which the closure checklist
 records as closed.
 
+Use the [slice 3 review cover sheet](2026-12-17-slice-3-review-cover-sheet.md)
+as the entry page for these reviews.
+
 Sources:
 
 - [Slice 3 entry-gate closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md)
