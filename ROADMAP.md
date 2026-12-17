@@ -4,8 +4,10 @@ AetherMail AI aims to be a trusted, secure, accessible, reliable and maintainabl
 
 Status: **Proposed roadmap for v0.1–v1.0.** The
 [project constitution](CONSTITUTION.md) records the proposed mission, safety
-gates and open-source commitment. Neither document approves a gate. All
-current entry gates remain open.
+gates and open-source commitment. Neither document approves a gate. The slice 3
+entry gates stay open except the design amendment gate, which the
+[closure checklist](docs/superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
+records as closed.
 
 The project can sustain itself with an open core or paid services around the open-source code. Such services must not remove the rights that Apache-2.0 gives users. See "Open-source commitment and revenue model" below for the component list and the DCO limits.
 
@@ -13,7 +15,7 @@ The source of truth for security status is [docs/security/controls.md](docs/secu
 
 ## Current status
 
-The repository is a foundation slice. It does not read or send mail, use AI providers, open attachments, load plugins or provide a graphical, mobile or web client. The local SQLite store is unencrypted. The encrypted local storage plan for slice 3 is not approved, and its entry gates are open.
+The repository is a foundation slice. It does not read or send mail, use AI providers, open attachments, load plugins or provide a graphical, mobile or web client. The local SQLite store is unencrypted. The encrypted local storage plan for slice 3 is not approved, and its other entry gates remain open.
 
 What exists now:
 

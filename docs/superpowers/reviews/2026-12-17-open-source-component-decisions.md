@@ -29,7 +29,9 @@ licence, file, architecture or gate.
   unless the rights holders agree otherwise.
 - Paid services and an open core may exist around the open code. They must
   not remove the rights Apache-2.0 gives users.
-- All slice 3 entry gates stay open. This note does not approve a gate.
+- The slice 3 entry gates stay open except the design amendment gate, which
+  the [closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md)
+  records as closed. This note does not approve a gate.
 
 ## Cross-cutting trade-offs
 
@@ -78,7 +80,8 @@ Costs and limits:
 - The "open-source email platform" mission and public roadmap are harder to
   defend when user-facing parts are closed.
 - A dual-licence model usually needs a CLA or copyright permission. The
-  project has neither at launch.
+  project has no CLA at launch. Licensing new code under other terms needs
+  permission from its copyright holders.
 
 ### Other possible models
 

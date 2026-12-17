@@ -1,8 +1,10 @@
 # AetherMail AI Project Constitution
 
 Status: **Proposed draft for review. Not adopted or approved.** This document
-records no approval and closes no entry gate. All entry gates remain open. The
-source of truth for security status is
+records no approval and closes no entry gate. The slice 3 entry gates stay open
+except the design amendment gate, which the
+[closure checklist](docs/superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
+records as closed. The source of truth for security status is
 [docs/security/controls.md](docs/security/controls.md).
 
 ## Mission
@@ -38,7 +40,7 @@ AetherMail until encrypted local storage is implemented and verified. The
 current SQLite store is plaintext and must not hold real mail. Mail work
 before that point uses fixed test data only.
 
-Encrypted local storage slice 3 stays behind its open entry gates. This
+Encrypted local storage slice 3 stays behind its other entry gates. This
 document does not approve slice 3, its plan or any of its gates.
 
 ### AI safety gates
