@@ -42,6 +42,9 @@ Follow the [review outcome recording guide](review-outcome-guide.md).
 - [docs/ci-and-repository-settings-checklist.md](ci-and-repository-settings-checklist.md):
   pending CI checks, repository settings and release requirements. All items
   are not verified.
+- [docs/pre-release-verification-checklist.md](pre-release-verification-checklist.md):
+  release requirements from the roadmap and release workflow. All items are
+  not verified.
 - [docs/superpowers/](superpowers/): design notes, spike report, plans, review
   records, checklists, decision notes and draft notices.
 - [CONTRIBUTING.md](../CONTRIBUTING.md), [GOVERNANCE.md](../GOVERNANCE.md) and
