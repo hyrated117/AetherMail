@@ -94,7 +94,8 @@ The full package table with exact file paths is in
 4. **`rsqlite-vfs 0.2.0` has no licence file:** its `Cargo.toml` declares MIT
    and lists `LICENSE` in `include`, but the crate archive has no `LICENSE`
    file. It is not in the Linux, macOS or Windows release graph. It should be
-   recorded with the lockfile-only decision (D4).
+   recorded with the lockfile-only decision (D4). See the
+   [rsqlite-vfs licence gap evidence](evidence/rsqlite-vfs-licence-gap.md).
 5. **`openssl-src` contains a build-helper licence:** the archive also contains
    `openssl/external/perl/Text-Template-1.56/LICENSE`. It is copied exactly.
    The draft does not put it in the binary notice by default (D4).
@@ -118,9 +119,11 @@ the trade-offs and recommendations. It leaves the decisions open.
 Approve adding `BSD-3-Clause`, `blessing` and `WTFPL` to `deny.toml`, either
 globally or as narrowly scoped exceptions for `sqlcipher-src`. The existing
 allow list is only `Apache-2.0`, `MIT` and `Unicode-3.0`. A scratch
-`cargo-deny 0.22.3` run passed with the three additions. Also confirm that no
-extra allow-list entry is needed for existing OR-expressions that already pass
-through MIT/Apache-2.0.
+`cargo-deny 0.22.3` run passed with the three additions. A separate scratch
+test of the narrow `sqlcipher-src` exception also passed; see the
+[D1 narrow exception dry run](evidence/d1-narrow-exception-dry-run.md). Also
+confirm that no extra allow-list entry is needed for existing OR-expressions
+that already pass through MIT/Apache-2.0.
 
 Deferred change: `deny.toml` is not edited in this packet.
 
@@ -193,6 +196,11 @@ changes in this packet.
 - [`evidence/sqlcipher-src-README.md`](evidence/sqlcipher-src-README.md): exact
   README copied from the `sqlcipher-src` crate, including its public-domain
   statement for SQLite.
+- [`evidence/d1-narrow-exception-dry-run.md`](evidence/d1-narrow-exception-dry-run.md):
+  scratch test of the narrow `sqlcipher-src` exception in `deny.toml`.
+- [`evidence/rsqlite-vfs-licence-gap.md`](evidence/rsqlite-vfs-licence-gap.md):
+  archive and upstream repository evidence for the missing `rsqlite-vfs`
+  licence file.
 
 ## What is not approved by this packet
 
