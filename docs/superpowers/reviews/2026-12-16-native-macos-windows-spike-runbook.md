@@ -43,9 +43,8 @@ and the build tools in the
   Windows job exists.
 - Pick the baseline commit and record its full SHA. Use the current branch HEAD
   unless a maintainer names another commit. At the check on 2026-12-17,
-  `freebuff-base` is `528cd3a` (merge of slice 2 key contract `4a2139f`) and
-  this working branch HEAD is `be971d6`. Record the exact full SHA used for
-  each run.
+  `freebuff-base` is `528cd3a` (merge of slice 2 key contract `4a2139f`).
+  Record the exact full SHA used for each run.
 
 ## 1. Prepare the throwaway run
 
@@ -168,8 +167,8 @@ record any difference:
 - encrypted reopen count `1`, wrong-key open rejected with
   `wrong_key_error=file is not a database`, and `plaintext_read_count=1` with
   `plaintext_fts_hits=1`;
-- `sqlite_tmpdir_files_before=0` and `sqlite_tmpdir_files_after=0`, so no files
-  are left in the isolated temporary directory.
+- `sqlite_tmpdir_files_before=0 after=0`, so no files are left in the isolated
+  temporary directory.
 
 Wrong-key SQLCipher `ERROR CORE` lines may appear on stderr or the Apple
 console. Record them. They are expected in this spike and are not a failure
