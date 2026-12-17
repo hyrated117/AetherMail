@@ -155,8 +155,10 @@ The target is that every pull request runs:
 - CodeQL
 
 Current state: `.github/workflows/ci.yml` runs formatting, lint, tests,
-cross-platform security checks, `cargo deny` and a `cargo audit` job that uses
-the pinned RustSec `audit-check` action. `.github/workflows/codeql.yml` runs
+cross-platform security checks, `cargo deny`, a `cargo audit` job that uses
+the pinned RustSec `audit-check` action, and a `docs-links` job that runs
+`python3 scripts/check-docs-links.py` to check relative Markdown links and
+heading anchors. `.github/workflows/codeql.yml` runs
 CodeQL. The workflows have not run, and branch protection, required checks and
 other repository settings still need setup. Do not claim these checks are
 required and passing on every pull request until they are configured and pass.

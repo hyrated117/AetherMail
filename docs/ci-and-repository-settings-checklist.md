@@ -45,12 +45,13 @@ checks.
 | Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. | Not verified |
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. | Not verified |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. | Not verified |
+| Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves. | Not verified |
 
 ## Workflows to run and verify
 
 | Workflow | Trigger | Jobs or checks | Status |
 | --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `cross-platform`, `supply-chain` and `audit`. | Not verified. No run is recorded. |
+| [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `cross-platform`, `supply-chain`, `audit` and `docs-links`. | Not verified. No run is recorded. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | `analyze` for Rust. | Not verified. No run is recorded. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | `signoff`. | Not verified. No run is recorded. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | SBOM, tests, dependency policy, release build, SHA-256 checksums, cosign signing and GitHub release publish. | Not verified. No run is recorded and no release has been made. |

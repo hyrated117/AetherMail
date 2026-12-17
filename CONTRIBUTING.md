@@ -78,8 +78,14 @@ The full DCO 1.1 text is available at <https://developercertificate.org/>.
 
 When you change documentation, check these items before you open a pull request:
 
-- **Local links:** open each relative link and confirm the target file exists.
-- **Anchors:** open each link with `#` and confirm the heading exists in the target file. Ignore example links inside fenced code blocks.
+Run the local link check from the repository root:
+
+```sh
+python3 scripts/check-docs-links.py
+```
+
+It checks every relative Markdown link and heading anchor. It ignores example links inside fenced code blocks and inline code. It prints each error and exits with status 1 if any fail. Fix every error it prints.
+
 - **Gate wording:** match the gate wording to the source record. Use the [review status index](docs/review-status.md) and the [slice 3 entry-gate closure checklist](docs/superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md). Do not change a gate status or add an approval unless a real review record supports it. Follow the [review outcome recording guide](docs/review-outcome-guide.md) and use the [blank sign-off template](docs/review-outcome-sign-off-template.md).
 - **Unchecked boxes:** confirm a review checklist box stays unchecked until a real review exists. A draft, a request, a comment or a docs fix is not a real review. Do not check any box in a documentation-only change.
 - **Review status index:** if you add, rename or remove an open gate, review record or draft note, or change its recorded status, update [docs/review-status.md](docs/review-status.md). Keep each link working and use the same status as the source record.
