@@ -107,7 +107,9 @@ binaries?
 `Text-Template` build helper from the binary notice file, with these reasons
 recorded. Keep their details and files in the packet and software bill of
 materials record. Record that `rsqlite-vfs` lacks a licence file and must be
-reviewed before any release that ships it.
+reviewed before any release that ships it. See the
+[rsqlite-vfs licence gap evidence](2026-12-15-slice-3-licence-notice-review/evidence/rsqlite-vfs-licence-gap.md)
+for the archive and upstream repository facts.
 
 ## D5 — Notice placement and final files
 
