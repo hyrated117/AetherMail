@@ -126,7 +126,9 @@ to prepare the two native runs. Record in the
 ## 6. Slice 2 key contract merge
 
 The slice 2 plan is already approved, and commit `4a2139f` contains the key
-contract. Record the merge:
+contract. Merge commit `528cd3a` on `freebuff-base` merges `4a2139f` into the
+base locally, recorded on 2026-12-17. The items below stay open. This record
+closes no gate.
 
 - [ ] Merge slice 2 into `freebuff-base`.
 - [ ] Record the merge commit or link.
