@@ -28,7 +28,7 @@ Sources:
 ## Legal reviewer
 
 Record the legal reviewer name and date in the
-[licence packet approval block](2026-12-15-slice-3-licence-notice-review/README.md).
+[licence packet approval block](2026-12-15-slice-3-licence-notice-review/README.md#approval-block).
 Then decide or confirm:
 
 - [ ] **D1 — licence policy.** Approve `BSD-3-Clause`, `blessing` and `WTFPL`
@@ -64,19 +64,20 @@ Then decide or confirm:
 - [ ] Record conditions or notes, if any, and an approval record or link. The
       packet's approved commit/change record is filled during slice 3.
 - [ ] After both reviewers approve, complete the chosen D1–D5 options and
-      approval fields in the [D1–D5 decision note](2026-12-16-slice-3-licence-notice-decisions.md),
-      or link the signed packet approval block there. Update the packet and
+      approval fields in the [D1–D5 decision note](2026-12-16-slice-3-licence-notice-decisions.md#decision-record),
+      or link the completed packet approval block there. Update the packet and
       decision note status only after both reviewers approve.
 
 ## Maintainer reviewer
 
-Record the maintainer reviewer name and date in the licence packet approval
-block and co-approve the D1–D5 decisions with the legal reviewer.
+Record the maintainer reviewer name and date in the
+[licence packet approval block](2026-12-15-slice-3-licence-notice-review/README.md#approval-block)
+and co-approve the D1–D5 decisions with the legal reviewer.
 
 ### OpenSSL provider review
 
 Complete the approval block in the
-[OpenSSL provider review](2026-12-15-openssl-provider-review.md):
+[OpenSSL provider review](2026-12-15-openssl-provider-review.md#8-maintainer-approval-block):
 
 - [ ] Decision: approve, reject, or approve with conditions.
 - [ ] Maintainer name and date.
@@ -99,8 +100,7 @@ Complete the approval block in the
 ### `cipher_memory_security` decision
 
 Complete one decision record in the
-[`cipher_memory_security` decision note](2026-12-16-cipher-memory-security-decision.md),
-or in the entry-gate record linked from the provider review:
+[`cipher_memory_security` decision note](2026-12-16-cipher-memory-security-decision.md#decision-to-record):
 
 - [ ] Maintainer name and date.
 - [ ] Choose **OFF** or **ON**. Do not select both.
@@ -111,7 +111,7 @@ or in the entry-gate record linked from the provider review:
       benchmark results, lock-limit checks, and the benchmark or review link
       required by the decision note.
 - [ ] Record notes or conditions, if any.
-- [ ] Link the decision from the provider review or the entry-gate record.
+- [ ] Link the completed decision from the provider review.
 - [ ] Update the decision status only after the record is complete.
 
 ## Project Owner

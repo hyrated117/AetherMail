@@ -22,7 +22,7 @@ answered.
 | Review item | Reviewer(s) | Source record and sign-off place | Current status |
 | --- | --- | --- | --- |
 | OpenSSL provider review | Maintainer reviewer | [OpenSSL provider review](2026-12-15-openssl-provider-review.md), [section 8 approval block](2026-12-15-openssl-provider-review.md#8-maintainer-approval-block) | Draft. Awaiting maintainer review. No approval recorded. Gate open. |
-| `cipher_memory_security` decision | Maintainer reviewer | [`cipher_memory_security` decision note](2026-12-16-cipher-memory-security-decision.md), [decision to record](2026-12-16-cipher-memory-security-decision.md#decision-to-record), or the entry-gate record linked from the provider review | Open. Recommendation only. No decision recorded. |
+| `cipher_memory_security` decision | Maintainer reviewer | [`cipher_memory_security` decision note](2026-12-16-cipher-memory-security-decision.md), [decision to record](2026-12-16-cipher-memory-security-decision.md#decision-to-record) | Open. Recommendation only. No decision recorded. Gate open. |
 | Slice 3 licence and notice decisions D1–D5 | Legal reviewer and maintainer reviewer, together | [Licence packet approval block](2026-12-15-slice-3-licence-notice-review/README.md#approval-block), then the [D1–D5 decision record](2026-12-16-slice-3-licence-notice-decisions.md#decision-record) | Open. Recommendations only. No reviewer names, dates or decisions recorded. Both gates open. |
 
 ## Questions to answer
@@ -53,8 +53,7 @@ Maintainer reviewer only. Answer the questions in the
 ### `cipher_memory_security` decision
 
 Maintainer reviewer only. Record the answer in the
-[decision note](2026-12-16-cipher-memory-security-decision.md#decision-to-record)
-or the entry-gate record linked from the provider review:
+[decision note](2026-12-16-cipher-memory-security-decision.md#decision-to-record):
 
 - Give the maintainer name, date, scope or version reviewed, evidence link and
   outcome in your own words.
@@ -62,8 +61,8 @@ or the entry-gate record linked from the provider review:
 - If **OFF**, record the written reason.
 - If **ON**, record the Step 2 setup and test condition, native benchmark
   results, lock-limit checks, and the benchmark or review link.
-- Record notes or conditions, if any. Link the decision from the provider
-  review or the entry-gate record.
+- Record notes or conditions, if any. Link the completed decision from the
+  provider review.
 - Update the decision status only after the record is complete.
 
 The recommendation in the decision note is not a decision.
@@ -107,14 +106,14 @@ and the [D1–D5 decision note](2026-12-16-slice-3-licence-notice-decisions.md#d
 - Record each reviewer's name, date, scope or version reviewed, evidence links,
   outcome in your own words, and conditions or notes. Fill the packet's
   approved commit/change record during slice 3.
-- After both reviewers sign, complete the chosen D1–D5 options and approval
-  fields in the [D1–D5 decision note](2026-12-16-slice-3-licence-notice-decisions.md),
-  or link the signed packet approval block there. Update the packet and
+- After both reviewers approve, complete the chosen D1–D5 options and
+  approval fields in the [D1–D5 decision note](2026-12-16-slice-3-licence-notice-decisions.md),
+  or link the completed packet approval block there. Update the packet and
   decision note status only to match the recorded outcome.
 
 The recommendations in the decision note are not decisions.
 
-## Other open slice 3 entry gates
+## Other open slice 3 items
 
 These items do not use a reviewer approval block in this sheet:
 
