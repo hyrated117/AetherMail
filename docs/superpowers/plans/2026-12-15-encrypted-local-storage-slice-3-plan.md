@@ -7,6 +7,7 @@ change dependencies, code, notices or storage behavior.
 
 Date: 2026-12-15
 Revised: 2026-12-16
+Facts checked: 2026-12-17
 
 Design: `docs/superpowers/specs/2026-12-15-encrypted-local-storage-design.md`
 
@@ -48,6 +49,13 @@ are true:
 - Native macOS and Windows spike runs pass and are recorded with run links.
 - The slice 2 key contract is approved and merged. Slice 3 consumes that key
   wrapper and does not add a second key format.
+
+Facts checked on 2026-12-17: the design note amendment was approved by the
+Project Owner (@hyrated117) on 2026-12-15 and committed in `6fcd5d0`; the
+checklist records it as the one closed gate. Slice 2 key contract commit
+`4a2139f` is merged into `freebuff-base` by merge commit `528cd3a`, recorded in
+the checklist. The checklist boxes for slice 2 and all other open gates stay
+open, and this note approves no gate.
 
 The [entry-gate closure checklist](../reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
 lists the records and approvals still needed to close each open gate. It is a
@@ -660,9 +668,11 @@ change with compile flags or libraries.
 - Set `cipher_log_level = NONE` and `temp_store = MEMORY`, and read both back,
   with the same order and fixed errors as the keyed path. Do not set a key and
   do not run key derivation or cipher format checks.
-- Apply the current busy timeout, schema migrations, WAL journal mode,
-  `synchronous = NORMAL` and sidecar checks. These preserve current core
-  startup behavior.
+- Apply the current busy timeout (5 seconds, `Duration::from_secs(5)` in
+  `storage/src/database.rs`), schema migrations, WAL journal mode,
+  `synchronous = NORMAL` and sidecar checks. The current open path sets these
+  after `migrate()` and finishes with `restrict_sidecars()`. These preserve
+  current core startup behavior.
 - Map every failure to a fixed error from Step 3. Do not run migrations, WAL
   setup or a write before the path, header, lock, log and temp-store checks
   pass.
@@ -791,6 +801,21 @@ Step 7.
 
 ### Native and Rust 1.89 checks
 
+Current workflow facts checked on 2026-12-17:
+
+- `.github/workflows/ci.yml` has three jobs, all on `ubuntu-latest`: `rust`
+  (fmt, clippy, test, release build), `cross-platform` (`cargo check -p
+  aethermail-security` for `x86_64-apple-darwin` and `x86_64-pc-windows-msvc`)
+  and `supply-chain` (`cargo-deny-action` with `rust-version: "1.89.0"`).
+- `ci.yml` has no native macOS or Windows test job and no explicit Rust 1.89.0
+  test job. `.github/workflows/release.yml` also runs on `ubuntu-latest` only.
+- `Cargo.toml` sets `rust-version = "1.89"`; `rust-toolchain.toml` sets
+  `channel = "stable"` with `clippy` and `rustfmt`.
+- CI and release pin
+  `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) and
+  `actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30`
+  (v2.0.1).
+
 - Add native macOS and Windows CI jobs for the storage tests and the changed
   core startup tests, including the plaintext-reader compatibility tests and
   lock tests. Run at least `cargo test -p aethermail-storage --locked` and
@@ -810,6 +835,14 @@ Step 7.
   build. Record the first-run time and the cached-run time.
 
 ### Syft SPDX check in CI and release
+
+Current workflow facts checked on 2026-12-17: `.github/workflows/release.yml`
+runs `anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56` (v0.24.4)
+with `path: .`, `format: spdx-json`,
+`output-file: dist/aethermail-linux-x86_64.spdx.json`, `upload-artifact: false`,
+`upload-release-assets: false`, and no `syft-version` input or `target/` guard.
+It runs this step before tests and build, with caching disabled on the setup
+step. CI has no SBOM job or SPDX validation step.
 
 - Use the same pinned `anchore/sbom-action` revision in CI and release. Set an
   explicit `syft-version` input to the action revision's pinned default (Syft
@@ -849,6 +882,12 @@ Step 7.
   condition.
 
 ### Release packaging, signing and download-size checks
+
+Current workflow facts checked on 2026-12-17: `.github/workflows/release.yml`
+copies only the release binary into `dist/`, creates `SHA256SUMS` over
+`aethermail-linux-x86_64` and `aethermail-linux-x86_64.spdx.json`, signs those
+files and `dist/SHA256SUMS` with cosign, and uploads `dist/*`. It does not copy
+`LICENSE`, `NOTICE` or `THIRD_PARTY_NOTICES.md`, and has no download-size check.
 
 - Copy `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` into `dist/` in the
   release workflow. Include them in `SHA256SUMS`, the cosign signing loop and

@@ -127,8 +127,9 @@ to prepare the two native runs. Record in the
 
 The slice 2 plan is already approved, and commit `4a2139f` contains the key
 contract. Merge commit `528cd3a` on `freebuff-base` merges `4a2139f` into the
-base locally, recorded on 2026-12-17. The items below stay open. This record
-closes no gate.
+base locally, recorded on 2026-12-17. Check on 2026-12-17: `freebuff-base`
+contains `4a2139f`, and merge commit `528cd3a` has parents `fc3b1d4` and
+`4a2139f`. The items below stay open. This record closes no gate.
 
 - [ ] Merge slice 2 into `freebuff-base`.
 - [ ] Record the merge commit or link.

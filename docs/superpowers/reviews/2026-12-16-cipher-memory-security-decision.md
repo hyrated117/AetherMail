@@ -75,6 +75,15 @@ Costs and limits:
   operating-system memory protection may reduce this risk, but the project
   must not assume they are always present.
 
+## Evidence limits
+
+- The SQLCipher build spike ran on Linux x86_64 only (Ubuntu 24.04.5 LTS,
+  2 vCPU, Rust 1.100.1). It measured release build time and binary size. It did
+  not run a runtime benchmark with `cipher_memory_security` enabled.
+- Native macOS and Windows spike runs are not done. No native lock-limit or
+  latency measurements exist for those platforms.
+- No benchmark or lock-limit check is recorded in this repository yet.
+
 ## Recommendation
 
 **Keep `cipher_memory_security` disabled for slice 3.** Record this reason:
@@ -99,7 +108,9 @@ Decision: **Open. Not selected.** Circle one after review.
       record a replacement reason.
 - [ ] **ON** — enable `PRAGMA cipher_memory_security = ON` in Step 2 after the
       cipher settings and before the key-check query. Read the value back.
-      Add tests and record native benchmark results and lock-limit checks.
+      Add tests and record native benchmark results and lock-limit checks. A
+      failed set or readback is a cipher pragma failure and maps to the fixed
+      `Unreadable` error under the slice 3 plan.
 
 - Maintainer: ____________________________________
 - Date: __________________________________________
@@ -110,6 +121,10 @@ Decision: **Open. Not selected.** Circle one after review.
   ____________________________________________________________
 - Notes or conditions:
   ____________________________________________________________
+
+After review, link the completed record from the provider review or the
+entry-gate record. Update this note's status only after the record is complete.
+No decision is recorded now.
 
 ## Sources
 

@@ -4,6 +4,7 @@ Status: **Draft procedure. No gate is approved. No code or dependency change is
 made by this runbook.**
 
 Date: 2026-12-16
+Facts checked: 2026-12-17
 
 Use this runbook to fill the two open native rows in the
 [SQLCipher build spike report](../specs/2026-12-15-sqlcipher-build-spike-report.md):
@@ -25,14 +26,26 @@ and the build tools in the
   `$env:PROCESSOR_ARCHITECTURE` is `AMD64`.
 - Install Rust stable and Cargo. On macOS check the Apple command line tools,
   C compiler, `make` and Perl. On Windows check the MSVC C/C++ build tools and
-  Perl. Both Perl and the native C toolchain must be on `PATH`.
+  Perl. Both Perl and the native C toolchain must be on `PATH`. The workspace
+  `rust-toolchain.toml` pins `channel = "stable"` with `clippy` and `rustfmt`,
+  and `Cargo.toml` sets `rust-version = "1.89"`. The Linux spike used Rust
+  1.100.1 for its release measurements and also passed the spike test on Rust
+  1.89.0. Record the native runners' exact `rustc` and `cargo` versions.
 - Use fixed test keys only. Do not use the real OS credential store or real
   mail data.
 - Use a remote or CI service that can give public run links. This local clone
   has no remote configured. If you use GitHub Actions, reuse the pinned
-  checkout and Rust setup actions from `.github/workflows/ci.yml`.
+  checkout and Rust setup actions from `.github/workflows/ci.yml`. At the check
+  on 2026-12-17, that file pins
+  `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1) and
+  `actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30`
+  (v2.0.1). All current CI jobs run on `ubuntu-latest`; no native macOS or
+  Windows job exists.
 - Pick the baseline commit and record its full SHA. Use the current branch HEAD
-  unless a maintainer names another commit.
+  unless a maintainer names another commit. At the check on 2026-12-17,
+  `freebuff-base` is `528cd3a` (merge of slice 2 key contract `4a2139f`) and
+  this working branch HEAD is `be971d6`. Record the exact full SHA used for
+  each run.
 
 ## 1. Prepare the throwaway run
 
@@ -70,8 +83,12 @@ In the scratch copy only:
    `["bundled"]` to `["bundled-sqlcipher-vendored-openssl"]`. Keep version
    `0.44` and `default-features = false`. Do not use a system `sqlcipher` or
    system OpenSSL feature.
-2. Add the temporary test `storage/tests/sqlcipher_spike.rs` from slice 1 plan
-   Step 3. Do not copy it back to the real workspace. Use fixed test keys only.
+2. Add the temporary test `storage/tests/sqlcipher_spike.rs` in the scratch
+   copy. No such test file exists in the repository now; `storage/tests/`
+   contains only `storage.rs`, and the spike report says the temporary tests
+   were removed after the spike. Write the scratch test from the checks in
+   slice 1 plan Step 3 and the expected output lines in section 3 below. Do not
+   copy it back to the real workspace. Use fixed test keys only.
 3. Run `cargo fetch` in the scratch copy without `--locked`, so the scratch
    `Cargo.lock` gains the SQLCipher and OpenSSL packages. Confirm the scratch
    lockfile adds only the seven packages in the
@@ -127,7 +144,10 @@ Get-Item target\release\aethermail.exe
 
 Record the exit status of the spike test and the release build. Record the
 release build wall time and binary size as extra evidence. The matrix requires
-pass or fail for both jobs.
+pass or fail for both jobs. For comparison, the Linux spike release build took
+305.238 s and the binary was 9,479,768 bytes (9.04 MiB) on Ubuntu 24.04.5
+x86_64 with 2 vCPU and Rust 1.100.1. The native runner hardware and toolchain
+differ, so record the native values and any difference.
 
 Check the spike test log against the Linux baseline in the spike report under
 “Commands run and raw results”. The run must show the same pinned values or
@@ -137,13 +157,19 @@ record any difference:
 - `key_api=rusqlite::Connection::key`;
 - SQLite `3.54.1`, SQLCipher `4.21.0 community`, provider `openssl`, and
   OpenSSL `3.6.3 9 Jun 2026`;
-- pinned cipher settings, `temp_store_after_set=2`, and FTS5 encrypted hit
+- compile options `ENABLE_FTS5`, `HAS_CODEC`, `MAX_MMAP_SIZE=0x7fff0000`,
+  `TEMP_STORE=2` and `THREADSAFE=1`;
+- pinned cipher settings `kdf_iter=256000`, page size `4096`, HMAC enabled,
+  plaintext header size `0`, HMAC-SHA512 and PBKDF2-HMAC-SHA512,
+  `initial_temp_store=0`, `temp_store_after_set=2`, and FTS5 encrypted hit
   count `1`;
-- marker and SQLite magic text absent from the encrypted database and
-  sidecars while open;
-- encrypted reopen count `1`, wrong-key open rejected, and plaintext read and
-  FTS5 hit count `1`;
-- no files left in the isolated temporary directory.
+- `at_rest_open_marker_absent=true` and `at_rest_open_sqlite_magic_absent=true`
+  while the encrypted database and sidecars are open;
+- encrypted reopen count `1`, wrong-key open rejected with
+  `wrong_key_error=file is not a database`, and `plaintext_read_count=1` with
+  `plaintext_fts_hits=1`;
+- `sqlite_tmpdir_files_before=0` and `sqlite_tmpdir_files_after=0`, so no files
+  are left in the isolated temporary directory.
 
 Wrong-key SQLCipher `ERROR CORE` lines may appear on stderr or the Apple
 console. Record them. They are expected in this spike and are not a failure

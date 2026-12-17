@@ -37,6 +37,20 @@ lock files. The current tracker still has the `bundled` feature. All build
 facts below describe the planned feature change that slice 3 will apply after
 approval.
 
+Evidence environment and dates:
+
+- Spike report date: 2026-12-15.
+- Linux host: Ubuntu 24.04.5 LTS (Noble Numbat), Linux 7.0.0-38-generic
+  x86_64, 2 vCPU, target `x86_64-unknown-linux-gnu`.
+- Release toolchain: `rustc 1.100.1 (20ddd0171 2026-11-25)` and
+  `cargo 1.100.1 (3acc79c0c 2026-11-05)`.
+- Minimum Rust check: `rustc 1.89.0 (29483883e 2025-08-04)`.
+- `cargo-deny`: `0.22.3`.
+- Packet base commit: `6fcd5d0`; packet toolchain: `cargo 1.100.1`,
+  `rustc 1.100.1`.
+- Workspace check on 2026-12-17: root `Cargo.toml` still has
+  `features = ["bundled"]`; the planned feature change is not applied.
+
 ## 2. Vendored build
 
 Planned feature change in root `Cargo.toml`:
@@ -69,6 +83,13 @@ Pinned versions and checksums from the spike and packet:
 | OpenSSL | 3.6.3 (9 Jun 2026) | Bundled crypto provider | In `openssl-src` below |
 | `openssl-src` | `300.6.1+3.6.3` | Build dependency that supplies OpenSSL source | `46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846` |
 | `openssl-sys` | `0.9.118` | OpenSSL FFI linked into the release binary | `19c413d6ec9ebaf5e1c829d355cb3e9f783778d700f135be0921d52fce3c60ae` |
+
+The archive SHA-256 values come from the packet inventories
+[`release-crates.csv`](2026-12-15-slice-3-licence-notice-review/inventory/release-crates.csv)
+and
+[`lockfile-only-crates.csv`](2026-12-15-slice-3-licence-notice-review/inventory/lockfile-only-crates.csv).
+The packet checked every archive checksum against `Cargo.lock` where one
+exists.
 
 Build facts:
 
@@ -131,8 +152,8 @@ The spike also confirmed the planned key API and limits:
 - A wrong key produced raw SQLCipher stderr lines. Slice 3 must disable SQLCipher
   logs on every connection and map errors to fixed text. This is slice 3 work,
   not a reason to change the provider.
-- The `cipher_memory_security` decision required before Step 2 is still open.
-  This review does not choose it. See the
+- The `cipher_memory_security` decision required before slice 3 starts and
+  before Step 2 is still open. This review does not choose it. See the
   [decision note](2026-12-16-cipher-memory-security-decision.md).
 
 ## 4. Licence and notice terms
@@ -257,12 +278,18 @@ gate remains open and slice 3 must not start Step 1.
 - Decision: approve / reject / approve with conditions (circle one)
 - Maintainer: ______________________________
 - Date: ____________________________________
-- Build and version check confirmed: yes / no
-- Runtime provider and no-system-library check confirmed: yes / no
-- Licence and notice terms accepted as facts, subject to separate legal
+- Build and version check confirmed (`bundled-sqlcipher-vendored-openssl`,
+  `openssl-src 300.6.1+3.6.3`, OpenSSL 3.6.3, no system OpenSSL library and no
+  `sqlcipher` system-library feature): yes / no
+- Runtime provider check confirmed (`openssl`, OpenSSL 3.6.3 9 Jun 2026, no
+  LibTomCrypt runtime provider): yes / no
+- Licence and notice terms accepted as facts, subject to the separate legal and
+  maintainer D1-D5 decisions: yes / no
+- Confirmed that this review does not approve the D1-D5 licence and notice
   decisions: yes / no
-- Update rules approved: yes / no
+- Update rules approved, or approved changes recorded below: yes / no
 - Build tool requirements accepted: yes / no
+- Native macOS and Windows runs kept as a separate open gate: yes / no
 - Conditions or changes:
   ____________________________________________________________
   ____________________________________________________________
@@ -275,5 +302,8 @@ gate remains open and slice 3 must not start Step 1.
   `THIRD_PARTY_NOTICES.md`, `storage/`, `core/` or `cli/` file is changed.
 - No licence or notice decision is approved.
 - The OpenSSL provider gate stays open until the approval block is signed.
-- Native macOS and Windows spike runs, the slice 2 key contract, the licence and
-  notice decisions and all other entry gates stay open.
+- Native macOS and Windows spike runs, the licence and notice decisions, the
+  `cipher_memory_security` decision and all other entry gates stay open. The
+  slice 2 key contract merge commit `528cd3a` on `freebuff-base` is recorded in
+  the [closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md),
+  but the checklist items stay open and no gate is approved.
