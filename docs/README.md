@@ -4,6 +4,7 @@
 - [Security controls](security/controls.md): what is implemented, what is only an interface, and what is still planned.
 - [Project constitution](../CONSTITUTION.md): proposed mission, safety gates, open-source limits and review rules.
 - [Documentation map and status words](documentation-map.md): where to find each document and what the status words mean.
+- [Public review publication runbook](public-review-publication-runbook.md): how to publish the two prepared public review requests, where answers go and how to record a real outcome.
 - [Review status index](review-status.md): links to every open gate, review record and draft note.
 - [CI and repository settings checklist](ci-and-repository-settings-checklist.md): pending CI checks, repository settings and release requirements. All items are not verified.
 

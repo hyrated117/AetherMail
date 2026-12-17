@@ -36,6 +36,9 @@ Follow the [review outcome recording guide](review-outcome-guide.md).
 - [docs/review-outcome-guide.md](review-outcome-guide.md) and the
   [blank sign-off template](review-outcome-sign-off-template.md): how to
   record a real review outcome.
+- [docs/public-review-publication-runbook.md](public-review-publication-runbook.md):
+  how to publish the two prepared public review requests and record real
+  answers.
 - [docs/ci-and-repository-settings-checklist.md](ci-and-repository-settings-checklist.md):
   pending CI checks, repository settings and release requirements. All items
   are not verified.
