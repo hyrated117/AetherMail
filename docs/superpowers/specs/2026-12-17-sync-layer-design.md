@@ -2,8 +2,10 @@
 
 Status: **Proposed draft for public review. Not approved.** This note proposes a
 new `sync/` layer. It does not add the folder, crate or code. It does not
-approve an architecture change, a slice or any entry gate. All entry gates
-remain open.
+approve an architecture change, a slice or any entry gate. The slice 3 entry
+gates stay open except the design amendment gate, which the
+[closure checklist](../reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
+records as closed.
 
 Approval needs a public review and a recorded Project Owner decision under
 [GOVERNANCE.md](../../../GOVERNANCE.md). The prepared review request is
