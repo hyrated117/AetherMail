@@ -1,5 +1,8 @@
 # OS Secret Store Design
 
+Status: Implemented design record. The `OsSecretStore` backend exists in the
+`security` crate. It is not wired into core startup or the CLI yet.
+
 - 2026-12-15: The encrypted storage slice 2 key contract changes `SecretValue`
   to own a zeroizing Rust string buffer. Copies made by an OS backend, platform
   library, allocator, swap, hibernation, core dump or crash dump are still

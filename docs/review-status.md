@@ -62,7 +62,7 @@ real review. Neither records a decision or approval.
 | Open-source component decision note | Open discussion draft. No decision recorded. Seven components undecided. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md) |
 | Open-source component public review request | Prepared. Not yet published. No decision or approval recorded. | [Open-source review request](superpowers/reviews/2026-12-17-open-source-component-public-review-request.md) |
 | Encrypted local storage slice 3 plan | Plan only. Not approved. | [Slice 3 plan](superpowers/plans/2026-12-15-encrypted-local-storage-slice-3-plan.md) |
-| Encrypted local storage slice 1 plan | Plan only. Linked to the spike report with open stop conditions. | [Slice 1 plan](superpowers/plans/2026-12-15-encrypted-local-storage-slice-1-plan.md) |
+| Encrypted local storage slice 1 plan | Spike plan record. Linux spike complete. Stop conditions open. The plan records no approval. | [Slice 1 plan](superpowers/plans/2026-12-15-encrypted-local-storage-slice-1-plan.md) |
 | Regional compliance layer design | Proposed design. Not implemented. Legal review not recorded. | [Compliance layer design](superpowers/specs/2026-12-15-compliance-layer-design.md) |
 
 This index approves nothing and closes no gate. All open items stay open until

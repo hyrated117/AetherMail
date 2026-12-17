@@ -1,9 +1,10 @@
 # Encrypted Local Storage Design
 
-Status: Proposed design. This note does not implement encryption or migration.
-The SQLite store stays plaintext until the controls exist, tests pass and the
-approved implementation plan is complete. Do not call the store encrypted
-before then.
+Status: Approved design record. The design and the slice 3 amendment are
+approved by the Project Owner (@hyrated117) on 2026-12-15. This note does not
+implement encryption or migration. The SQLite store stays plaintext until the
+controls exist, tests pass and an implementation plan is approved and complete.
+Do not call the store encrypted before then.
 
 - 2026-12-15: Approved by the Project Owner (@hyrated117). The slice 3 amendment
   records the two temporary plaintext exceptions in “Encryption boundary and

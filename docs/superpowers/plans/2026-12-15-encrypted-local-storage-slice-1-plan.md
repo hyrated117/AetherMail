@@ -1,8 +1,10 @@
 # Encrypted Local Storage Slice 1 Implementation Plan
 
-Status: Plan only. Do not implement this slice until approved. This slice is a
-licence and build spike. It does not change workspace dependencies, storage
-code, startup, the CLI or the user-visible encryption status.
+Status: Spike plan record. The Linux spike is recorded complete in the
+[SQLCipher build spike report](../specs/2026-12-15-sqlcipher-build-spike-report.md).
+Stop conditions remain open, and slice 3 is not approved. This plan records no
+approval. It does not change workspace dependencies, storage code, startup, the
+CLI or the user-visible encryption status.
 
 ## Goal
 

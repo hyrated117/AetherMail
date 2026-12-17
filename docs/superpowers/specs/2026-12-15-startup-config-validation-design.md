@@ -1,5 +1,9 @@
 # Startup Config Validation Design
 
+Status: Implemented design record, foundation scope. Startup rejects an
+explicit empty `AppConfig.data_dir` before policy, audit or storage. The policy
+is built in and there is no config file loader yet.
+
 ## Intent
 
 Validate startup configuration before the application builds policy or opens
