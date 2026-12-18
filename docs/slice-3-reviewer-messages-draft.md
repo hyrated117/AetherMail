@@ -5,6 +5,12 @@ Owner. This file records no decision or approval and closes no gate. The links
 are local repository paths because the repository has no remote. Attach the
 files or replace the paths with shared links before sending.
 
+Each message names the offline evidence bundle to attach. The bundle is one
+`.tar.gz` file with the slice 3 review files at one commit and a checksum
+list. See the
+[offline evidence bundle note](superpowers/reviews/2026-12-18-slice-3-offline-evidence-bundle.md)
+for how to build, check and share it.
+
 ## Legal reviewer
 
 **Subject:** Slice 3 licence and notice review request (D1–D5)
@@ -16,6 +22,14 @@ maintainer reviewer. These answers must be in place before slice 3 can start.
 
 Start with the review cover sheet:
 [slice 3 review cover sheet](superpowers/reviews/2026-12-17-slice-3-review-cover-sheet.md).
+
+Attach this offline evidence bundle:
+- File: `slice-3-review-evidence-d194b84.tar.gz`
+- Commit: `d194b84b97c1962f2aba9fe6411bb8c901c51854`
+- SHA-256: `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd`
+
+Check the SHA-256 before you extract the file. Then run
+`sha256sum -c SHA256SUMS` in the extracted folder.
 
 The evidence is in the licence packet:
 [licence and notice review packet](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/README.md).
@@ -64,6 +78,14 @@ Please answer these open slice 3 questions:
 The full open-question list is here:
 [review status index](review-status.md).
 
+Attach this offline evidence bundle:
+- File: `slice-3-review-evidence-d194b84.tar.gz`
+- Commit: `d194b84b97c1962f2aba9fe6411bb8c901c51854`
+- SHA-256: `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd`
+
+Check the SHA-256 before you extract the file. Then run
+`sha256sum -c SHA256SUMS` in the extracted folder.
+
 Please record answers only after a real review. Do not fill a field or check a
 box before then.
 
@@ -88,6 +110,14 @@ Please help with these open questions:
 
 The full open-question list is here:
 [review status index](review-status.md).
+
+Attach this offline evidence bundle:
+- File: `slice-3-review-evidence-d194b84.tar.gz`
+- Commit: `d194b84b97c1962f2aba9fe6411bb8c901c51854`
+- SHA-256: `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd`
+
+Check the SHA-256 before you extract the file. Then run
+`sha256sum -c SHA256SUMS` in the extracted folder.
 
 Please give names or roles only. Do not record a decision or approval until a
 real review takes place.

@@ -4,17 +4,17 @@
 The bundle is a gzip-compressed tar file with a fixed file order, fixed
 timestamps and fixed owners, so the same commit gives the same checksum.
 It contains:
-  - BUNDLE-METADATA.md: commit hash, date, file count and scope
+  - BUNDLE-METADATA.md: commit hash, file count and scope
   - SHA256SUMS: SHA-256 for every other file in the bundle, one per line
   - the slice 3 review files at that commit
 
 It records no decision, approval or gate status.
 
+The output is dist/slice-3-review-evidence-<short hash>.tar.gz.
+
 Usage:
   python3 scripts/make-slice-3-evidence-bundle.py [--commit <hash>]
 """
-
-from __future__ import annotations
 
 import argparse
 import gzip
@@ -28,9 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Paths that hold slice 3 review records and the records they link to.
-INCLUDE_PREFIXES = [
-    "docs/superpowers/reviews/",
-]
+INCLUDE_PREFIX = "docs/superpowers/reviews/"
 INCLUDE_FILES = [
     "docs/review-status.md",
     "docs/slice-3-reviewer-messages-draft.md",
@@ -49,31 +47,21 @@ def git(*args: str) -> bytes:
 
 
 def tracked_files(commit: str) -> list[str]:
-    raw = git("ls-tree", "-r", "--name-only", commit, "--", *INCLUDE_PREFIXES, *INCLUDE_FILES)
+    raw = git("ls-tree", "-r", "--name-only", commit, "--", INCLUDE_PREFIX, *INCLUDE_FILES)
     return sorted(set(raw.decode("utf-8").splitlines()))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", default="HEAD", help="commit to bundle (default: HEAD)")
-    parser.add_argument(
-        "--out",
-        default=None,
-        help="output path (default: dist/slice-3-review-evidence-<short hash>.tar.gz)",
-    )
     args = parser.parse_args()
 
     full = git("rev-parse", "--verify", f"{args.commit}^{{commit}}").decode().strip()
     short = full[:7]
-    out = Path(
-        args.out or ROOT / "dist" / f"slice-3-review-evidence-{short}.tar.gz"
-    ).resolve()
+    out = ROOT / "dist" / f"slice-3-review-evidence-{short}.tar.gz"
     out.parent.mkdir(parents=True, exist_ok=True)
 
     files = tracked_files(full)
-    if not files:
-        print("no files to bundle", file=sys.stderr)
-        return 1
 
     # Read every file from the commit, not the working tree.
     contents: dict[str, bytes] = {}

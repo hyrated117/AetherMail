@@ -30,7 +30,6 @@ no decision, approval or gate change.
 | Commit in the bundle | `d194b84b97c1962f2aba9fe6411bb8c901c51854` (`d194b84`) |
 | Bundle file | `dist/slice-3-review-evidence-d194b84.tar.gz` |
 | Bundle SHA-256 | `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd` |
-| `SHA256SUMS` SHA-256 | `d6d905106f16841b316977c37a879d186ff97a57f039eac6a7146c0dca3dcbee` |
 
 `dist/` is ignored by git, so the bundle file is not committed. Make it again
 with the script below. The script uses fixed order, fixed timestamps and fixed
@@ -45,17 +44,20 @@ python3 scripts/make-slice-3-evidence-bundle.py --commit d194b84
 ```
 
 The script reads each file from the commit, not the working tree. It prints
-the output path, the full commit hash and the bundle SHA-256.
+the output path, the full commit hash, the file count and the bundle SHA-256.
 
-Check a bundle after you extract it:
+Check a bundle, before and after extract:
 
 ```sh
+sha256sum slice-3-review-evidence-d194b84.tar.gz
+mkdir slice-3-bundle
 tar -xzf slice-3-review-evidence-d194b84.tar.gz -C slice-3-bundle
 cd slice-3-bundle
 sha256sum -c SHA256SUMS
 ```
 
-Compare the bundle SHA-256 with the value in the table above.
+The first command must print the bundle SHA-256 in the table above. The last
+command must print `OK` for each file.
 
 ## How to share the bundle
 
