@@ -33,6 +33,7 @@ answer, decision or approval. No reviewer is named in the records yet.
 | Open question | Reviewer role it waits on |
 | --- | --- |
 | What answer does each of D1–D5 need? | Legal reviewer and maintainer reviewer, together |
+| Does the upstream MIT licence cover the `rsqlite-vfs` crate archive, which has no `LICENSE` file? | Legal reviewer |
 | What steps close the OpenSSL provider review gate? | Maintainer reviewer |
 | Who can answer section 8, the maintainer approval block, in the OpenSSL provider review? | Maintainer reviewer |
 | How should we handle the lockfile drift? A fresh fetch takes `sqlite-wasm-rs 0.7.1` and `sqlcipher-src 422.0.0`, but the packet uses `0.7.0` and `421.0.0`. | Maintainer reviewer |

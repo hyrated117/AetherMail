@@ -26,6 +26,12 @@ The decision note is here:
 The open-question list is here:
 [review status index](review-status.md).
 
+One more question: the `rsqlite-vfs` crate archive has no `LICENSE` file. The
+upstream repository root at the recorded commit has an MIT `LICENSE` file with
+`Copyright (c) 2024 Spxg`. Does this upstream MIT licence cover the crate
+archive? Please say yes or no, and state any condition. See the
+[rsqlite-vfs licence gap evidence](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/evidence/rsqlite-vfs-licence-gap.md).
+
 Please record your answers only after a real review. Do not fill a field or
 check a box before then.
 
