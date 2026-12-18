@@ -128,10 +128,24 @@ This workspace is a Linux host with only the Linux Rust target installed. No mac
 
 | Area | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| Data directory rule | `XDG_DATA_HOME` or `HOME/.local/share`, then `aethermail`; tested | `HOME/Library/Application Support`, then `aethermail`; logic unit-tested, runtime not run | `LOCALAPPDATA` or `APPDATA`, then `aethermail`; logic unit-tested, runtime not run |
+| Format, lint, build and automated tests | Run locally and in CI | CI job runs the same checks | CI job runs the same checks |
+| Data directory rule | `XDG_DATA_HOME` or `HOME/.local/share`, then `aethermail`; tested | `HOME/Library/Application Support`, then `aethermail`; logic unit-tested | `LOCALAPPDATA` or `APPDATA`, then `aethermail`; logic unit-tested |
 | Key handling | Real PTY run and unit tests | Expected same Crossterm mapping; no real run | Release events ignored; uppercase `Ctrl+S`, `Ctrl+U`, `Ctrl+C` accepted; `BackTab` mapped; unit-tested only |
 | Display | TestBackend snapshots and PTY run | Expected same Ratatui rendering; no real run | Crossterm requires a virtual-terminal console (Windows Terminal or Windows 10+ conhost); no real run |
 | Terminal restore | PTY run saw leave alternate screen and cursor show; exit 0 | Drop guard uses the same ANSI calls; no real run | Same guard; Windows raw mode restore handled by Crossterm; no real run |
+
+The `.github/workflows/ci.yml` `platform-tests` job runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace --locked` and `cargo test --workspace --locked` on `macos-latest` and `windows-latest`. The workflow change was not run in GitHub from this workspace. Passing those jobs would show that the code formats, lints, builds and passes automated tests on those systems. It would not show that the terminal interface works in a real terminal.
+
+Checks that still need a real terminal run on macOS and Windows:
+
+- Start the built `aethermail` binary in a real terminal or console with `--demo`, normal mode and `--safe-mode`.
+- Check the three-pane, two-pane and one-pane layouts at different window sizes, and resize while the app runs.
+- Check display of borders, colours, selection markers and wide or non-ASCII text.
+- Press every mode's keys in the real terminal: `j`/`k`, `Enter`, `h`, `Tab`/`Shift+Tab`, `/`, `Ctrl+P`, `?`, `c`, `Ctrl+S`, `Ctrl+U`, `q`, `Ctrl+C` and `Ctrl+Alt+Esc`.
+- Check text entry in Compose, Search and Palette, including AltGr on Windows and Option on macOS.
+- Confirm raw mode, the alternate screen and the cursor are restored after a normal quit and after an error exit.
+- Check unsupported consoles and report the result in this document.
+
 
 Checks done for all platforms:
 
