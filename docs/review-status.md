@@ -159,6 +159,7 @@ no gate status.
 | Slice 3 reviewer checklist | Draft for reviewer use. No decision recorded. This checklist approves no gate. | [Reviewer checklist](superpowers/reviews/2026-12-17-slice-3-reviewer-checklist.md) |
 | Slice 3 review cover sheet | Draft entry page for reviewers. No review outcome or decision recorded. | [Review cover sheet](superpowers/reviews/2026-12-17-slice-3-review-cover-sheet.md) |
 | Slice 3 reviewer messages draft | Draft messages for the legal reviewer, maintainer reviewer and Project Owner. No decision or approval recorded. | [Reviewer messages draft](slice-3-reviewer-messages-draft.md) |
+| Slice 3 offline evidence bundle note | How to make, verify and share the offline bundle for commit `d194b84`. No decision or approval recorded. | [Offline evidence bundle note](superpowers/reviews/2026-12-18-slice-3-offline-evidence-bundle.md) |
 | Proposed constitution review checklist | Draft for reviewer use. No review recorded. This checklist approves nothing. | [Constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
 | Licence and notice review packet | Draft for legal and maintainer review. No approval recorded. | [Licence and notice packet](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/README.md) |
 | Third-party notice draft for new components | Review draft only. Not final. | [New-components notice draft](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md) |
