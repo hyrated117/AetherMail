@@ -31,6 +31,9 @@ no decision, approval or gate change.
 | Bundle file | `dist/slice-3-review-evidence-d194b84.tar.gz` |
 | Bundle SHA-256 | `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd` |
 
+The bundle commit is before this note and before the bundle values in the
+reviewer messages, so the bundle contains no old copy of these values.
+
 `dist/` is ignored by git, so the bundle file is not committed. Make it again
 with the script below. The script uses fixed order, fixed timestamps and fixed
 owners, so the same commit gives the same bundle checksum.
