@@ -1,22 +1,41 @@
-# AetherMail AI factory keybindings.
-# Sequences are parsed as KeyStroke values, not individual characters.
-# Safe mode ignores user keybindings and uses these factory defaults.
+# Factory keybindings for the AetherMail terminal interface.
+# Reserved recovery controls (Ctrl+C and Ctrl+Alt+Esc) cannot be bound.
 
 [bindings]
 global = [
   "Ctrl+P = OpenPalette",
   "? = OpenHelp",
   "q = Quit",
+  "Tab = NextPane",
+  "Shift+Tab = PreviousPane",
+  "Esc = Back",
 ]
-
 inbox = [
   "j = MoveDown",
   "k = MoveUp",
   "Enter = OpenMessage",
+  "/ = Search",
+  "c = Compose",
   "a = Archive",
   "d = Delete",
+  "u = ToggleUnread",
+  "* = ToggleStar",
+  "g i = OpenInbox",
+  "g s = OpenSent",
+  "g d = OpenDrafts",
+  "g a = OpenArchive",
 ]
-
 message = [
+  "j = MoveDown",
+  "k = MoveUp",
+  "h = Back",
   "r = Reply",
+  "a = Archive",
+  "d = Delete",
+  "u = ToggleUnread",
+  "* = ToggleStar",
+  "/ = Search",
+]
+help = [
+  "h = Back",
 ]

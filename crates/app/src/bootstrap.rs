@@ -7,6 +7,7 @@ use std::error::Error;
 use std::path::Path;
 
 use aethermail_core::{App, AppConfig, AppState, ApplicationConfig};
+use aethermail_keymap::Keymap;
 use aethermail_mail::{MailboxProvider, MockMailbox};
 use aethermail_security::{PolicyEngine, RuntimeMode};
 
@@ -19,6 +20,10 @@ pub struct Started {
     pub app: App,
     /// Initialized application state from the mock mailbox.
     pub state: AppState,
+    /// Validated keybindings.
+    pub keymap: Keymap,
+    /// Validated application configuration.
+    pub config: ApplicationConfig,
 }
 
 /// Start the application in the documented Phase 1 order:
@@ -53,7 +58,7 @@ pub fn start(
     let messages = mailbox.list_messages()?;
     let state = AppState::new(messages);
 
-    load_keymap(safe_mode, keybindings_path)?;
+    let keymap = load_keymap(safe_mode, keybindings_path)?;
 
     logging::init_logging()?;
     logging::record_started(
@@ -70,5 +75,10 @@ pub fn start(
         policy,
     )?;
 
-    Ok(Started { app, state })
+    Ok(Started {
+        app,
+        state,
+        keymap,
+        config,
+    })
 }

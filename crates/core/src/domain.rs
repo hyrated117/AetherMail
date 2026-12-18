@@ -238,6 +238,8 @@ pub struct Message {
     pub received_at: String,
     /// Read flag.
     pub is_read: bool,
+    /// Local star flag.
+    pub is_starred: bool,
     /// Attachment metadata only.
     pub attachments: Vec<AttachmentMetadata>,
 }
@@ -284,6 +286,7 @@ impl Message {
             body,
             received_at,
             is_read,
+            is_starred: false,
             attachments,
         })
     }

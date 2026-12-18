@@ -749,7 +749,7 @@ fn newer_schema_file_is_not_modified() {
     match Database::open(&path) {
         Err(StorageError::SchemaTooNew {
             found: 999,
-            supported: 1,
+            supported: 2,
         }) => {}
         other => panic!("expected schema too new, got {other:?}"),
     }
@@ -785,7 +785,7 @@ fn read_only_newer_schema_returns_schema_too_new() {
     match Database::open(&path) {
         Err(StorageError::SchemaTooNew {
             found: 999,
-            supported: 1,
+            supported: 2,
         }) => {}
         other => panic!("expected schema too new, got {other:?}"),
     }

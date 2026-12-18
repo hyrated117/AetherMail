@@ -1,0 +1,24 @@
+┌Folders─────────┐┌Messages 1/5──────────────────────┐┌Message─────────────────────────────────────┐
+│> Inbox (3)     ││> [U]  ceo@aethermail.invalid     ││Select a message to read                    │
+│  Sent         ┌Command palette [ACTIVE]──────────────────────────────────────────┐               │
+│  Drafts       │Filter: _                                                         │               │
+│  Archive      │> Search messages                                                 │               │
+│               │  Open help                                                       │               │
+│               │  Compose new draft                                               │               │
+│               │  Quit                                                            │               │
+│               │  AI summary [Disabled]                                           │               │
+│               │  Plugins [Disabled]                                              │               │
+│               │  Load remote images [Disabled]                                   │               │
+│               │  Send message [Disabled]                                         │               │
+│               │Find local messages with SQLite FTS5                              │               │
+│               │Available                                                         │               │
+│               │                                                                  │               │
+│               │                                                                  │               │
+│               │                                                                  │               │
+│               │                                                                  │               │
+│               │                                                                  │               │
+│               └──────────────────────────────────────────────────────────────────┘               │
+│                ││                                  ││                                            │
+│                ││                                  ││                                            │
+└────────────────┘└──────────────────────────────────┘└────────────────────────────────────────────┘
+Palette | Inbox | Offline | Storage ready | type Up/Down Enter Esc

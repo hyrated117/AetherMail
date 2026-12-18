@@ -169,7 +169,7 @@ fn audit_shows_only_the_requested_number_of_recent_events() {
     assert!(lines[0].contains("app_started"));
     assert!(lines[0].contains("version=0.1.0; mode=standard"));
     assert!(lines[1].contains("storage_opened"));
-    assert!(lines[1].contains("schema=1"));
+    assert!(lines[1].contains("schema=2"));
 }
 
 #[test]

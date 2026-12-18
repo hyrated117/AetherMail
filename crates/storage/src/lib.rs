@@ -18,6 +18,7 @@ mod database;
 mod error;
 mod message;
 mod migrations;
+mod phase2;
 mod query;
 
 pub use database::Database;
@@ -25,4 +26,8 @@ pub use error::StorageError;
 pub use message::{
     MailboxCursor, MailboxPage, MessageRepository, MessageSummary, NewMessage, SearchHit,
     StoredMessage,
+};
+pub use phase2::{
+    DEFAULT_FOLDERS, DEMO_ACCOUNT_ID, DraftRecord, FolderSummary, MessageDetail, SqliteStore,
+    StoredAttachment,
 };

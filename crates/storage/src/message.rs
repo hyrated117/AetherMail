@@ -59,6 +59,8 @@ pub struct StoredMessage {
     pub received_at: String,
     /// Whether the message is marked as read.
     pub is_read: bool,
+    /// Whether the message is marked with a local star.
+    pub is_starred: bool,
     /// Local insert time.
     pub created_at: String,
 }
@@ -97,6 +99,8 @@ pub struct MessageSummary {
     pub received_at: String,
     /// Whether the message is marked as read.
     pub is_read: bool,
+    /// Whether the message is marked with a local star.
+    pub is_starred: bool,
 }
 
 /// Cursor for the next page of a mailbox listing.
@@ -159,7 +163,7 @@ impl<'a> MessageRepository<'a> {
             .connection()
             .query_row(
                 "SELECT id, account_id, folder, remote_uid, subject, sender, recipients, body,
-                        received_at, is_read, created_at
+                        received_at, is_read, is_starred, created_at
                  FROM messages
                  WHERE account_id = ?1 AND id = ?2",
                 params![account_id, id],
@@ -175,7 +179,8 @@ impl<'a> MessageRepository<'a> {
                         body: row.get(7)?,
                         received_at: row.get(8)?,
                         is_read: row.get::<_, i64>(9)? != 0,
-                        created_at: row.get(10)?,
+                        is_starred: row.get::<_, i64>(10)? != 0,
+                        created_at: row.get(11)?,
                     })
                 },
             )
@@ -277,7 +282,7 @@ impl<'a> MessageRepository<'a> {
         let cursor_id = cursor.map(|cursor| cursor.id.as_str());
 
         let mut statement = self.database.connection().prepare(
-            "SELECT id, subject, sender, recipients, received_at, is_read
+            "SELECT id, subject, sender, recipients, received_at, is_read, is_starred
              FROM messages
              WHERE account_id = ?1
                AND folder = ?2
@@ -323,5 +328,6 @@ fn message_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<MessageSummary> 
         recipients: row.get(3)?,
         received_at: row.get(4)?,
         is_read: row.get::<_, i64>(5)? != 0,
+        is_starred: row.get::<_, i64>(6)? != 0,
     })
 }

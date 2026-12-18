@@ -2,105 +2,207 @@
 
 Secure, AI-assisted, multilingual, cross-platform email built around a local-first Rust core. Licensed under Apache-2.0.
 
-> **Status: Phase 1 secure foundation plus existing local storage slice.** This repository does not read or send real mail yet. OAuth, IMAP/SMTP, AI providers, PGP, attachment opening, plugins, mail sync, encryption and the terminal UI are not implemented. The CLI has `status`, `policy`, `audit`, `storage` and `mock-mailbox` commands. Do not use it with a real mailbox. The local SQLite store is plaintext and unencrypted.
+> **Status: Phase 2 terminal interface, local storage and search.** A keyboard-driven terminal application runs locally with SQLite persistence, SQLite FTS5 search, local drafts and preferences. It uses fictional demo data or local mock messages only. It does **not** read or send real mail. OAuth, IMAP/SMTP, AI providers, PGP, plugins, attachment opening, mail sync, encryption and attachment sandboxing are not implemented. The SQLite store is plaintext and unencrypted. Do not use it with real mailbox data.
 
 ## Mission
 
 AetherMail AI aims to be a trusted, privacy-conscious, accessible and reliable email platform. It is local-first: the Rust core owns shared logic, local data and security decisions. It is AI-assisted only after explicit policy, consent and safety controls exist. It is open source under Apache-2.0, and contributors keep their copyright under the DCO.
 
-## Current implementation status
+## Installation
 
-**Implemented and tested in Phase 1 foundation:**
-
-- Rust workspace (edition 2024, resolver 2, no `unsafe`) with `aethermail-app`, `aethermail-core`, `aethermail-security`, `aethermail-keymap`, `aethermail-ui`, `aethermail-storage`, `aethermail-mail`, `aethermail-ai` and `aethermail-localization`.
-- Strongly typed domain models: `Account`, `Folder`, `Message`, `MessageId`, `ThreadId`, `Draft`, `AttachmentMetadata`, `AccountId`, `FolderId`, `DraftId`, `EmailAddress`.
-- Pure deterministic reducer `reduce(state, action)` with `AppState`, `AppMode`, `Action` and `AppError`. It has no network or database access.
-- Explicit security permissions and deny-by-default policy decisions. Secure defaults: `ai_enabled=false`, `plugins_enabled=false`, `telemetry_enabled=false`, `remote_images_enabled=false`, `html_email_enabled=false`, `attachment_auto_open=false`.
-- Foundational interfaces for `PolicyEngine`, `AuditService`, `PermissionService`, `PromptFirewall`, `SecretStore` and `AttachmentPolicy`, plus redaction wrappers.
-- `--safe-mode` enforced at runtime: it denies every capability, ignores custom configuration and custom keybindings, forces factory defaults and skips opening storage.
-- Mode-scoped keymap crate with parsed `KeyStroke`/`KeySequence`, trie validation, duplicate and prefix checks, inheritance with explicit overrides and reserved recovery keys.
-- Deterministic fictional mock mailbox with five messages: CEO Update, Security Alert, Meeting Notes, Invoice Reminder, Release Checklist. All addresses use `.invalid`. No network requests.
-- Localisation crate with validated locale identifiers, English lookup, English fallback, missing-key errors and Unicode-safe handling. Arabic RTL metadata is prepared but full RTL support is not implemented.
-- Structured logging with `tracing` and `tracing-subscriber`, and redacted debug output for private values.
-- Existing local SQLite storage slice: versioned migrations, message repository, FTS5 search, account-scoped access, paginated listing and a core policy/audit guard. The store is not encrypted.
-- Apache-2.0 licence, NOTICE, DCO contribution process, BDFL governance, GitHub Actions CI, Dependabot, CodeQL, DCO workflow and release workflow files.
-
-**Scaffolded / interface only:**
-
-- AI crate has provider interfaces and an always-disabled provider; no model adapter exists.
-- UI crate has localized, terminal-independent view models; no Ratatui screen exists.
-- Prompt firewall has a conservative baseline interface; it is not a complete prompt-injection defence.
-- Attachment policy checks metadata only; no attachment sandbox, download or automatic opening exists.
-- Secret store has an OS credential backend but is not wired into startup or any command.
-- Desktop (Tauri), mobile (Flutter), web (Next.js), sync and search layers are not implemented.
-
-**Not implemented:**
-
-- Real account login, OAuth/PKCE, token rotation, IMAP, SMTP, mail sync, sending, PGP, attachment preview, plugins, telemetry and encryption.
-- No compliance or enterprise security certification is claimed.
-
-## Security philosophy
-
-- Secure by default: optional and dangerous features are off.
-- Policy checks use explicit APIs, not scattered booleans.
-- Denied permissions return explicit errors; security failures never silently fall back to permissive behaviour.
-- Safe mode is a recovery mode: it denies all capabilities and ignores untrusted custom configuration and keybindings.
-- Never log passwords, OAuth tokens, refresh tokens, API keys, email bodies, attachments or private prompts.
-- No custom cryptography. Do not claim that attachment sandboxing, OAuth, token rotation or encryption is complete in Phase 1.
-- The local audit log is append-only by convention with restricted permissions; it is not tamper-evident against a local administrator.
-- No control is complete until it is implemented and tested. See [docs/security/controls.md](docs/security/controls.md).
-
-## Installation prerequisites
+Prerequisites:
 
 - Rust stable (edition 2024, minimum Rust 1.89) with `cargo`, `rustfmt` and `clippy`.
-- A supported operating system for the CLI: Linux, macOS or Windows.
-- No mail account, credential or network access is needed for the foundation tests.
-
-## Build instructions
+- Linux, macOS or Windows.
+- No mail account, credential or network connection is needed.
 
 ```sh
 cargo build --workspace
+```
+
+The binary is `target/debug/aethermail` (or `cargo run -p aethermail-app -- <args>`).
+
+## Running AetherMail
+
+```sh
+# Open the terminal interface with the local account.
+cargo run -p aethermail-app --
+
+# Demo mode: seed missing fictional demo messages, then open the demo account.
+cargo run -p aethermail-app -- --demo
+
+# Safe mode: recovery mode with empty state and storage disabled.
+cargo run -p aethermail-app -- --safe-mode
+
+# Existing Phase 1 CLI commands still work.
 cargo run -p aethermail-app -- --help
-cargo run -p aethermail-app -- --version
 cargo run -p aethermail-app -- status
-cargo run -p aethermail-app -- --safe-mode status
+cargo run -p aethermail-app -- policy
+cargo run -p aethermail-app -- audit
 cargo run -p aethermail-app -- mock-mailbox
 ```
 
-`Cargo.lock` is committed for reproducible application builds. Do not run the storage commands with real mailbox data: the SQLite store is plaintext.
+A terminal at least 56 columns wide supports the compact two-pane layout. At 96 columns or more the three-pane layout shows Folders, Messages and Message. Below 56 columns one focused pane is shown. Resize events redraw the layout.
 
-## Testing instructions
+## Demo mode
+
+`--demo` creates the `demo-account` row, default folders and five fictional messages only when they are missing: CEO Update, Security Alert, Meeting Notes, Invoice Reminder and Release Checklist. All addresses use `.invalid`. It never overwrites existing rows and makes no network request.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` | Move down / up |
+| `Enter` | Open selected message, draft or folder |
+| `h` | Back |
+| `Tab` / `Shift+Tab` | Next / previous pane |
+| `/` | Search |
+| `Ctrl+P` | Command palette |
+| `?` | Help overlay |
+| `c` | New local draft |
+| `r` | Reply draft when a message is open |
+| `a` | Archive selected message locally |
+| `d` | Delete locally; press `y` to confirm or `n` to cancel |
+| `u` | Toggle unread |
+| `*` | Toggle star |
+| `g i`, `g s`, `g d`, `g a` | Switch to Inbox, Sent, Drafts, Archive |
+| `Ctrl+S` (compose) | Save draft locally |
+| `Ctrl+U` (search) | Clear query |
+| `PageUp` / `PageDown` (viewer) | Scroll the message body |
+| `q` | Quit and save preferences |
+| `Ctrl+C` or `Ctrl+Alt+Esc` | Quit immediately |
+
+In Compose, Search and Command Palette screens, letters are text input and are not treated as shortcuts. See [docs/terminal-ui.md](docs/terminal-ui.md) for full mode-specific keys.
+
+## Search
+
+Press `/`, type a query and press `Enter`. Search uses SQLite FTS5 over subject, sender, recipients and body. It works offline. Each term is treated as literal text and joined with `AND`, so FTS5 operators do not cause syntax errors. Results are capped and scoped to the active account. `Up`/`Down` selects a result and `Enter` opens it. `Esc` returns to Inbox.
+
+See [docs/search.md](docs/search.md) for the index design, limits and safety tests.
+
+## Local draft saving
+
+Press `c` to compose. Enter a recipient, subject and plain-text body. Press `Ctrl+S` to save. The status bar shows "Draft saved locally. No message was sent." Open Drafts with `g d` and press `Enter` to reopen a saved draft. Leaving a dirty draft asks before discarding. Drafts are saved in SQLite; nothing is sent.
+
+## Database location and limitations
+
+The application data directory is:
+
+- Linux: `$XDG_DATA_HOME/aethermail` or `$HOME/.local/share/aethermail`.
+- macOS: `$HOME/Library/Application Support/aethermail`.
+- Windows: `%LOCALAPPDATA%\aethermail` or `%APPDATA%\aethermail`.
+
+Set `AETHERMAIL_DATA_DIR` to override it. The database file is `aethermail.sqlite`. The application never writes the database into the source repository.
+
+Limitations:
+
+- **The database is plaintext and unencrypted. Do not store real mail.**
+- No passwords, OAuth tokens or refresh tokens are stored.
+- The local audit log records storage operations and denials, not message content, subjects, recipients or search queries.
+- Attachments are metadata only: filename, declared content type and size. They are never opened or executed.
+- Database write and search lists are bounded. There is no real mail sync.
+
+See [docs/storage.md](docs/storage.md) for schema, migrations, error handling and recovery.
+
+## Safe-mode recovery
+
+Start with `--safe-mode` if configuration, keybindings or preferences are damaged, or if storage fails. Safe mode:
+
+- denies every capability and disables storage,
+- ignores custom configuration, keybindings and stored preferences,
+- forces factory defaults,
+- shows an empty state with "Safe mode" and "Storage disabled" in the status bar,
+- never creates or opens the database.
+
+## Testing
 
 ```sh
 cargo fmt --all -- --check
+cargo build --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo build --workspace
+cargo test -p aethermail-storage --test performance -- --nocapture
 ```
 
-Unit tests cover domain validation, reducer transitions and empty states, configuration parsing, security defaults, safe mode, policy enforcement, keybinding conflicts and inheritance, localisation fallback, mock mail data and redaction of sensitive diagnostic values. No test uses a real mailbox or network service.
+`cargo test --workspace` runs unit tests, database integration tests, async storage guard tests, session tests, UI snapshot tests and security tests. Tests use temporary databases and need no network or real account.
+
+Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deliberate UI change, review the diff, then run `UPDATE_SNAPSHOTS=1 cargo test -p aethermail-ui --test snapshots` and review the changed files.
+
+## Troubleshooting
+
+- **"Storage unavailable" or a storage error at startup:** check `AETHERMAIL_DATA_DIR` and file permissions. Ensure the database path is a regular file, not a directory or symbolic link. Ensure disk space is free.
+- **Database lock:** close other processes using the same database and retry. The SQLx connection waits five seconds.
+- **Schema mismatch:** the database version does not match the application. Keep the file and use a matching version. The application does not delete or replace it.
+- **Bad display or artifacts:** resize the terminal or press `Ctrl+C` to quit and restore the terminal. For damaged config or preferences use `--safe-mode`.
+- **Preferences look wrong:** safe mode ignores them. Start normally, switch folder, and quit to write fresh valid preferences. Invalid stored values fall back to defaults.
+- **No demo messages:** run with `--demo`. Seeding never overwrites existing rows and only adds missing demo ids.
+- **Search returns nothing:** press `/`, enter a word or words with letters or digits and press `Enter`. Punctuation-only queries return no results.
+
+## Current implementation status
+
+**Implemented and tested in Phase 2:**
+
+- Ratatui and Crossterm terminal application with three-pane, two-pane and single-pane layouts, resize support, guarded terminal lifecycle, status bar, notifications and safe mode.
+- Keyboard navigation through the Phase 1 keymap engine, including prefix bindings, mode-scoped keys, help overlay, searchable command palette and reserved recovery keys.
+- Components: FolderPane, MessageList, MessageViewer, StatusBar, CommandPalette, HelpOverlay, SearchView and ComposeView.
+- SQLite migrations version 2: accounts, folders, drafts, preferences, attachments metadata and starred flag, with foreign keys, WAL and transactions.
+- Async SQLx repositories behind the core policy and audit guard, with privacy-safe audit details.
+- Demo mode `aethermail --demo` with deterministic fictional data that is never overwritten.
+- SQLite FTS5 search over subject, sender, recipients and body, with literal term handling, bounds, snippets, index triggers and injection resistance.
+- Local draft create, edit, save, reopen and discard with confirmation. No sending exists.
+- Preference persistence for folder, locale, theme, last view and account, with safe defaults for invalid values.
+- Safe text rendering for untrusted mail and attachment metadata, with size bounds and scrolling.
+- Localisation keys for the terminal interface in English.
+- TestBackend snapshots and rendering security tests, reducer tests, storage and search integration tests, async guard tests and TUI session tests.
+- Documentation and CI steps for format, lint, build, workspace tests, database integration tests and UI snapshot tests.
+
+**Scaffolded / interface only:**
+
+- AI crate provider interfaces with an always-disabled provider.
+- Prompt firewall baseline interface; not a complete prompt-injection defence.
+- Attachment policy metadata check only; no sandbox, download or preview.
+- Secret store OS backend exists but is not wired into startup or commands.
+- Arabic RTL metadata exists; full RTL layout is not implemented.
+- Two themes exist (`default` and `high-contrast`) and are selected from configuration or stored preferences; there is no theme picker in the TUI. Other theme values fall back to `default`.
+
+**Not implemented:**
+
+- Real account login, OAuth/PKCE, token rotation, IMAP, SMTP, mail sync and sending.
+- Database encryption, PGP, attachment sandboxing, plugin loading, AI calls, telemetry, HTML mail or remote images.
+- Desktop, mobile or web clients.
+- Full translations and accessibility verification.
+
+## Security philosophy
+
+- Secure by default: AI, plugins, telemetry, remote images, HTML mail and attachment auto-open are off in policy.
+- Every storage call goes through the core policy and audit guard.
+- Safe mode denies every capability and does not open storage.
+- Email content is untrusted: plain text only, with escaped control characters.
+- Never log message content, subjects, addresses, search queries, drafts, passwords or tokens.
+- No custom cryptography. SQLite is plaintext; encryption is future work.
+- No control is complete until it is implemented and tested. See [docs/security/controls.md](docs/security/controls.md).
 
 ## Repository architecture
 
 ```text
 Cargo.toml, Cargo.lock, rust-toolchain.toml
 crates/
-  app/           CLI bootstrap, tracing setup and keymap config
-  core/          domain models, reducer, configuration, policy/audit storage guard
+  app/           CLI, terminal lifecycle, key dispatch, async session orchestration
+  core/          domain models, reducer, configuration, preferences, palette, policy/audit storage guard
   security/      policy, permissions, audit, prompt firewall, attachment policy, redaction
   keymap/        parsed key strokes, trie validation and mode-scoped bindings
-  ui/            terminal-independent localized view models
-  storage/       local SQLite storage, migrations and FTS5 search
+  ui/            Ratatui components, safe text rendering, themes and localized view models
+  storage/       SQLite migrations, rusqlite and SQLx repositories, FTS5 search
   mail/          mailbox interface and deterministic mock mailbox
-  ai/            AI provider interface only; no provider in Phase 1
+  ai/            AI provider interface only; no provider
   localization/  locale identifiers, English messages and fallback
 configs/         default.toml and keybindings.toml
-docs/            architecture, threat model, roadmap, ADRs, security controls and review records
-tests/           future cross-layer tests (current tests live with their crates)
+docs/            architecture, storage, search, terminal UI, threat model, roadmap, ADRs, security controls
+tests/           cross-layer tests where needed (current tests live with their crates)
 .github/         CI workflows, Dependabot and pull request template
 ```
 
-Dependency direction: `app -> core/security/keymap/mail`; `core -> security/storage/localization`; `mail` uses `core`; `ui` uses `core` and `localization`; no cycles. Only `aethermail-core` may depend directly on `aethermail-storage`, enforced by a workspace test. See [docs/architecture.md](docs/architecture.md) and [docs/adr/ADR-001-foundation.md](docs/adr/ADR-001-foundation.md).
+Dependency direction: `app -> core/security/keymap/mail/ui/localization`; `core -> security/storage/localization`; `mail` and `ui` use core/localization; only `aethermail-core` depends directly on `aethermail-storage`, enforced by a workspace test. See [docs/architecture.md](docs/architecture.md), [ADR-001](docs/adr/ADR-001-foundation.md) and [ADR-002](docs/adr/ADR-002-phase2-terminal-storage.md).
 
 ## Contribution information
 
@@ -108,18 +210,18 @@ Contributions use the Developer Certificate of Origin (DCO). Sign off every comm
 
 ## Roadmap
 
-Phase 1 delivers the secure local foundation only. Later phases add the terminal interface (Ratatui), encrypted local storage before real mail access, sync and mail providers, AI safety controls before AI features, desktop (Tauri), mobile (Flutter) and web (Next.js) clients. See [ROADMAP.md](ROADMAP.md) and [docs/roadmap.md](docs/roadmap.md).
+Phase 1 delivered the secure foundation. Phase 2 adds the terminal interface, local storage and search. Later phases add encrypted local storage before real mail access, sync and mail providers, AI safety controls, attachment sandboxing and desktop, mobile and web clients. See [ROADMAP.md](ROADMAP.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## Honest limitations
 
 - The application is **not production-ready**.
 - No real email account, network transport, OAuth, token rotation, encryption, plugin loader or AI provider exists.
 - The SQLite store is unencrypted; do not store real mail.
+- Terminal UI visual layout and keyboard flows were checked with TestBackend snapshots, session tests and one Linux pseudo-terminal run only. macOS and Windows terminal runs are not verified.
 - Full RTL layout, accessibility verification and translations beyond English are not implemented.
-- The terminal UI is not implemented; the UI crate contains view models only.
 - Attachment sandboxing, malware scanning and HTML email rendering are not implemented.
-- CI workflows are configured but have not been run in this workspace; branch protection and repository settings are not verified.
 - The prompt firewall baseline is not a complete injection defence.
+- Basic storage latency was measured once on a temporary debug build; it is not a benchmark or guarantee.
 
 ## Licence and trademarks
 

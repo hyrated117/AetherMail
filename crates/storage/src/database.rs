@@ -45,6 +45,7 @@ impl Database {
 
     fn from_connection(connection: Connection, path: Option<&Path>) -> Result<Self, StorageError> {
         connection.busy_timeout(Duration::from_secs(5))?;
+        connection.pragma_update(None, "foreign_keys", "ON")?;
 
         let mut database = Self {
             connection,
@@ -139,7 +140,7 @@ fn prepare_database_file(path: &Path) -> Result<(), std::io::Error> {
 }
 
 /// Check sidecar files and restrict their permissions.
-fn restrict_sidecar_permissions(path: &Path) -> Result<(), std::io::Error> {
+pub(crate) fn restrict_sidecar_permissions(path: &Path) -> Result<(), std::io::Error> {
     for suffix in SIDECAR_SUFFIXES {
         prepare_file(&sidecar_path(path, suffix), false)?;
     }
@@ -239,10 +240,10 @@ mod tests {
     #[test]
     fn migrations_are_idempotent() {
         let mut database = Database::open_in_memory().expect("open database");
-        assert_eq!(database.schema_version().expect("schema version"), 1);
+        assert_eq!(database.schema_version().expect("schema version"), 2);
 
         database.migrate().expect("migrate again");
-        assert_eq!(database.schema_version().expect("schema version"), 1);
+        assert_eq!(database.schema_version().expect("schema version"), 2);
     }
 
     #[test]
@@ -286,7 +287,7 @@ mod tests {
         match database.migrate() {
             Err(StorageError::SchemaTooNew {
                 found: 999,
-                supported: 1,
+                supported: 2,
             }) => {}
             other => panic!("expected schema too new, got {other:?}"),
         }

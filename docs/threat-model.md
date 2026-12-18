@@ -1,49 +1,60 @@
 # Threat Model
 
-Status: Phase 1 foundation threat model. It records current boundaries and gaps. It claims no certification or complete protection.
+Status: Phase 2 threat model. It records current boundaries and gaps. It claims no certification or complete protection.
 
 ## Assets
 
 - Email content, subjects, recipients and attachment metadata.
 - Account credentials, OAuth tokens, refresh tokens and API keys.
 - AI prompts and selected context.
-- Local SQLite data and audit events.
+- Local SQLite data, drafts, preferences and audit events.
 - Policy, keybinding and configuration integrity.
 - User safety and terminal integrity.
 
 ## Actors and entry points
 
 - A local user running `aethermail`.
-- Malicious or compromised email content (future mail access).
+- Malicious or compromised email content (currently local demo/mock data, future mail access).
+- Malicious attachment metadata.
 - Untrusted configuration or keybinding files.
+- Bad or corrupted local preferences.
 - Untrusted repositories, dependencies and CI workflows.
 - A future plugin, AI provider or attachment.
 - A local process or administrator with file access.
 
 ## Threats and current controls
 
-| Threat | Phase 1 control | Status and gap |
+| Threat | Phase 2 control | Status and gap |
 | --- | --- | --- |
-| Permission bypass in clients | Central policy engine and explicit permission service | Implemented for the Phase 1 API; no real mail/AI clients exist yet |
-| Unsafe feature defaults | AI, plugins, telemetry, remote images, HTML email and attachment auto-open default off | Implemented and tested |
-| Recovery blocked by bad config | Safe mode forces factory defaults and ignores custom config/keybindings | Implemented and tested |
-| Keybinding conflict or reserved-key override | Parsed key sequences, trie validation, duplicate/prefix/inheritance checks and reserved keys | Implemented and tested |
-| Sensitive values in logs or Debug output | Redaction wrappers, private Debug implementations, fixed structured fields | Implemented and tested; callers must still avoid printing raw private values |
-| Prompt injection | Conservative baseline prompt firewall interface | Interface only; not a complete defence; no AI provider exists |
-| Malicious attachment | Baseline metadata policy denies active types and auto-open | Interface only; no sandbox or preview exists |
-| Plaintext local data | SQLite file permissions and policy/audit guard | Storage is unencrypted; encryption is future work and required before real mail access |
+| Permission bypass in the terminal client | Core async storage guard checks policy and appends audit before every SQLx call; UI never runs SQL | Implemented and tested for Phase 2 operations |
+| Unsafe feature defaults | AI, plugins, telemetry, remote images, HTML email and attachment auto-open default off; palette shows disabled reasons | Implemented and tested; optional features have no implementation |
+| Recovery blocked by bad config, preferences or storage | Safe mode forces factory defaults, ignores custom config/keybindings/preferences, disables storage and shows an empty state | Implemented and tested |
+| Keybinding conflict or reserved-key override | Parsed key sequences, trie validation, duplicate/prefix/inheritance checks and reserved keys; TUI text modes handle input directly | Implemented and tested |
+| Terminal escape injection from mail or search results | UI safe-text renderer escapes ESC, C0/C1 controls, DEL and bidi controls; HTML, remote images and scripts are never rendered | Implemented and tested in snapshot/security tests |
+| Oversized message or terminal overflow | Body bound of 64,000 chars, wrapped rendering, attachment row cap and small terminal size tests | Implemented and tested |
+| Terminal left unusable after exit or error | Drop guard restores raw mode, leaves alternate screen and shows cursor; `Ctrl+C` handled; no cursor-position query in startup | Implemented; tested with Linux PTY run. macOS/Windows not verified |
+| Unsafe attachment metadata | Filename, declared type and size are escaped before display; attachments never opened or executed | Implemented for metadata display; no sandbox or malware scan exists |
+| Sensitive values in logs or audit details | Audit details hold operation, account/message/draft id, folder and limit; queries, content, subjects, recipients, preference values and drafts are excluded | Implemented and tested |
+| SQL injection in storage or search | Parameterised SQL everywhere; search terms quoted and joined with `AND`; account filter bound | Implemented and tested including injection attempts |
+| FTS5 malformed syntax or runaway results | Query builder treats input as literal terms; lists and search clamped to 100 rows; TUI requests at most 50 search results | Implemented and tested |
+| Foreign key or partial write corruption | `PRAGMA foreign_keys=ON`; related writes use transactions; schema version checked before use | Implemented and tested including rollback |
+| Database replaced or destroyed automatically | Missing file is created; corrupt, invalid, locked or mismatched schema returns explicit error; no automatic deletion | Implemented; recovery steps documented |
+| Draft loss on accidental exit | Dirty compose asks before discarding; drafts save with explicit `Ctrl+S` and transactional upsert | Implemented and tested; no autosave |
+| Plaintext local data | SQLite file and sidecar permissions checked on Unix; policy/audit guard; no tokens or passwords stored | **Plaintext and unencrypted.** Encryption is future work and required before real mail |
 | Audit log tampering | Append-only convention and restricted Unix permissions | Not tamper-evident against a local administrator |
-| Credential exposure | `SecretStore` contract, redacted secret values, OS credential backend | Backend exists but is not wired into startup or CLI |
-| Supply-chain compromise | Committed lockfile, pinned workflow actions, Dependabot, cargo-deny and cargo-audit workflow configuration | Workflows are configured but not run in this workspace |
-| Output injection | CLI escapes terminal control characters in storage/audit output | Implemented for existing CLI output; future UI must keep escaping |
+| Credential exposure | `SecretStore` contract, redacted values, OS credential backend | Backend exists but is not wired into startup or CLI |
+| Supply-chain compromise | Committed lockfile, pinned workflow actions, Dependabot, cargo-deny and cargo-audit workflow configuration | Workflows include Phase 2 test steps locally; GitHub runs are not verified in this workspace |
+| Prompt injection | Conservative baseline prompt firewall interface | Interface only; not a complete defence; no AI provider exists |
 
-## Out of scope or not implemented in Phase 1
+## Out of scope or not implemented in Phase 2
 
+- Real account access, OAuth/PKCE, IMAP/SMTP, mail sync and sending.
 - Attachment sandboxing, malware scanning and HTML sanitisation.
-- OAuth/PKCE, token rotation and real account access.
 - End-to-end encryption, PGP, custom cryptography and encrypted local storage.
 - Plugin loading and permissions.
+- AI provider calls and telemetry.
 - Full RTL layout, translations beyond English and accessibility verification.
+- macOS and Windows terminal verification.
 - Compliance claims for GDPR, CCPA or other regimes.
 
 ## Security reporting

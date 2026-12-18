@@ -32,11 +32,18 @@ Follow the [review outcome recording guide](review-outcome-guide.md).
   `crates/` layout and the `aethermail-app` package.
 - [docs/architecture/overview.md](architecture/overview.md): frozen layers,
   `crates/` paths and startup order.
-- [docs/threat-model.md](threat-model.md): Phase 1 threats, current controls
+- [docs/storage.md](storage.md): SQLite location, schema, migrations,
+  recovery and encryption limits.
+- [docs/search.md](search.md): local FTS5 search design, limits and safety.
+- [docs/terminal-ui.md](terminal-ui.md): terminal layouts, keys, compose,
+  search, lifecycle and platform limits.
+- [docs/threat-model.md](threat-model.md): Phase 2 threats, current controls
   and gaps.
-- [docs/roadmap.md](roadmap.md): Phase 1 summary and next priorities.
+- [docs/roadmap.md](roadmap.md): Phase 1 and Phase 2 summary and next priorities.
 - [docs/adr/ADR-001-foundation.md](adr/ADR-001-foundation.md): workspace and
   shared-core decision for the Phase 1 foundation.
+- [docs/adr/ADR-002-phase2-terminal-storage.md](adr/ADR-002-phase2-terminal-storage.md):
+  Phase 2 terminal, storage and search decisions.
 - [docs/security/controls.md](security/controls.md): control status.
 - [docs/review-status.md](review-status.md): index of open gates, review
   records and draft notes.

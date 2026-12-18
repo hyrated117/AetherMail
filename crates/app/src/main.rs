@@ -16,17 +16,22 @@ use serde::Deserialize;
 mod bootstrap;
 mod keymap_config;
 mod logging;
+mod tui;
 
 #[derive(Debug, Parser)]
 #[command(
     name = "aethermail",
     version,
-    about = "Secure, AI-assisted email for the terminal. Foundation slice only."
+    about = "Secure, local-first email for the terminal."
 )]
 struct Cli {
     /// Deny every capability, including mail and AI.
     #[arg(long, global = true)]
     safe_mode: bool,
+
+    /// Seed and open the deterministic local demo mailbox in the terminal UI.
+    #[arg(long, global = true)]
+    demo: bool,
 
     /// Load an explicit configuration file. Safe mode ignores it.
     #[arg(long, global = true)]
@@ -136,8 +141,9 @@ struct NewMessageInput {
     is_read: bool,
 }
 
-fn main() -> ExitCode {
-    match run() {
+#[tokio::main]
+async fn main() -> ExitCode {
+    match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("aethermail: {error}");
@@ -146,21 +152,26 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<(), Box<dyn Error>> {
+async fn run() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     let started = bootstrap::start(
         cli.safe_mode,
         cli.config.as_deref(),
         cli.keybindings.as_deref(),
     )?;
-    let app = &started.app;
 
-    match cli.command.unwrap_or(Command::Status) {
-        Command::Status => print_status(app),
-        Command::Policy => print_policy(app.policy()),
-        Command::Audit { limit } => print_audit(app, usize::from(limit))?,
-        Command::Storage { command } => run_storage(app, command)?,
-        Command::MockMailbox => print_mock_mailbox(&started.state.messages),
+    match cli.command {
+        None => tui::run(started, cli.demo).await?,
+        Some(command) => {
+            let app = &started.app;
+            match command {
+                Command::Status => print_status(app),
+                Command::Policy => print_policy(app.policy()),
+                Command::Audit { limit } => print_audit(app, usize::from(limit))?,
+                Command::Storage { command } => run_storage(app, command)?,
+                Command::MockMailbox => print_mock_mailbox(&started.state.messages),
+            }
+        }
     }
 
     Ok(())
@@ -206,7 +217,7 @@ fn print_status(app: &App) {
     println!("Audit log: {}", app.audit().path().display());
     println!("Secret store: OS backend exists; not wired into startup or CLI yet");
     println!(
-        "Status: foundation slice. Mail, AI, PGP, plugins and the TUI are not implemented yet."
+        "Status: Phase 2 terminal interface with local storage, FTS5 search and local drafts. Network mail and AI are not implemented."
     );
 }
 
@@ -363,6 +374,7 @@ fn print_message(message: &StoredMessage) {
     println!("To: {}", single_line(&message.recipients));
     println!("Received: {}", single_line(&message.received_at));
     println!("Read: {}", if message.is_read { "yes" } else { "no" });
+    println!("Starred: {}", if message.is_starred { "yes" } else { "no" });
     println!("Created: {}", single_line(&message.created_at));
     println!("Body:");
     println!("{}", safe_body(&message.body));

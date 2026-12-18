@@ -1,0 +1,24 @@
+┌Folders─────────┐┌Messages 1/5──────────────────────┐┌Message─────────────────────────────────────┐
+│> Inbox (3)  ┌Help [ACTIVE]─────────────────────────────────────────────────────────┐             │
+│  Sent       │Current mode: Inbox                                                   │             │
+│  Drafts     │Inbox shortcuts:                                                      │             │
+│  Archive    │j/k move selection                                                    │             │
+│             │Enter open selected item                                              │             │
+│             │/ search                                                              │             │
+│             │c compose new local draft                                             │             │
+│             │a archive locally                                                     │             │
+│             │d delete locally (with confirmation)                                  │             │
+│             │u toggle unread                                                       │             │
+│             │* toggle star                                                         │             │
+│             │g i Inbox, g s Sent, g d Drafts, g a Archive                          │             │
+│             │Tab / Shift+Tab change pane                                           │             │
+│             │Ctrl+P command palette                                                │             │
+│             │? help                                                                │             │
+│             │q quit                                                                │             │
+│             │                                                                      │             │
+│             │Press h or Esc to close - Returns to the previous view                │             │
+│             │                                                                      │             │
+│             │                                                                      │             │
+│             └──────────────────────────────────────────────────────────────────────┘             │
+└────────────────┘└──────────────────────────────────┘└────────────────────────────────────────────┘
+Help | Inbox | Offline | Storage ready | h/Esc close

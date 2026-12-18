@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use aethermail_security::{
     AuditAction, AuditError, AuditLog, Capability, Decision, PolicyEngine, RuntimeMode,
 };
-use aethermail_storage::Database;
+use aethermail_storage::{Database, SqliteStore};
 
 use crate::storage::DATABASE_FILE_NAME;
 
@@ -24,17 +24,30 @@ mod storage;
 
 pub mod config;
 pub mod domain;
+pub mod palette;
+pub mod preferences;
 pub mod state;
 
 pub use aethermail_storage::{
-    MailboxCursor, MailboxPage, MessageSummary, NewMessage, SearchHit, StorageError, StoredMessage,
+    DEFAULT_FOLDERS, DEMO_ACCOUNT_ID, DraftRecord, FolderSummary, MailboxCursor, MailboxPage,
+    MessageDetail, MessageSummary, NewMessage, SearchHit, StorageError, StoredAttachment,
+    StoredMessage,
 };
 pub use config::{ApplicationConfig, ConfigError, LocalizationSettings, UiSettings};
 pub use domain::{
     Account, AccountId, AttachmentMetadata, DomainError, Draft, DraftId, EmailAddress, Folder,
     FolderId, Message, MessageId, ThreadId,
 };
-pub use state::{Action, AppError, AppMode, AppState, reduce};
+pub use palette::{PaletteCommand, filtered_commands};
+pub use preferences::{
+    KEY_LAST_VIEW, KEY_LOCALE, KEY_SELECTED_ACCOUNT, KEY_SELECTED_FOLDER, KEY_THEME,
+    UserPreferences,
+};
+pub use state::{
+    Action, AppError, AppMode, AppState, ComposeField, FOLDERS, FocusedPane, Notification,
+    NotificationKind, PALETTE_COMMAND_COUNT, ScrollPositions, SearchResultItem, StorageStatus,
+    reduce,
+};
 pub use storage::StorageAccessError;
 
 /// Product name used in output.
@@ -63,6 +76,7 @@ pub struct App {
     policy: PolicyEngine,
     audit: AuditLog,
     storage: Option<Database>,
+    phase2: Option<SqliteStore>,
 }
 
 /// Errors that stop the application from starting.
@@ -165,13 +179,14 @@ impl App {
             &format!("version={VERSION}; mode={}", mode.as_str()),
         )?;
 
-        let storage = if policy.check(Capability::MailSync) == Decision::Allow {
-            let database = Database::open(data_dir.join(DATABASE_FILE_NAME))?;
+        let (storage, phase2) = if policy.check(Capability::MailSync) == Decision::Allow {
+            let database_path = data_dir.join(DATABASE_FILE_NAME);
+            let database = Database::open(&database_path)?;
             let schema = database.schema_version()?;
             audit.append(AuditAction::StorageOpened, &format!("schema={schema}"))?;
-            Some(database)
+            (Some(database), Some(SqliteStore::new(database_path)))
         } else {
-            None
+            (None, None)
         };
 
         Ok(Self {
@@ -179,6 +194,7 @@ impl App {
             policy,
             audit,
             storage,
+            phase2,
         })
     }
 
@@ -382,7 +398,7 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].action, AuditAction::AppStarted);
         assert_eq!(events[1].action, AuditAction::StorageOpened);
-        assert_eq!(events[1].detail, "schema=1");
+        assert_eq!(events[1].detail, "schema=2");
     }
 
     #[test]

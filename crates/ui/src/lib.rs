@@ -1,13 +1,28 @@
 // Copyright © 2026 AetherMail Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-//! Terminal-independent view models for the future terminal, desktop, mobile
-//! and web clients. Phase 1 does not implement a Ratatui screen.
+//! Terminal UI components, safe text rendering and read-only view models.
 
 #![forbid(unsafe_code)]
 
 use aethermail_core::{AppMode, AppState};
 use aethermail_localization::{Locale, LocalizationError, Translator};
+
+pub mod command_palette;
+pub mod compose_view;
+pub mod folder_pane;
+pub mod help_overlay;
+pub mod message_list;
+pub mod message_viewer;
+pub mod safe_text;
+pub mod search_view;
+pub mod status_bar;
+pub mod terminal;
+pub mod theme;
+mod widgets;
+
+pub use terminal::render_terminal;
+pub use theme::Theme;
 
 /// One message row in a view model.
 #[derive(Debug, Clone, PartialEq, Eq)]

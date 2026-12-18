@@ -348,6 +348,29 @@ pub enum KeyAction {
     OpenHelp,
     /// Quit the application.
     Quit,
+    /// Go back or close the current overlay.
+    Back,
+    /// Focus the next pane.
+    NextPane,
+    /// Focus the previous pane.
+    PreviousPane,
+    /// Open search.
+    Search,
+    /// Toggle unread status.
+    ToggleUnread,
+    /// Toggle star status.
+    ToggleStar,
+    /// Start a new local draft.
+    Compose,
+    /// Save the local draft.
+    /// Switch to the Inbox folder.
+    OpenInbox,
+    /// Switch to the Sent folder.
+    OpenSent,
+    /// Switch to the Drafts folder.
+    OpenDrafts,
+    /// Switch to the Archive folder.
+    OpenArchive,
 }
 
 impl KeyAction {
@@ -363,6 +386,17 @@ impl KeyAction {
             Self::OpenPalette => "OpenPalette",
             Self::OpenHelp => "OpenHelp",
             Self::Quit => "Quit",
+            Self::Back => "Back",
+            Self::NextPane => "NextPane",
+            Self::PreviousPane => "PreviousPane",
+            Self::Search => "Search",
+            Self::ToggleUnread => "ToggleUnread",
+            Self::ToggleStar => "ToggleStar",
+            Self::Compose => "Compose",
+            Self::OpenInbox => "OpenInbox",
+            Self::OpenSent => "OpenSent",
+            Self::OpenDrafts => "OpenDrafts",
+            Self::OpenArchive => "OpenArchive",
         }
     }
 }
@@ -381,6 +415,17 @@ impl FromStr for KeyAction {
             "OpenPalette" => Ok(Self::OpenPalette),
             "OpenHelp" => Ok(Self::OpenHelp),
             "Quit" => Ok(Self::Quit),
+            "Back" => Ok(Self::Back),
+            "NextPane" => Ok(Self::NextPane),
+            "PreviousPane" => Ok(Self::PreviousPane),
+            "Search" => Ok(Self::Search),
+            "ToggleUnread" => Ok(Self::ToggleUnread),
+            "ToggleStar" => Ok(Self::ToggleStar),
+            "Compose" => Ok(Self::Compose),
+            "OpenInbox" => Ok(Self::OpenInbox),
+            "OpenSent" => Ok(Self::OpenSent),
+            "OpenDrafts" => Ok(Self::OpenDrafts),
+            "OpenArchive" => Ok(Self::OpenArchive),
             _ => Err(KeymapError::UnknownAction(input.to_owned())),
         }
     }
@@ -574,12 +619,32 @@ impl Keymap {
             (Mode::Global, "Ctrl+P", "OpenPalette"),
             (Mode::Global, "?", "OpenHelp"),
             (Mode::Global, "q", "Quit"),
+            (Mode::Global, "Tab", "NextPane"),
+            (Mode::Global, "Shift+Tab", "PreviousPane"),
+            (Mode::Global, "Esc", "Back"),
             (Mode::Inbox, "j", "MoveDown"),
             (Mode::Inbox, "k", "MoveUp"),
             (Mode::Inbox, "Enter", "OpenMessage"),
-            (Mode::Message, "r", "Reply"),
+            (Mode::Inbox, "/", "Search"),
+            (Mode::Inbox, "c", "Compose"),
             (Mode::Inbox, "a", "Archive"),
             (Mode::Inbox, "d", "Delete"),
+            (Mode::Inbox, "u", "ToggleUnread"),
+            (Mode::Inbox, "*", "ToggleStar"),
+            (Mode::Inbox, "g i", "OpenInbox"),
+            (Mode::Inbox, "g s", "OpenSent"),
+            (Mode::Inbox, "g d", "OpenDrafts"),
+            (Mode::Inbox, "g a", "OpenArchive"),
+            (Mode::Message, "j", "MoveDown"),
+            (Mode::Message, "k", "MoveUp"),
+            (Mode::Message, "h", "Back"),
+            (Mode::Message, "r", "Reply"),
+            (Mode::Message, "a", "Archive"),
+            (Mode::Message, "d", "Delete"),
+            (Mode::Message, "u", "ToggleUnread"),
+            (Mode::Message, "*", "ToggleStar"),
+            (Mode::Message, "/", "Search"),
+            (Mode::Help, "h", "Back"),
         ];
         for (mode, keys, action) in bindings {
             let sequence = KeySequence::parse(keys).expect("builtin sequence is valid");

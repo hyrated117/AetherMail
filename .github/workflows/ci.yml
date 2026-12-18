@@ -33,6 +33,12 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
+      - name: Database integration tests
+        run: cargo test -p aethermail-storage --tests && cargo test -p aethermail-core --test phase2
+
+      - name: UI snapshot tests
+        run: cargo test -p aethermail-ui --test snapshots
+
       - name: Build
         run: cargo build --workspace
 

@@ -2,32 +2,45 @@
 
 This page summarises the implementation roadmap. The full proposed release plan is in [ROADMAP.md](../ROADMAP.md).
 
-## Phase 1 — Secure foundation (current)
+## Phase 1 — Secure foundation (done)
 
 - Rust workspace with clear crate boundaries.
 - Domain models, pure reducer and validated configuration.
 - Security policy, explicit permissions, safe mode and baseline interfaces.
 - Keymap validation, mock mailbox, localisation foundation and structured logging with redaction.
-- Existing local SQLite storage slice with policy and audit guard.
+- Local SQLite message repository with FTS5, policy and audit guard.
 - Apache-2.0, DCO and CI configuration.
 
-Phase 1 is a foundation, not a production mail client.
+## Phase 2 — Terminal interface, local storage and search (current, implemented)
 
-## Next priorities
+- Ratatui and Crossterm terminal application with responsive three-pane, two-pane and one-pane layouts.
+- Keyboard navigation, command palette, help overlay, search view and compose view.
+- SQLite migration 2 with accounts, folders, drafts, preferences and attachment metadata.
+- Async SQLx repositories behind the core policy and audit guard.
+- SQLite FTS5 search over subject, sender, recipients and body.
+- Local draft saving, reopening and discard confirmation.
+- Preferences restore for folder, locale, theme, view and account.
+- Safe mode empty state with storage disabled.
+- TestBackend snapshots, storage and search integration tests, security tests and session tests.
+- Documentation and CI steps for database and snapshot tests.
+
+Phase 2 is still not production-ready. Storage is plaintext, and real mail is not supported.
+
+## Next priorities (Phase 3 and later)
 
 1. Encrypted local storage and key-lifecycle work before any real account, token or message is stored. Keep real mail access blocked until the encryption gate passes.
-2. Terminal interface with Ratatui, accessibility checks and RTL-ready layout.
-3. Sync design and provider-neutral mail adapters with PKCE OAuth and native secret storage.
-4. AI safety controls: prompt firewall hardening, output validation, consent and audit before any AI provider.
-5. Attachment sandbox and capability-based plugins before preview, opening or loading.
+2. Attachment sandbox and malware scanning before attachment preview, opening or archives.
+3. Real account access with PKCE OAuth, native secret storage, token rotation and sync adapters.
+4. AI safety controls: prompt firewall hardening, output validation, explicit consent and audit before any AI provider.
+5. Accessibility verification, full RTL layout and translation tests beyond English.
 6. Desktop client with Tauri, mobile client with Flutter and web client with Next.js, each over the shared core.
 7. Releases with signed artifacts, checksums, SBOM, release notes and security scan results.
 
 ## Platform targets
 
-- Terminal: Ratatui
-- Desktop: Tauri
-- Mobile: Flutter
-- Web: Next.js
+- Terminal: Ratatui (Phase 2)
+- Desktop: Tauri (planned)
+- Mobile: Flutter (planned)
+- Web: Next.js (planned)
 
-Desktop, mobile and web applications are not part of Phase 1. No dates or release promises are set here.
+No dates or release promises are set here.
