@@ -1,6 +1,10 @@
 # Documentation
 
+- [Architecture](architecture.md): shared Rust core strategy, crate boundaries and future platform targets.
 - [Architecture overview](architecture/overview.md): frozen layers, repository layout and startup order.
+- [Threat model](threat-model.md): Phase 1 threats, current controls and gaps.
+- [Roadmap](roadmap.md): Phase 1 summary and next priorities.
+- [ADR-001 Foundation](adr/ADR-001-foundation.md): workspace and shared-core decision.
 - [Security controls](security/controls.md): what is implemented, what is only an interface, and what is still planned.
 - [Project constitution](../CONSTITUTION.md): proposed mission, safety gates, open-source limits and review rules.
 - [Documentation map and status words](documentation-map.md): where to find each document and what the status words mean.

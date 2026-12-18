@@ -1,0 +1,17 @@
+# AetherMail AI default configuration.
+# Secure defaults: sensitive features stay off until review and policy allow them.
+# Safe mode ignores user configuration and factory values apply.
+
+[security]
+ai_enabled = false
+plugins_enabled = false
+telemetry_enabled = false
+remote_images_enabled = false
+html_email_enabled = false
+attachment_auto_open = false
+
+[ui]
+theme = "default"
+
+[localization]
+locale = "en"

@@ -49,7 +49,7 @@ answer, decision or approval. No reviewer is named in the records yet.
 | Encryption before real mail access | Open. The SQLite store is unencrypted. Real mailbox accounts, tokens and messages stay blocked. | [Proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md), [security controls](security/controls.md), [slice 3 closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 | Sync layer design and architecture change | Open. Draft note not approved. No `sync/` folder, crate or code exists. Review request not published. | [Sync design note](superpowers/specs/2026-12-17-sync-layer-design.md), [sync review request](superpowers/reviews/2026-12-17-sync-layer-public-review-request.md), [architecture overview](architecture/overview.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | AI safety gates | Open. No AI code exists. Prompt firewall, output validation, consent, policy checks and audit events are not implemented. AI stays denied by default. | [Security controls](security/controls.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
-| Localisation timing | Open. No localisation code exists. The requirement starts with the v0.1 terminal interface. | [Localization README](../localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
+| Localisation timing | Open. No localisation code exists. The requirement starts with the v0.1 terminal interface. | [Localization README](../crates/localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Open-source component decisions | Open. All seven components are undecided. None is closed or paid-only. Review request not published. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md), [open-source review request](superpowers/reviews/2026-12-17-open-source-component-public-review-request.md), [roadmap](../ROADMAP.md), [proposed constitution](../CONSTITUTION.md) |
 | Proposed constitution adoption | Open. Proposed draft, not adopted. Architecture, security, open-source, legal, accessibility, localisation, platform and maintainability reviews are not recorded. | [Proposed constitution](../CONSTITUTION.md), [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
 | Release checks and repository settings | Open. No release has been made. Workflows have not run. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md) |
@@ -119,7 +119,7 @@ no gate status.
 ### Localisation timing
 
 - No localisation code exists. No user-facing command text is localized yet
-  ([localization/README.md](../localization/README.md)). No TUI or keymap
+  ([localization/README.md](../crates/localization/README.md)). No TUI or keymap
   system exists ([security controls](security/controls.md)).
 - No localisation review is recorded: no reviewer name, role, date, scope,
   evidence link or outcome exists in the

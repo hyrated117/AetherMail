@@ -1,0 +1,14 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "aethermail-localization"
+description = "Locale identifiers, translation lookup and English fallback for AetherMail AI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

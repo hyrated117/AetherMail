@@ -1,0 +1,456 @@
+// Copyright © 2026 AetherMail Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+use std::error::Error;
+use std::io::{self, Read};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use aethermail_core::{
+    APP_NAME, App, MailboxCursor, MailboxPage, NewMessage, SearchHit, StoredMessage, VERSION,
+};
+use aethermail_security::{Decision, PolicyEngine, RuntimeMode};
+use clap::{Parser, Subcommand};
+use serde::Deserialize;
+
+mod bootstrap;
+mod keymap_config;
+mod logging;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "aethermail",
+    version,
+    about = "Secure, AI-assisted email for the terminal. Foundation slice only."
+)]
+struct Cli {
+    /// Deny every capability, including mail and AI.
+    #[arg(long, global = true)]
+    safe_mode: bool,
+
+    /// Load an explicit configuration file. Safe mode ignores it.
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
+
+    /// Load explicit keybindings. Safe mode ignores them.
+    #[arg(long, global = true)]
+    keybindings: Option<PathBuf>,
+
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Show the current runtime state.
+    Status,
+    /// Show built-in capability decisions.
+    Policy,
+    /// Show recent local audit events.
+    Audit {
+        /// Number of recent events to show.
+        #[arg(
+            long,
+            default_value_t = 20,
+            value_parser = clap::value_parser!(u16).range(1..=500)
+        )]
+        limit: u16,
+    },
+    /// Add, read, search or delete local message records.
+    Storage {
+        #[command(subcommand)]
+        command: StorageCommand,
+    },
+    /// Show the deterministic fictional mock mailbox.
+    MockMailbox,
+}
+
+#[derive(Debug, Subcommand)]
+enum StorageCommand {
+    /// Add one message from a JSON object on standard input.
+    Add,
+    /// List messages in a folder, newest first.
+    List {
+        /// Local account identifier.
+        account: String,
+        /// Mailbox folder name.
+        folder: String,
+        /// Maximum number of messages to show.
+        #[arg(
+            long,
+            default_value_t = 20,
+            value_parser = clap::value_parser!(u16).range(1..=100)
+        )]
+        limit: u16,
+        /// Continue after this receive time. Use together with --cursor-id.
+        #[arg(long)]
+        cursor_received_at: Option<String>,
+        /// Continue after this message ID. Use together with --cursor-received-at.
+        #[arg(long)]
+        cursor_id: Option<String>,
+    },
+    /// Show one message.
+    Show {
+        /// Local account identifier.
+        account: String,
+        /// Local message identifier.
+        id: String,
+    },
+    /// Search messages in one account.
+    Search {
+        /// Local account identifier.
+        account: String,
+        /// Words to find in the subject, sender, recipients or body.
+        query: String,
+        /// Maximum number of results to show.
+        #[arg(
+            long,
+            default_value_t = 20,
+            value_parser = clap::value_parser!(u16).range(1..=100)
+        )]
+        limit: u16,
+    },
+    /// Delete one message.
+    Delete {
+        /// Local account identifier.
+        account: String,
+        /// Local message identifier.
+        id: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewMessageInput {
+    id: String,
+    account_id: String,
+    folder: String,
+    #[serde(default)]
+    remote_uid: Option<String>,
+    subject: String,
+    sender: String,
+    recipients: String,
+    body: String,
+    received_at: String,
+    #[serde(default)]
+    is_read: bool,
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("aethermail: {error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+    let cli = Cli::parse();
+    let started = bootstrap::start(
+        cli.safe_mode,
+        cli.config.as_deref(),
+        cli.keybindings.as_deref(),
+    )?;
+    let app = &started.app;
+
+    match cli.command.unwrap_or(Command::Status) {
+        Command::Status => print_status(app),
+        Command::Policy => print_policy(app.policy()),
+        Command::Audit { limit } => print_audit(app, usize::from(limit))?,
+        Command::Storage { command } => run_storage(app, command)?,
+        Command::MockMailbox => print_mock_mailbox(&started.state.messages),
+    }
+
+    Ok(())
+}
+
+fn print_mock_mailbox(messages: &[aethermail_core::Message]) {
+    if messages.is_empty() {
+        println!("No messages found.");
+        return;
+    }
+    for message in messages {
+        println!(
+            "{}  {}  {}  {}",
+            single_line(message.id.as_str()),
+            if message.is_read { "read" } else { "unread" },
+            single_line(message.from.as_str()),
+            single_line(&message.subject)
+        );
+    }
+}
+
+fn print_status(app: &App) {
+    println!("{APP_NAME} {VERSION}");
+
+    let mode = match app.mode() {
+        RuntimeMode::Safe => "safe mode",
+        RuntimeMode::Standard => "standard",
+    };
+    println!("Mode: {mode}");
+    println!("Policy: built-in defaults");
+
+    let mut allowed = Vec::new();
+    let mut denied = Vec::new();
+    for (capability, decision) in app.policy().iter() {
+        match decision {
+            Decision::Allow => allowed.push(capability.as_str()),
+            Decision::Deny => denied.push(capability.as_str()),
+        }
+    }
+
+    println!("Allowed capabilities: {}", format_list(&allowed));
+    println!("Denied capabilities: {}", format_list(&denied));
+    println!("Audit log: {}", app.audit().path().display());
+    println!("Secret store: interface only; no native backend yet");
+    println!(
+        "Status: foundation slice. Mail, AI, PGP, plugins and the TUI are not implemented yet."
+    );
+}
+
+fn print_policy(policy: &PolicyEngine) {
+    println!("Policy mode: {}", policy.mode());
+    println!();
+    println!("{:<12} {:<8} SCOPE", "CAPABILITY", "DECISION");
+
+    for (capability, decision) in policy.iter() {
+        println!(
+            "{:<12} {:<8} {}",
+            capability.as_str(),
+            decision.as_str(),
+            capability.description()
+        );
+    }
+
+    println!();
+    println!(
+        "Policy decisions describe what future code may do. They do not mean the feature is implemented."
+    );
+}
+
+fn print_audit(app: &App, limit: usize) -> Result<(), Box<dyn Error>> {
+    let events = app.audit().tail(limit)?;
+
+    if events.is_empty() {
+        println!("No audit events recorded.");
+        return Ok(());
+    }
+
+    for event in events {
+        println!(
+            "{}  {:<12}  {}",
+            single_line(&event.timestamp),
+            event.action.as_str(),
+            single_line(&event.detail)
+        );
+    }
+
+    Ok(())
+}
+
+fn run_storage(app: &App, command: StorageCommand) -> Result<(), Box<dyn Error>> {
+    match command {
+        StorageCommand::Add => {
+            let message = read_new_message()?;
+            app.insert_message(&message)?;
+            println!(
+                "Added message {} in account {}.",
+                single_line(&message.id),
+                single_line(&message.account_id)
+            );
+        }
+        StorageCommand::List {
+            account,
+            folder,
+            limit,
+            cursor_received_at,
+            cursor_id,
+        } => {
+            let cursor = match (cursor_received_at, cursor_id) {
+                (Some(received_at), Some(id)) => Some(MailboxCursor { received_at, id }),
+                (None, None) => None,
+                _ => {
+                    return Err(invalid_input(
+                        "--cursor-received-at and --cursor-id must be used together",
+                    ));
+                }
+            };
+            let page = app.list_messages(&account, &folder, usize::from(limit), cursor.as_ref())?;
+            print_mailbox_page(&page);
+        }
+        StorageCommand::Show { account, id } => {
+            let message = app
+                .get_message(&account, &id)?
+                .ok_or_else(|| message_not_found(&account, &id))?;
+            print_message(&message);
+        }
+        StorageCommand::Search {
+            account,
+            query,
+            limit,
+        } => {
+            let hits = app.search_messages(&account, &query, usize::from(limit))?;
+            print_search_hits(&hits);
+        }
+        StorageCommand::Delete { account, id } => {
+            if app.delete_message(&account, &id)? {
+                println!(
+                    "Deleted message {} in account {}.",
+                    single_line(&id),
+                    single_line(&account)
+                );
+            } else {
+                return Err(message_not_found(&account, &id));
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn read_new_message() -> Result<NewMessage, Box<dyn Error>> {
+    let mut input = String::new();
+    io::stdin().read_to_string(&mut input)?;
+    let message: NewMessageInput = serde_json::from_str(&input).map_err(|error| {
+        invalid_input(format!(
+            "invalid message JSON at line {}, column {}",
+            error.line(),
+            error.column()
+        ))
+    })?;
+
+    for (label, value) in [
+        ("id", message.id.as_str()),
+        ("account_id", message.account_id.as_str()),
+        ("folder", message.folder.as_str()),
+        ("received_at", message.received_at.as_str()),
+    ] {
+        if value.is_empty() {
+            return Err(invalid_input(format!("message {label} must not be empty")));
+        }
+    }
+
+    Ok(NewMessage {
+        id: message.id,
+        account_id: message.account_id,
+        folder: message.folder,
+        remote_uid: message.remote_uid,
+        subject: message.subject,
+        sender: message.sender,
+        recipients: message.recipients,
+        body: message.body,
+        received_at: message.received_at,
+        is_read: message.is_read,
+    })
+}
+
+fn print_message(message: &StoredMessage) {
+    println!("Id: {}", single_line(&message.id));
+    println!("Account: {}", single_line(&message.account_id));
+    println!("Folder: {}", single_line(&message.folder));
+    println!(
+        "Remote UID: {}",
+        message
+            .remote_uid
+            .as_deref()
+            .map(single_line)
+            .unwrap_or_else(|| "none".to_owned())
+    );
+    println!("Subject: {}", single_line(&message.subject));
+    println!("From: {}", single_line(&message.sender));
+    println!("To: {}", single_line(&message.recipients));
+    println!("Received: {}", single_line(&message.received_at));
+    println!("Read: {}", if message.is_read { "yes" } else { "no" });
+    println!("Created: {}", single_line(&message.created_at));
+    println!("Body:");
+    println!("{}", safe_body(&message.body));
+}
+
+fn print_mailbox_page(page: &MailboxPage) {
+    if page.messages.is_empty() {
+        println!("No messages found.");
+    } else {
+        for message in &page.messages {
+            println!(
+                "{}  {}  {}  {}  {}",
+                single_line(&message.received_at),
+                single_line(&message.id),
+                if message.is_read { "read" } else { "unread" },
+                single_line(&message.sender),
+                single_line(&message.subject)
+            );
+        }
+    }
+
+    if let Some(cursor) = &page.next_cursor {
+        println!(
+            "Next cursor: --cursor-received-at {} --cursor-id {}",
+            single_line(&cursor.received_at),
+            single_line(&cursor.id)
+        );
+    }
+}
+
+fn print_search_hits(hits: &[SearchHit]) {
+    if hits.is_empty() {
+        println!("No messages found.");
+        return;
+    }
+
+    for hit in hits {
+        println!(
+            "{}  {}  {}  {}",
+            single_line(&hit.id),
+            single_line(&hit.folder),
+            single_line(&hit.received_at),
+            single_line(&hit.subject)
+        );
+        println!("  {}", single_line(&hit.snippet));
+    }
+}
+
+fn single_line(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\n' | '\r' | '\t' => output.push(' '),
+            character if character.is_control() => output.extend(character.escape_default()),
+            character => output.push(character),
+        }
+    }
+    output
+}
+
+fn safe_body(text: &str) -> String {
+    let mut output = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\n' | '\t' => output.push(character),
+            character if character.is_control() => output.extend(character.escape_default()),
+            character => output.push(character),
+        }
+    }
+    output
+}
+
+fn invalid_input(message: impl Into<String>) -> Box<dyn Error> {
+    Box::new(io::Error::new(io::ErrorKind::InvalidInput, message.into()))
+}
+
+fn message_not_found(account: &str, id: &str) -> Box<dyn Error> {
+    invalid_input(format!(
+        "message {} was not found in account {}",
+        single_line(id),
+        single_line(account)
+    ))
+}
+
+fn format_list(items: &[&str]) -> String {
+    if items.is_empty() {
+        "none".to_owned()
+    } else {
+        items.join(", ")
+    }
+}

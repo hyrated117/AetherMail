@@ -1,0 +1,22 @@
+# AetherMail AI factory keybindings.
+# Sequences are parsed as KeyStroke values, not individual characters.
+# Safe mode ignores user keybindings and uses these factory defaults.
+
+[bindings]
+global = [
+  "Ctrl+P = OpenPalette",
+  "? = OpenHelp",
+  "q = Quit",
+]
+
+inbox = [
+  "j = MoveDown",
+  "k = MoveUp",
+  "Enter = OpenMessage",
+  "a = Archive",
+  "d = Delete",
+]
+
+message = [
+  "r = Reply",
+]
