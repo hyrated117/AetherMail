@@ -103,3 +103,6 @@ jobs:
 
       - name: Check Markdown links and anchors
         run: python3 scripts/check-docs-links.py
+
+      - name: Check slice 3 email packet matches bundle note
+        run: python3 scripts/check-slice-3-email-packet.py
