@@ -238,39 +238,51 @@ pub fn default_data_dir() -> Result<PathBuf, StartupError> {
     Ok(base.join("aethermail"))
 }
 
-#[cfg(target_os = "windows")]
-fn platform_data_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA")
-        .or_else(|| std::env::var_os("APPDATA"))
-        .filter(|value| !value.is_empty())
-        .map(PathBuf::from)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Platform {
+    Windows,
+    MacOs,
+    Linux,
+    Other,
 }
 
-#[cfg(target_os = "macos")]
-fn platform_data_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|value| !value.is_empty())
-        .map(|home| {
-            PathBuf::from(home)
-                .join("Library")
-                .join("Application Support")
-        })
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn platform_data_dir() -> Option<PathBuf> {
-    if let Some(directory) = std::env::var_os("XDG_DATA_HOME").filter(|value| !value.is_empty()) {
-        return Some(PathBuf::from(directory));
+impl Platform {
+    fn current() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(unix) {
+            Self::Linux
+        } else {
+            Self::Other
+        }
     }
-
-    std::env::var_os("HOME")
-        .filter(|value| !value.is_empty())
-        .map(|home| PathBuf::from(home).join(".local").join("share"))
 }
 
-#[cfg(not(any(unix, target_os = "windows")))]
 fn platform_data_dir() -> Option<PathBuf> {
-    None
+    platform_data_dir_for(Platform::current(), |key| std::env::var_os(key))
+}
+
+/// Resolve the base data directory for a platform using the given environment lookup.
+fn platform_data_dir_for(
+    platform: Platform,
+    env: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    let non_empty = |key: &str| {
+        env(key)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    match platform {
+        Platform::Windows => non_empty("LOCALAPPDATA").or_else(|| non_empty("APPDATA")),
+        Platform::MacOs => {
+            non_empty("HOME").map(|home| home.join("Library").join("Application Support"))
+        }
+        Platform::Linux => non_empty("XDG_DATA_HOME")
+            .or_else(|| non_empty("HOME").map(|home| home.join(".local").join("share"))),
+        Platform::Other => None,
+    }
 }
 
 #[cfg(test)]
@@ -305,6 +317,71 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn platform_data_dirs_follow_each_platform_rule() {
+        use super::{Platform, platform_data_dir_for};
+        use std::collections::BTreeMap;
+        use std::ffi::OsString;
+
+        let lookup = |entries: &BTreeMap<&str, &str>| {
+            let map: BTreeMap<String, String> = entries
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect();
+            move |key: &str| map.get(key).map(OsString::from)
+        };
+
+        let windows = BTreeMap::from([
+            ("LOCALAPPDATA", "local-app-data"),
+            ("APPDATA", "roaming-app-data"),
+        ]);
+        assert_eq!(
+            platform_data_dir_for(Platform::Windows, lookup(&windows)),
+            Some(PathBuf::from("local-app-data"))
+        );
+        let roaming = BTreeMap::from([("LOCALAPPDATA", ""), ("APPDATA", "roaming-app-data")]);
+        assert_eq!(
+            platform_data_dir_for(Platform::Windows, lookup(&roaming)),
+            Some(PathBuf::from("roaming-app-data"))
+        );
+        assert_eq!(
+            platform_data_dir_for(Platform::Windows, lookup(&BTreeMap::new())),
+            None
+        );
+
+        let macos = BTreeMap::from([("HOME", "home-dir")]);
+        assert_eq!(
+            platform_data_dir_for(Platform::MacOs, lookup(&macos)),
+            Some(
+                PathBuf::from("home-dir")
+                    .join("Library")
+                    .join("Application Support")
+            )
+        );
+        assert_eq!(
+            platform_data_dir_for(Platform::MacOs, lookup(&BTreeMap::new())),
+            None
+        );
+
+        let linux_xdg = BTreeMap::from([("XDG_DATA_HOME", "xdg-dir"), ("HOME", "home-dir")]);
+        assert_eq!(
+            platform_data_dir_for(Platform::Linux, lookup(&linux_xdg)),
+            Some(PathBuf::from("xdg-dir"))
+        );
+        assert_eq!(
+            platform_data_dir_for(Platform::Linux, lookup(&macos)),
+            Some(PathBuf::from("home-dir").join(".local").join("share"))
+        );
+        assert_eq!(
+            platform_data_dir_for(Platform::Linux, lookup(&BTreeMap::new())),
+            None
+        );
+        assert_eq!(
+            platform_data_dir_for(Platform::Other, lookup(&linux_xdg)),
+            None
+        );
     }
 
     fn start_app(dir: &TestDir, safe_mode: bool) -> App {

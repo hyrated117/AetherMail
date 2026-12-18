@@ -122,10 +122,32 @@ Manual pseudo-terminal check with the built binary observed:
 - Safe mode showed the safe-mode and storage-disabled status and did not create a database.
 - Alternate screen leave and cursor show sequences were emitted on exit.
 
-## Platform limitations
+## Platform verification
 
-- Paths use platform data directories. See [storage.md](storage.md).
-- PTY verification was done on Linux only. macOS and Windows terminal behaviour is not tested in this workspace.
-- Terminals that do not support alternate screen or common ANSI sequences are not verified.
+This workspace is a Linux host with only the Linux Rust target installed. No macOS or Windows real terminal run was possible. The table below separates what was checked from what is expected but unverified.
+
+| Area | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| Data directory rule | `XDG_DATA_HOME` or `HOME/.local/share`, then `aethermail`; tested | `HOME/Library/Application Support`, then `aethermail`; logic unit-tested, runtime not run | `LOCALAPPDATA` or `APPDATA`, then `aethermail`; logic unit-tested, runtime not run |
+| Key handling | Real PTY run and unit tests | Expected same Crossterm mapping; no real run | Release events ignored; uppercase `Ctrl+S`, `Ctrl+U`, `Ctrl+C` accepted; `BackTab` mapped; unit-tested only |
+| Display | TestBackend snapshots and PTY run | Expected same Ratatui rendering; no real run | Crossterm requires a virtual-terminal console (Windows Terminal or Windows 10+ conhost); no real run |
+| Terminal restore | PTY run saw leave alternate screen and cursor show; exit 0 | Drop guard uses the same ANSI calls; no real run | Same guard; Windows raw mode restore handled by Crossterm; no real run |
+
+Checks done for all platforms:
+
+- `platform_data_dir_for` has unit tests for the Windows, macOS, Linux and unknown-platform rules. Empty variables are skipped and fallbacks work.
+- `BackTab` and `Tab+SHIFT` both resolve to the previous-pane action. Compose also treats both as the previous-field key. Many terminals send `BackTab` for Shift+Tab.
+- Key release events are ignored before any action, so Windows release events do not repeat a key or trigger reserved `Ctrl+C`.
+- `Ctrl+S`, `Ctrl+U` and `Ctrl+C` work with either letter case.
+
+Known limits and unverified areas:
+
+- No real macOS or Windows terminal run, resize test or display check was done. Do not treat those platforms as verified.
+- Windows private file permissions are not applied. Unix sets directory mode `0700` and file mode `0600`; on Windows the inherited directory access control list applies. See [storage.md](storage.md).
+- On some Windows keyboard layouts AltGr reports Control+Alt. Compose, Search and Palette ignore keys with Control or Alt, so AltGr characters are not entered. ASCII input works.
+- On macOS the Option key can produce composed characters. This is not tested.
+- Pasting text is not handled as bracketed paste. A paste arrives as key events and newlines can trigger field changes or submit actions.
+- A hard kill, terminal window close, or a panic with abort enabled skips the drop guard and can leave the terminal unrestored. Normal exit, handled keys and unwind panics run the guard.
+- Terminals without alternate-screen or ANSI support are not supported.
 - Wide characters and combining marks use Ratatui cell widths; complex grapheme rendering is not specially tested.
 - No mouse support, no RTL layout, no screen reader verification.

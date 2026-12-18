@@ -749,7 +749,7 @@ impl Session {
             }
             return;
         }
-        if ctrl && !alt && key.code == TermKeyCode::Char('s') {
+        if ctrl && !alt && matches!(key.code, TermKeyCode::Char('s' | 'S')) {
             self.dispatch_save_draft().await;
             return;
         }
@@ -761,6 +761,7 @@ impl Session {
                     self.dispatch_back().await;
                 }
             }
+            TermKeyCode::BackTab => self.apply(Action::ComposePreviousField),
             TermKeyCode::Tab if shift => self.apply(Action::ComposePreviousField),
             TermKeyCode::Tab => self.apply(Action::ComposeNextField),
             TermKeyCode::Backspace => self.apply(Action::ComposeBackspace),
@@ -787,7 +788,7 @@ impl Session {
             }
             TermKeyCode::Up => self.apply(Action::MoveUp),
             TermKeyCode::Down => self.apply(Action::MoveDown),
-            TermKeyCode::Char('u') if ctrl && !alt => self.apply(Action::SearchClear),
+            TermKeyCode::Char('u' | 'U') if ctrl && !alt => self.apply(Action::SearchClear),
             TermKeyCode::Char(character) if !ctrl && !alt && !character.is_control() => {
                 self.apply(Action::SearchInput(character));
             }
@@ -867,9 +868,12 @@ impl Session {
 
     /// Handle one key event. Returns true when the screen should redraw.
     async fn handle_key(&mut self, key: KeyEvent) -> bool {
+        if key.kind == KeyEventKind::Release {
+            return false;
+        }
         let ctrl = key.modifiers.contains(TermModifiers::CONTROL);
         let alt = key.modifiers.contains(TermModifiers::ALT);
-        let reserved = (key.code == TermKeyCode::Char('c') && ctrl)
+        let reserved = (matches!(key.code, TermKeyCode::Char('c' | 'C')) && ctrl)
             || (key.code == TermKeyCode::Esc && ctrl && alt);
         if reserved {
             if self.storage_ready() {
@@ -877,9 +881,6 @@ impl Session {
             }
             self.apply(Action::Quit);
             return true;
-        }
-        if key.kind == KeyEventKind::Release {
-            return false;
         }
         match self.state.mode {
             AppMode::Compose => {
@@ -947,6 +948,10 @@ fn map_key_event(key: KeyEvent) -> Option<KeyStroke> {
         TermKeyCode::Enter => Some(KeyStroke::new(MapKeyCode::Enter, modifiers)),
         TermKeyCode::Esc => Some(KeyStroke::new(MapKeyCode::Escape, modifiers)),
         TermKeyCode::Tab => Some(KeyStroke::new(MapKeyCode::Tab, modifiers)),
+        TermKeyCode::BackTab => Some(KeyStroke::new(
+            MapKeyCode::Tab,
+            Modifiers::new(false, false, true),
+        )),
         TermKeyCode::Backspace => Some(KeyStroke::new(MapKeyCode::Backspace, modifiers)),
         TermKeyCode::Up => Some(KeyStroke::new(MapKeyCode::Up, modifiers)),
         TermKeyCode::Down => Some(KeyStroke::new(MapKeyCode::Down, modifiers)),
@@ -1062,9 +1067,11 @@ fn message_from_detail(detail: &MessageDetail) -> Option<Message> {
 mod tests {
     use super::{Session, map_key_event};
     use crate::bootstrap::Started;
-    use aethermail_core::{App, AppConfig, AppMode, AppState, ApplicationConfig, NotificationKind};
+    use aethermail_core::{
+        App, AppConfig, AppMode, AppState, ApplicationConfig, FocusedPane, NotificationKind,
+    };
     use aethermail_keymap::{KeyCode, KeyStroke, Modifiers};
-    use crossterm::event::{KeyCode as TermKeyCode, KeyEvent, KeyModifiers};
+    use crossterm::event::{KeyCode as TermKeyCode, KeyEvent, KeyEventKind, KeyModifiers};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -1119,6 +1126,26 @@ mod tests {
             session.state.storage_status,
             super::StorageStatus::Available
         );
+
+        // A key release for Ctrl+C must not quit.
+        let release = KeyEvent::new_with_kind(
+            TermKeyCode::Char('c'),
+            KeyModifiers::CONTROL,
+            KeyEventKind::Release,
+        );
+        assert!(!session.handle_key(release).await);
+        assert!(!session.state.quit_requested);
+
+        // Shift+Tab arrives as Tab+SHIFT on some terminals and BackTab on others.
+        assert_eq!(session.state.focused_pane, FocusedPane::Messages);
+        press(&mut session, TermKeyCode::BackTab, KeyModifiers::SHIFT).await;
+        assert_eq!(session.state.focused_pane, FocusedPane::Folders);
+        press(&mut session, TermKeyCode::BackTab, KeyModifiers::NONE).await;
+        assert_eq!(session.state.focused_pane, FocusedPane::Viewer);
+        press(&mut session, TermKeyCode::Tab, KeyModifiers::NONE).await;
+        assert_eq!(session.state.focused_pane, FocusedPane::Folders);
+        press(&mut session, TermKeyCode::Tab, KeyModifiers::NONE).await;
+        assert_eq!(session.state.focused_pane, FocusedPane::Messages);
 
         // Navigate to the second message and open it.
         press(&mut session, TermKeyCode::Char('j'), KeyModifiers::NONE).await;
@@ -1274,6 +1301,14 @@ mod tests {
         let previous = KeyEvent::new(TermKeyCode::Tab, KeyModifiers::SHIFT);
         assert_eq!(
             map_key_event(previous),
+            Some(KeyStroke::new(
+                KeyCode::Tab,
+                Modifiers::new(false, false, true)
+            ))
+        );
+        let back_tab = map_key_event(KeyEvent::new(TermKeyCode::BackTab, KeyModifiers::SHIFT));
+        assert_eq!(
+            back_tab,
             Some(KeyStroke::new(
                 KeyCode::Tab,
                 Modifiers::new(false, false, true)

@@ -18,7 +18,7 @@ Files in the directory:
 - `aethermail.sqlite-wal`, `aethermail.sqlite-shm`, `aethermail.sqlite-journal`: SQLite sidecar files.
 - `audit.jsonl`: append-only local audit log.
 
-On Unix, the database and sidecar files are checked and set to mode `0600` before use. Symbolic links and non-regular files are rejected. This protects file permissions only; it does not encrypt content.
+On Unix (Linux and macOS), the database and sidecar files are checked and set to mode `0600` before use. Symbolic links and non-regular files are rejected. On Windows these mode calls are no-ops; the directory access control list applies. This protects file permissions only; it does not encrypt content. Platform path rules have unit tests for Linux, macOS and Windows, but the app has only been run on Linux.
 
 ## Layers
 

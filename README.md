@@ -217,7 +217,7 @@ Phase 1 delivered the secure foundation. Phase 2 adds the terminal interface, lo
 - The application is **not production-ready**.
 - No real email account, network transport, OAuth, token rotation, encryption, plugin loader or AI provider exists.
 - The SQLite store is unencrypted; do not store real mail.
-- Terminal UI visual layout and keyboard flows were checked with TestBackend snapshots, session tests and one Linux pseudo-terminal run only. macOS and Windows terminal runs are not verified.
+- Terminal UI visual layout and keyboard flows were checked with TestBackend snapshots, session tests and Linux pseudo-terminal runs only. Platform path rules and BackTab/release key handling have unit tests, but macOS and Windows terminal runs are not verified.
 - Full RTL layout, accessibility verification and translations beyond English are not implemented.
 - Attachment sandboxing, malware scanning and HTML email rendering are not implemented.
 - The prompt firewall baseline is not a complete injection defence.
