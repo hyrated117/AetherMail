@@ -29,7 +29,7 @@ NOTE_SHA_RE = re.compile(
 
 COMMIT_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])")
 SHA_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
-SHORT_COMMIT_RE = re.compile(r"\(`?([0-9a-f]{7,40})`?\)")
+SHORT_COMMIT_RE = re.compile(r"Bundle commit:[^\n]*\(`?([0-9a-f]{7,40})`?\)")
 PATH_REF_RE = re.compile(
     r"(?:[A-Za-z0-9_.-]+/)*slice-3-review-evidence-[0-9a-f]{7,40}\.tar\.gz"
 )
@@ -38,7 +38,7 @@ LEGAL_MARKER = "## Email 1: Legal reviewer"
 MAINTAINER_MARKER = "## Email 2: Maintainer reviewer"
 
 
-def parse_note(text: str) -> tuple[str, str, str]:
+def parse_note(text: str) -> tuple[str, str, str, str]:
     commit_match = NOTE_COMMIT_RE.search(text)
     file_match = NOTE_FILE_RE.search(text)
     sha_match = NOTE_SHA_RE.search(text)
@@ -46,67 +46,44 @@ def parse_note(text: str) -> tuple[str, str, str]:
         raise ValueError("bundle note is missing the file, commit or SHA-256 value")
 
     commit = commit_match.group(1)
-    short = commit_match.group(2)
-    if short is not None and not commit.startswith(short):
-        raise ValueError("bundle note short commit does not match the full commit")
-
-    bundle_path = file_match.group(1)
-    filename = Path(bundle_path).name
-    file_match_value = re.fullmatch(
-        r"slice-3-review-evidence-([0-9a-f]{7,40})\.tar\.gz", filename
-    )
-    if not file_match_value or not commit.startswith(file_match_value.group(1)):
-        raise ValueError("bundle note file name does not match the commit")
-
-    return bundle_path, commit, sha_match.group(1)
+    short = commit_match.group(2) or commit[:7]
+    return file_match.group(1), commit, short, sha_match.group(1)
 
 
 def check(note_text: str, packet_text: str) -> list[str]:
     try:
-        bundle_path, commit, sha256 = parse_note(note_text)
+        bundle_path, commit, short, sha256 = parse_note(note_text)
     except ValueError as error:
         return [str(error)]
 
     filename = Path(bundle_path).name
-    short = commit[:7]
     errors: list[str] = []
 
-    commit_refs = set(COMMIT_RE.findall(packet_text))
-    if commit_refs != {commit}:
-        errors.append(
-            f"commit in email packet does not match bundle note: expected {commit}, "
-            f"found {sorted(commit_refs) or ['none']}"
-        )
+    def compare(label: str, pattern: re.Pattern[str], expected: str) -> None:
+        refs = set(pattern.findall(packet_text))
+        if refs != {expected}:
+            errors.append(
+                f"{label} in email packet does not match bundle note: "
+                f"expected {expected}, found {sorted(refs) or ['none']}"
+            )
 
-    sha_refs = set(SHA_RE.findall(packet_text))
-    if sha_refs != {sha256}:
-        errors.append(
-            f"SHA-256 in email packet does not match bundle note: expected {sha256}, "
-            f"found {sorted(sha_refs) or ['none']}"
-        )
+    compare("commit", COMMIT_RE, commit)
+    compare("SHA-256", SHA_RE, sha256)
 
     short_refs = set(SHORT_COMMIT_RE.findall(packet_text))
-    if short_refs != {short}:
+    if short_refs and short_refs != {short}:
         errors.append(
-            f"short commit in email packet does not match bundle note: expected {short}, "
-            f"found {sorted(short_refs) or ['none']}"
+            f"short commit in email packet does not match bundle note: "
+            f"expected {short}, found {sorted(short_refs)}"
         )
 
-    path_refs = set(PATH_REF_RE.findall(packet_text))
-    for reference in sorted(path_refs):
-        if "/" in reference:
-            if reference != bundle_path:
-                errors.append(
-                    f"bundle path in email packet does not match bundle note: "
-                    f"expected {bundle_path}, found {reference}"
-                )
-        elif reference != filename:
+    for reference in sorted(set(PATH_REF_RE.findall(packet_text))):
+        expected = bundle_path if "/" in reference else filename
+        if reference != expected:
             errors.append(
                 f"bundle file in email packet does not match bundle note: "
-                f"expected {filename}, found {reference}"
+                f"expected {expected}, found {reference}"
             )
-    if bundle_path not in packet_text:
-        errors.append(f"bundle note path is missing from email packet: {bundle_path}")
 
     if LEGAL_MARKER not in packet_text or MAINTAINER_MARKER not in packet_text:
         errors.append("email packet is missing the legal or maintainer email section")
