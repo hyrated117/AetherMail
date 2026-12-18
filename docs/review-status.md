@@ -25,6 +25,22 @@ real review. Neither records a decision or approval.
 | Slice 2 key contract merge | Open checklist items. Local merge commit `528cd3a` is recorded, and the checklist boxes stay unchecked. | [Closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md), [slice 2 plan](superpowers/plans/2026-12-15-encrypted-local-storage-slice-2-plan.md) |
 | Project Owner approval of the revised slice 3 plan | Open. Plan status is not approved. This is not an entry gate. | [Slice 3 plan](superpowers/plans/2026-12-15-encrypted-local-storage-slice-3-plan.md), [reviewer checklist](superpowers/reviews/2026-12-17-slice-3-reviewer-checklist.md), [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 
+## Open slice 3 questions from reviewer drafts
+
+This table lists the open questions from the reviewer drafts. It records no
+answer, decision or approval. No reviewer is named in the records yet.
+
+| Open question | Reviewer role it waits on |
+| --- | --- |
+| What answer does each of D1–D5 need? | Legal reviewer and maintainer reviewer, together |
+| What steps close the OpenSSL provider review gate? | Maintainer reviewer |
+| Who can answer section 8, the maintainer approval block, in the OpenSSL provider review? | Maintainer reviewer |
+| How should we handle the lockfile drift? A fresh fetch takes `sqlite-wasm-rs 0.7.1` and `sqlcipher-src 422.0.0`, but the packet uses `0.7.0` and `421.0.0`. | Maintainer reviewer |
+| What is the `cipher_memory_security` decision, ON or OFF? If ON, also give native benchmark results. | Maintainer reviewer |
+| Who can run the native macOS and Windows spikes on real native machines? | Project Owner and maintainer reviewer |
+| Who is the legal reviewer and who is the maintainer reviewer for the open slice 3 questions? | Project Owner |
+| Which role can give the slice 2 key contract merge sign-off? | Project Owner |
+
 ## Other open gates and decisions
 
 | Open item | Status | Records |
