@@ -8,6 +8,10 @@ It contains:
   - SHA256SUMS: SHA-256 for every other file in the bundle, one per line
   - the slice 3 review files at that commit
 
+It stops with an error if a bundled file names a specific bundle file,
+bundle commit or bundle checksum. Build from a commit before those values
+are added, so the bundle holds no stale values.
+
 It records no decision, approval or gate status.
 
 The output is dist/slice-3-review-evidence-<short hash>.tar.gz.
@@ -20,6 +24,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import re
 import subprocess
 import sys
 import tarfile
@@ -46,9 +51,31 @@ def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
+STALE_VALUE_PATTERN = re.compile(
+    r"(?im)(?:slice-3-review-evidence-[0-9a-f]{7,40}\.tar\.gz"
+    r"|\bcommit in the bundle\b"
+    r"|--commit[ \t]+[0-9a-f]{7,40}\b"
+    r"|^[ \t]*-?[ \t]*commit:[ \t]*`?[0-9a-f]{7,40}\b"
+    r"|\bcommit hash[ \t]+`?[0-9a-f]{7,40}\b"
+    r"|\bbundle for commit[ \t]+`?[0-9a-f]{7,40}\b"
+    r"|\bSHA-?256[^\n]{0,25}?`?[0-9a-f]{64}\b)"
+)
+
+
 def tracked_files(commit: str) -> list[str]:
     raw = git("ls-tree", "-r", "--name-only", commit, "--", INCLUDE_PREFIX, *INCLUDE_FILES)
     return sorted(set(raw.decode("utf-8").splitlines()))
+
+
+def stale_bundle_values(contents: dict[str, bytes]) -> list[str]:
+    found: list[str] = []
+    for path in sorted(contents):
+        text = contents[path].decode("utf-8", errors="replace")
+        for match in STALE_VALUE_PATTERN.finditer(text):
+            item = f"{path}: {match.group(0)}"
+            if item not in found:
+                found.append(item)
+    return found
 
 
 def main() -> int:
@@ -67,6 +94,21 @@ def main() -> int:
     contents: dict[str, bytes] = {}
     for path in files:
         contents[path] = git("show", f"{full}:{path}")
+
+    stale = stale_bundle_values(contents)
+    if stale:
+        print(
+            "error: bundled files name a specific bundle file, commit or checksum:",
+            file=sys.stderr,
+        )
+        for item in stale:
+            print(f"  {item}", file=sys.stderr)
+        print(
+            "Build from a commit before those values are added, or remove them\n"
+            "from the bundled files, so the bundle holds no stale values.",
+            file=sys.stderr,
+        )
+        return 1
 
     sums = "".join(
         f"{hashlib.sha256(contents[path]).hexdigest()}  {path}\n" for path in files
