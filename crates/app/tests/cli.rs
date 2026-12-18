@@ -107,7 +107,7 @@ fn status_reports_the_foundation_state() {
     assert!(text.contains("Mode: standard"));
     assert!(text.contains("Allowed capabilities: mail.sync, mail.send"));
     assert!(text.contains("Denied capabilities: ai.local, ai.cloud, plugins, telemetry"));
-    assert!(text.contains("Secret store: interface only; no native backend yet"));
+    assert!(text.contains("Secret store: OS backend exists; not wired into startup or CLI yet"));
     assert!(dir.path().join("audit.jsonl").is_file());
 }
 

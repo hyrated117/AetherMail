@@ -53,7 +53,7 @@ jobs:
       - name: Build release binary
         run: |
           set -euo pipefail
-          cargo build --release --locked -p aethermail-cli
+          cargo build --release --locked -p aethermail-app
           cp target/release/aethermail dist/aethermail-linux-x86_64
 
       - name: Install cosign

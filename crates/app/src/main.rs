@@ -190,7 +190,7 @@ fn print_status(app: &App) {
         RuntimeMode::Standard => "standard",
     };
     println!("Mode: {mode}");
-    println!("Policy: built-in defaults");
+    println!("Policy: active policy");
 
     let mut allowed = Vec::new();
     let mut denied = Vec::new();
@@ -204,7 +204,7 @@ fn print_status(app: &App) {
     println!("Allowed capabilities: {}", format_list(&allowed));
     println!("Denied capabilities: {}", format_list(&denied));
     println!("Audit log: {}", app.audit().path().display());
-    println!("Secret store: interface only; no native backend yet");
+    println!("Secret store: OS backend exists; not wired into startup or CLI yet");
     println!(
         "Status: foundation slice. Mail, AI, PGP, plugins and the TUI are not implemented yet."
     );

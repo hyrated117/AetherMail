@@ -41,7 +41,6 @@ pub fn start(
     keybindings_path: Option<&Path>,
 ) -> Result<Started, Box<dyn Error>> {
     let config = ApplicationConfig::load(safe_mode, config_path)?;
-    config.validate()?;
 
     let mode = if safe_mode {
         RuntimeMode::Safe
@@ -54,8 +53,7 @@ pub fn start(
     let messages = mailbox.list_messages()?;
     let state = AppState::new(messages);
 
-    let keymap = load_keymap(safe_mode, keybindings_path)?;
-    keymap.validate()?;
+    load_keymap(safe_mode, keybindings_path)?;
 
     logging::init_logging()?;
     logging::record_started(

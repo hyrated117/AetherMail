@@ -13,18 +13,23 @@ The project can sustain itself with an open core or paid services around the ope
 
 The source of truth for security status is [docs/security/controls.md](docs/security/controls.md). Do not describe a control as working until it is implemented and verified.
 
+Phase 1 design and status links: [Architecture](docs/architecture.md), [Threat model](docs/threat-model.md), [Phase 1 roadmap](docs/roadmap.md) and [ADR-001 Foundation](docs/adr/ADR-001-foundation.md).
+
 ## Current status
 
-The repository is a foundation slice. It does not read or send mail, use AI providers, open attachments, load plugins or provide a graphical, mobile or web client. The local SQLite store is unencrypted. The encrypted local storage plan for slice 3 is not approved, and its other entry gates remain open.
+The repository is a Phase 1 secure foundation with the existing local storage slice. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a graphical, mobile or web client. The local SQLite store is unencrypted. The encrypted local storage plan for slice 3 is not approved, and its other entry gates remain open.
 
 What exists now:
 
-- Rust workspace with `aethermail-core`, `aethermail-security`, `aethermail-storage` and `aethermail-cli`.
-- SQLite storage with migrations, FTS5 search, account scoping and paginated listing. The core storage guard checks `mail.sync` and writes audit events. The CLI has `storage add`, `list`, `show`, `search` and `delete` commands that use the guard.
-- Built-in policy engine, local JSON Lines audit log and `--safe-mode`.
-- `SecretStore` trait and OS credential store backend for macOS Keychain, Windows Credential Manager and Linux Secret Service. It is not wired into startup or the CLI yet.
+- Rust workspace under `crates/` with `aethermail-app`, `aethermail-core`, `aethermail-security`, `aethermail-keymap`, `aethermail-ui`, `aethermail-storage`, `aethermail-mail`, `aethermail-ai` and `aethermail-localization`.
+- Domain models, pure reducer and validated configuration in `crates/core`.
+- SQLite storage in `crates/storage` with migrations, FTS5 search, account scoping and paginated listing. The core storage guard checks `mail.sync` and writes audit events. The `aethermail-app` package provides the `aethermail` CLI with `storage add`, `list`, `show`, `search` and `delete` commands that use the guard.
+- Explicit permissions, built-in policy engine with secure defaults, local JSON Lines audit log and `--safe-mode`. Safe mode denies every capability and ignores custom configuration and keybindings.
+- Keymap validation in `crates/keymap`, deterministic mock mailbox in `crates/mail`, English localisation and fallback in `crates/localization`, and terminal-independent view models in `crates/ui`.
+- Structured logging with redaction for private values.
+- `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. It is not wired into startup or the CLI yet.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
-- CI checks the `aethermail-security` crate for the macOS and Windows keyring targets.
+- CI checks the `crates/security` crate for the macOS and Windows keyring targets.
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
 - Release workflow prepared with checksums, Sigstore signing and an SPDX JSON SBOM. No release has been made.
 
@@ -95,14 +100,15 @@ below are not optional.
 
 The proposed plan uses a sync layer for mail synchronisation. The current
 architecture freeze in [docs/architecture/overview.md](docs/architecture/overview.md)
-does not include a `sync/` layer, and no `sync/` folder exists in the
+does not include a `sync/` layer, and no `crates/sync/` folder exists in the
 repository.
 
 Adding a `sync/` layer is an architecture change. It needs a public design
 note and approval under [GOVERNANCE.md](GOVERNANCE.md) before the folder, crate
 or any sync code is added. The design note must define:
 
-- the boundary between `sync/`, `core/`, `storage/`, `mail/`, `security/` and
+- the boundary between a future `crates/sync/` layer (a planning path only),
+  `crates/core/`, `crates/storage/`, `crates/mail/`, `crates/security/` and
   the clients;
 - policy, audit and safe-mode checks for every sync action;
 - encrypted storage and key access, and how sync never bypasses them;
@@ -110,7 +116,7 @@ or any sync code is added. The design note must define:
 - provider-neutral behaviour and tests;
 - how real mailbox data stays blocked until the encryption gate passes.
 
-Until that design note is approved, `sync/` is a planning name only. The
+Until that design note is approved, `crates/sync/` is a planning name only. The
 existing `mail.sync` capability protects current storage access. It does not
 mean mail sync exists.
 
@@ -126,8 +132,9 @@ Keep open source genuinely open. The proposed open components are:
 - Localization
 
 All code currently in the repository is licensed under Apache-2.0. The
-proposed list does not include `storage/`, `mail/`, `sync/`, `ai/`, `sdk/`,
-`mobile/` or `web/`. Those components are undecided. Do not describe them as
+proposed list does not include `crates/storage/`, `crates/mail/`, `crates/ai/`,
+or the planned `crates/sync/`, `crates/sdk/`, `crates/mobile/` and `crates/web/`
+paths. Those components are undecided. Do not describe them as
 closed. A public decision is needed before any of them is treated as closed or
 paid-only. See the [draft decision note](docs/superpowers/reviews/2026-12-17-open-source-component-decisions.md)
 for the trade-offs and open questions. It records no decision.

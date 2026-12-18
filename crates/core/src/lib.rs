@@ -260,7 +260,7 @@ fn platform_data_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::{App, AppConfig, NewMessage, StartupError, StorageAccessError};
-    use aethermail_security::{AuditAction, Capability, Decision, RuntimeMode};
+    use aethermail_security::{AuditAction, Capability, Decision, PolicyEngine, RuntimeMode};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -332,6 +332,26 @@ mod tests {
             }
             other => panic!("expected a config error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn start_with_policy_rejects_mismatched_mode() {
+        let dir = TestDir::new("mode-mismatch");
+        let result = App::start_with_policy(
+            AppConfig {
+                safe_mode: true,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            PolicyEngine::builtin(RuntimeMode::Standard),
+        );
+
+        assert!(matches!(
+            result,
+            Err(StartupError::Config(
+                "policy mode does not match startup mode"
+            ))
+        ));
+        assert!(!dir.path().join("audit.jsonl").exists());
     }
 
     #[test]

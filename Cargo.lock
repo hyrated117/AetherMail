@@ -37,6 +37,7 @@ dependencies = [
 name = "aethermail-core"
 version = "0.1.0"
 dependencies = [
+ "aethermail-localization",
  "aethermail-security",
  "aethermail-storage",
  "serde",

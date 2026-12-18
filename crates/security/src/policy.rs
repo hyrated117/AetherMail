@@ -274,4 +274,28 @@ mod tests {
         assert!(policy.check_permission(Permission::RemoteImages).is_err());
         assert!(!policy.is_permitted(Permission::AttachmentAutoOpen));
     }
+
+    #[test]
+    fn standard_mode_allows_explicit_optional_permissions() {
+        let permissive = SecuritySettings {
+            ai_enabled: true,
+            plugins_enabled: true,
+            telemetry_enabled: true,
+            remote_images_enabled: true,
+            html_email_enabled: true,
+            attachment_auto_open: true,
+        };
+        let policy = PolicyEngine::with_settings(RuntimeMode::Standard, permissive);
+        for permission in [
+            Permission::AiLocal,
+            Permission::AiCloud,
+            Permission::Plugins,
+            Permission::Telemetry,
+            Permission::RemoteImages,
+            Permission::HtmlEmail,
+            Permission::AttachmentAutoOpen,
+        ] {
+            assert!(policy.is_permitted(permission), "{permission}");
+        }
+    }
 }

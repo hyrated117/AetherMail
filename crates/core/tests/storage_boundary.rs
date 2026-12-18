@@ -28,7 +28,7 @@ fn reports_storage_dependencies_outside_core() {
                 "dependencies": [{ "name": "aethermail-storage" }]
             },
             {
-                "name": "aethermail-cli",
+                "name": "aethermail-app",
                 "dependencies": [{ "name": "aethermail-storage", "kind": "dev" }]
             },
             {
@@ -40,7 +40,7 @@ fn reports_storage_dependencies_outside_core() {
 
     assert_eq!(
         storage_dependency_violations(&metadata),
-        vec!["aethermail-cli".to_owned()]
+        vec!["aethermail-app".to_owned()]
     );
 }
 

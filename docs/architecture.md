@@ -6,11 +6,11 @@ All clients use one shared Rust core. Policy, audit, permissions, domain models,
 
 Dependency direction:
 
-- `aethermail-app`: CLI parsing and startup bootstrap. Depends on core, security, keymap, mail, ui and localization.
-- `aethermail-core`: domain models, pure reducer, validated configuration and the policy/audit storage guard. Depends on security and storage.
+- `aethermail-app`: CLI parsing and startup bootstrap. Depends on core, security, keymap and mail.
+- `aethermail-core`: domain models, pure reducer, validated configuration and the policy/audit storage guard. Depends on security, storage and localization.
 - `aethermail-security`: capabilities, permissions, policy engine, audit service, secret-store contract, prompt-firewall interface, attachment-policy interface and redaction.
 - `aethermail-keymap`: parsed key strokes, key sequences, scope inheritance, trie validation and lookup.
-- `aethermail-ui`: terminal-independent, localized view models. No Ratatui code in Phase 1.
+- `aethermail-ui`: terminal-independent, localized view models. Depends on core and localization. No Ratatui code in Phase 1.
 - `aethermail-storage`: local SQLite storage, migrations, FTS5 search and message repository. Only core may depend on it directly.
 - `aethermail-mail`: mailbox provider interface and deterministic fictional mock mailbox.
 - `aethermail-ai`: AI provider interface and always-disabled provider. No provider adapter in Phase 1.

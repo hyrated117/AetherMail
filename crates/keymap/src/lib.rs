@@ -152,22 +152,19 @@ impl KeyStroke {
             if first.is_whitespace() || first.is_control() {
                 return Err(KeymapError::InvalidKeyDefinition(input.to_owned()));
             }
-            let character = if first.is_alphabetic() {
+            let mapped: Vec<char> = if first.is_alphabetic() {
                 if modifiers.shift {
-                    first
-                        .to_uppercase()
-                        .next()
-                        .ok_or_else(|| KeymapError::InvalidKeyDefinition(input.to_owned()))?
+                    first.to_uppercase().collect()
                 } else {
-                    first
-                        .to_lowercase()
-                        .next()
-                        .ok_or_else(|| KeymapError::InvalidKeyDefinition(input.to_owned()))?
+                    first.to_lowercase().collect()
                 }
             } else {
-                first
+                vec![first]
             };
-            return Ok(Self::new(KeyCode::Char(character), modifiers));
+            if mapped.len() != 1 {
+                return Err(KeymapError::InvalidKeyDefinition(input.to_owned()));
+            }
+            return Ok(Self::new(KeyCode::Char(mapped[0]), modifiers));
         }
 
         let code = match rest.to_ascii_lowercase().as_str() {
@@ -594,11 +591,6 @@ impl Keymap {
         keymap
     }
 
-    /// Alias for [`Keymap::builtin`].
-    pub fn factory() -> Self {
-        Self::builtin()
-    }
-
     /// Return the configured parent scope of a mode.
     pub fn parent(&self, mode: Mode) -> Option<Mode> {
         self.parents.get(&mode).copied().flatten()
@@ -910,6 +902,14 @@ mod tests {
         assert!(matches!(
             KeyStroke::parse("ab"),
             Err(KeymapError::UnknownKeyName(_))
+        ));
+        assert!(matches!(
+            KeyStroke::parse("Shift+ß"),
+            Err(KeymapError::InvalidKeyDefinition(_))
+        ));
+        assert!(matches!(
+            KeyStroke::parse("İ"),
+            Err(KeymapError::InvalidKeyDefinition(_))
         ));
         assert_eq!(
             KeySequence::parse("g g g g g"),

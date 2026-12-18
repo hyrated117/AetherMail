@@ -73,12 +73,25 @@ impl AttachmentPolicy for DefaultAttachmentPolicy {
         if attachment.size_bytes > MAX_ATTACHMENT_BYTES {
             return Ok(AttachmentDecision::Deny("attachment exceeds size limit"));
         }
-        let media = attachment.media_type.to_ascii_lowercase();
-        let name = attachment.filename.to_ascii_lowercase();
+        let media = attachment
+            .media_type
+            .trim()
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        let name = attachment.filename.trim().to_ascii_lowercase();
         let denied_type = media.starts_with("application/x-")
             || media.contains("executable")
-            || media == "image/svg+xml"
-            || media == "text/html"
+            || matches!(
+                media.as_str(),
+                "image/svg+xml"
+                    | "text/html"
+                    | "application/xhtml+xml"
+                    | "application/javascript"
+                    | "text/javascript"
+            )
             || [
                 ".exe", ".dll", ".bat", ".cmd", ".com", ".scr", ".js", ".vbs", ".ps1", ".sh",
                 ".svg", ".html", ".htm",
@@ -135,6 +148,26 @@ mod tests {
                 "application/pdf",
                 MAX_ATTACHMENT_BYTES.saturating_add(1),
             ),
+        ] {
+            assert!(
+                matches!(
+                    DefaultAttachmentPolicy
+                        .evaluate(&item)
+                        .expect("evaluate attachment"),
+                    AttachmentDecision::Deny(_)
+                ),
+                "{item:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn padded_and_parameterized_active_types_are_denied() {
+        for item in [
+            descriptor(" setup.exe ", "application/octet-stream", 10),
+            descriptor("notes.txt", " text/html ; charset=utf-8 ", 10),
+            descriptor("notes.txt", "application/xhtml+xml", 10),
+            descriptor("script.txt", " application/javascript ", 10),
         ] {
             assert!(
                 matches!(

@@ -2,7 +2,7 @@
 
 This page is the source of truth for what exists in the code. If a control is not marked **Implemented**, do not describe it as working.
 
-The current repository is a foundation slice. It does not read or send mail,
+The current repository is a Phase 1 secure foundation. It does not read or send mail,
 call AI models, open attachments, load plugins or provide end-to-end
 encryption. It now includes an unencrypted local SQLite store for message
 records and an OS credential store backend for secrets. No command or startup
@@ -10,12 +10,12 @@ flow uses the secret store yet.
 
 | Control | Status | Notes |
 | ------- | ------ | ----- |
-| Prompt firewall | Baseline interface only | `PromptFirewall` trait and a conservative baseline exist in `security/`. This is not a complete prompt-injection defence. No AI provider exists. |
+| Prompt firewall | Baseline interface only | `PromptFirewall` trait and a conservative baseline exist in `crates/security/`. This is not a complete prompt-injection defence. No AI provider exists. |
 | AI output validation | Not implemented | No model output is accepted or rendered. The AI crate has interfaces only; its provider is always disabled. |
 | Attachment sandbox | Not implemented | No attachment is downloaded, opened or previewed. A metadata-only `AttachmentPolicy` interface exists and automatic opening is denied by default. |
 | PKCE OAuth | Not implemented | No sign-in flow exists. |
 | Token rotation | Not implemented | No tokens are requested or stored. Rotation will depend on what each provider supports. |
-| Native secret storage | Implemented, OS credential store | The `SecretStore` trait, redacted value type and `OsSecretStore` backend exist in `security/`. The backend uses macOS Keychain, Windows Credential Manager or Linux Secret Service. It is not wired into core startup or the CLI yet, and no command reads or writes secrets. Headless Linux without Secret Service returns `Unavailable`. |
+| Native secret storage | Implemented, OS credential store | The `SecretStore` trait, redacted value type and `OsSecretStore` backend exist in `crates/security/`. The backend uses macOS Keychain, Windows Credential Manager or Linux Secret Service. It is not wired into core startup or the CLI yet, and no command reads or writes secrets. Headless Linux without Secret Service returns `Unavailable`. |
 | Encrypted storage | Roadmap | Not implemented. The SQLite storage layer exists and is unencrypted. Do not store real mail until encryption is added. |
 | Storage file permissions | Implemented, Unix only | The database and its WAL, shared-memory and journal sidecar files are checked and set to mode `0600` before opening, before each storage operation and after storage operations. A tampered sidecar blocks the operation. This does not encrypt the data. |
 | Storage account scoping | Implemented, core guard and CLI | `MessageRepository::search`, `list`, `get` and `delete` filter by account; listing also filters by folder. Core storage calls audit the account. The CLI has `storage add`, `list`, `show`, `search` and `delete` commands that call the core guard. CLI output escapes terminal control characters in message fields, bodies and audit details. |
@@ -37,7 +37,7 @@ flow uses the secret store yet.
 - Do not call the local SQLite store encrypted. It is plaintext on disk.
 - Do not call storage account scoping a complete access control. It is an API filter, a core guard and thin CLI commands. The store is still plaintext and has no user login.
 - Do not call the local audit log secure against a local administrator. It is an append-only file with restricted permissions.
-- Do not call the policy engine a full policy service. It has compiled-in defaults and no configuration loader.
+- Do not call the policy engine a full policy service. It uses compiled-in defaults with validated startup settings and has no dynamic runtime policy updates.
 - Do not call the OS secret store a vault or claim it protects secrets from a fully compromised user session. It stores credentials in the OS credential store and is not wired to any command yet.
 - Do not list passkeys, MFA, malware scanning, compliance reports or a security score. None of those features exist.
 

@@ -2,7 +2,7 @@
 
 Status: Guide only. No decision or approval is recorded here.
 
-Date: 2026-12-17
+Date: 2026-12-18
 
 This short map shows where to find each kind of document. It also explains
 the status words used in document headers.
@@ -28,8 +28,15 @@ Follow the [review outcome recording guide](review-outcome-guide.md).
   checks and release requirements.
 - [CONSTITUTION.md](../CONSTITUTION.md): proposed mission, mandatory gates,
   rules and adoption.
+- [docs/architecture.md](architecture.md): shared Rust core strategy,
+  `crates/` layout and the `aethermail-app` package.
 - [docs/architecture/overview.md](architecture/overview.md): frozen layers,
-  repository layout and startup order.
+  `crates/` paths and startup order.
+- [docs/threat-model.md](threat-model.md): Phase 1 threats, current controls
+  and gaps.
+- [docs/roadmap.md](roadmap.md): Phase 1 summary and next priorities.
+- [docs/adr/ADR-001-foundation.md](adr/ADR-001-foundation.md): workspace and
+  shared-core decision for the Phase 1 foundation.
 - [docs/security/controls.md](security/controls.md): control status.
 - [docs/review-status.md](review-status.md): index of open gates, review
   records and draft notes.
@@ -50,6 +57,13 @@ Follow the [review outcome recording guide](review-outcome-guide.md).
 - [CONTRIBUTING.md](../CONTRIBUTING.md), [GOVERNANCE.md](../GOVERNANCE.md) and
   [SECURITY.md](../SECURITY.md): contribution rules, decision roles and
   security reporting.
+
+## Repository paths
+
+Current code uses the `crates/` layout, for example `crates/app/`, `crates/core/`
+and `crates/security/`. The CLI package name is `aethermail-app`, and its binary
+is `aethermail`. Planned crate paths in the architecture documents are not
+folders yet.
 
 ## Status words
 

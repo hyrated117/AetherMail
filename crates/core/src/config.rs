@@ -7,6 +7,7 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
+use aethermail_localization::{Locale, Translator};
 use aethermail_security::SecuritySettings;
 use serde::{Deserialize, Serialize};
 
@@ -145,18 +146,11 @@ fn validate_label(name: &str, value: &str) -> Result<(), ConfigError> {
 }
 
 fn validate_locale(value: &str) -> Result<(), ConfigError> {
-    let valid = !value.is_empty()
-        && value.len() <= 16
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-');
-    if valid {
-        Ok(())
-    } else {
-        Err(ConfigError::Validation(
-            "localization.locale is invalid".to_owned(),
-        ))
-    }
+    let locale = Locale::parse(value)
+        .map_err(|_| ConfigError::Validation("localization.locale is invalid".to_owned()))?;
+    Translator::new(locale)
+        .map_err(|_| ConfigError::Validation("localization.locale is not supported".to_owned()))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -242,6 +236,25 @@ locale = "fr"
         assert_eq!(safe.ui.theme, "default");
         assert_eq!(safe.effective_security(true), SecuritySettings::safe_mode());
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn locale_validation_matches_localization_rules() {
+        assert!(ApplicationConfig::from_toml_str("[localization]\nlocale = \"zh-CN\"\n").is_ok());
+        for locale in ["e", "en_US", "not-a-locale"] {
+            assert!(matches!(
+                ApplicationConfig::from_toml_str(&format!(
+                    "[localization]\nlocale = \"{locale}\"\n"
+                )),
+                Err(ConfigError::Validation(message))
+                    if message == "localization.locale is invalid"
+            ));
+        }
+        assert!(matches!(
+            ApplicationConfig::from_toml_str("[localization]\nlocale = \"xx\"\n"),
+            Err(ConfigError::Validation(message))
+                if message == "localization.locale is not supported"
+        ));
     }
 
     #[test]

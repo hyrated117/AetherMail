@@ -100,7 +100,7 @@ tests/           future cross-layer tests (current tests live with their crates)
 .github/         CI workflows, Dependabot and pull request template
 ```
 
-Dependency direction: `app -> core/security/keymap/mail/ui/localization`; `core -> security/storage`; `mail` and `ui` use `core`; no cycles. Only `aethermail-core` may depend directly on `aethermail-storage`, enforced by a workspace test. See [docs/architecture.md](docs/architecture.md) and [docs/adr/ADR-001-foundation.md](docs/adr/ADR-001-foundation.md).
+Dependency direction: `app -> core/security/keymap/mail`; `core -> security/storage/localization`; `mail` uses `core`; `ui` uses `core` and `localization`; no cycles. Only `aethermail-core` may depend directly on `aethermail-storage`, enforced by a workspace test. See [docs/architecture.md](docs/architecture.md) and [docs/adr/ADR-001-foundation.md](docs/adr/ADR-001-foundation.md).
 
 ## Contribution information
 

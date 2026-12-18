@@ -86,9 +86,7 @@ fn keymap_from_toml(text: &str) -> Result<Keymap, KeymapLoadError> {
 /// Standard mode reads the supplied path or the embedded factory file.
 pub fn load_keymap(safe_mode: bool, path: Option<&Path>) -> Result<Keymap, KeymapLoadError> {
     if safe_mode {
-        let keymap = Keymap::builtin();
-        keymap.validate()?;
-        return Ok(keymap);
+        return Ok(Keymap::builtin());
     }
     match path {
         Some(path) => {
