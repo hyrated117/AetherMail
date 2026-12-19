@@ -2,13 +2,15 @@
 
 This index links the open gates, review records and draft notes in this
 repository. It records no decision and closes or approves no gate. Checked on
-2026-12-17.
+2026-12-19.
 
 The source records still control. Use
 [docs/security/controls.md](security/controls.md) for control status and the
 [slice 3 entry-gate closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
 for slice 3 gate records. If this index and a source record disagree, the
-source record controls. Use the
+source record controls. `scripts/check-status-docs.py` checks that this index,
+[ROADMAP.md](../ROADMAP.md) and [SECURITY.md](../SECURITY.md) stay aligned with
+code features. Use the
 [review outcome recording guide](review-outcome-guide.md) and the
 [blank sign-off template](review-outcome-sign-off-template.md) only after a
 real review. Neither records a decision or approval.
@@ -46,10 +48,10 @@ answer, decision or approval. No reviewer is named in the records yet.
 
 | Open item | Status | Records |
 | --- | --- | --- |
-| Encryption before real mail access | Open. The SQLite store is unencrypted. Real mailbox accounts, tokens and messages stay blocked. | [Proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md), [security controls](security/controls.md), [slice 3 closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
+| Encryption before real mail access | Open. Encrypted SQLCipher storage and explicit plaintext migration are in the code and verified on Linux. Key backup, key recovery, key rotation and native macOS and Windows verification are not done. Real mailbox accounts, tokens and messages stay blocked. | [Proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md), [security controls](security/controls.md), [slice 3 closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 | Sync layer design and architecture change | Open. Draft note not approved. No `sync/` folder, crate or code exists. Review request not published. | [Sync design note](superpowers/specs/2026-12-17-sync-layer-design.md), [sync review request](superpowers/reviews/2026-12-17-sync-layer-public-review-request.md), [architecture overview](architecture/overview.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
-| AI safety gates | Open. No AI code exists. Prompt firewall, output validation, consent, policy checks and audit events are not implemented. AI stays denied by default. | [Security controls](security/controls.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
-| Localisation timing | Open. No localisation code exists. The requirement starts with the v0.1 terminal interface. | [Localization README](../crates/localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
+| AI safety gates | Open. Only AI interfaces exist and the provider stays disabled. Prompt firewall, output validation, consent, policy checks and audit events are not complete. AI stays denied by default. | [Security controls](security/controls.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
+| Localisation timing | Open. English localisation code exists for the terminal interface. Translations beyond English, full RTL layout and accessibility verification are not done. | [Localization README](../crates/localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Open-source component decisions | Open. All seven components are undecided. None is closed or paid-only. Review request not published. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md), [open-source review request](superpowers/reviews/2026-12-17-open-source-component-public-review-request.md), [roadmap](../ROADMAP.md), [proposed constitution](../CONSTITUTION.md) |
 | Proposed constitution adoption | Open. Proposed draft, not adopted. Architecture, security, open-source, legal, accessibility, localisation, platform and maintainability reviews are not recorded. | [Proposed constitution](../CONSTITUTION.md), [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
 | Release checks and repository settings | Open. No release has been made. Workflows have not run. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md) |
@@ -70,7 +72,7 @@ Where a role is not named, the item stays open.
 | Native macOS and Windows spike runs | No reviewer decision. Real native runs are required. | Native run record and both native rows in the spike report. A reviewer signature does not replace a run. |
 | Slice 2 key contract merge | No deciding role is named in the records. | Closure checklist section 6. Local merge commit `528cd3a` is recorded, and the items stay open. |
 | Project Owner approval of the revised slice 3 plan | Project Owner. This is not an entry gate. | Slice 3 plan status or an approval record linked from it. Change the status only after all gate records exist. |
-| Encryption before real mail access | No deciding role is named in the records. | Constitution, roadmap, security controls and closure checklist. The SQLite store is unencrypted and real mail stays blocked. |
+| Encryption before real mail access | No deciding role is named in the records. | Constitution, roadmap, security controls and closure checklist. The SQLCipher store is encrypted with a key in the OS credential store. Key backup, recovery, rotation and native verification are not done, and real mail stays blocked. |
 | Sync layer design and architecture change | Project Owner final decision under GOVERNANCE.md after public review. | Public review record, then a dated Project Owner decision record linked to the evidence. If approved, a separate approved change updates the architecture overview. |
 | AI safety gates | GOVERNANCE.md gives the Project Owner the final decision on security changes. No gate decision is recorded. | No outcome record is named. Security controls, constitution and roadmap state that AI stays denied by default until a recorded policy decision allows it. |
 | Localisation timing | No deciding role is named in the records. | Constitution, roadmap and the localization README. |
@@ -99,10 +101,10 @@ no gate status.
 
 ### Encryption before real mail access
 
-- No record shows encrypted local storage implemented or verified.
-  [Security controls](security/controls.md) mark encrypted storage as Roadmap
-  and the SQLite store as unencrypted. The slice 3 entry gate boxes stay
-  unchecked.
+- The code contains encrypted local storage and explicit plaintext migration.
+  [Security controls](security/controls.md) mark both as implemented and
+  verified on Linux, with native macOS and Windows runs unverified. No signed
+  gate record closes the gate, and the slice 3 entry gate boxes stay unchecked.
 - No real mailbox flow exists. Real mailbox accounts, tokens and messages stay
   blocked.
 - The slice 3 entry gate records lack real reviewer names, dates and decisions:
@@ -112,15 +114,18 @@ no gate status.
   gate.
 - The revised slice 3 plan is not approved. The
   [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
-  says slice 3 must not start until the entry gates close and the Project Owner
-  records plan approval.
+  still says slice 3 must not start until the entry gates close and the Project
+  Owner records plan approval, even though the encrypted storage code and
+  migration command are present.
 - No deciding role for this gate is named in the records.
 
 ### Localisation timing
 
-- No localisation code exists. No user-facing command text is localized yet
-  ([localization/README.md](../crates/localization/README.md)). No TUI or keymap
-  system exists ([security controls](security/controls.md)).
+- English localisation keys exist for the terminal UI, and the TUI and keymap
+  system are present. Translations beyond English, full RTL layout and
+  accessibility verification are not done
+  ([localization/README.md](../crates/localization/README.md),
+  [security controls](security/controls.md)).
 - No localisation review is recorded: no reviewer name, role, date, scope,
   evidence link or outcome exists in the
   [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md).

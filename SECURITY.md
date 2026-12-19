@@ -2,12 +2,11 @@
 
 ## Current status
 
-AetherMail AI is at the **foundation slice** stage. No production release exists.
+AetherMail AI is at the **Phase 2 terminal interface and local storage** stage. No production release exists.
 
-The current code contains built-in policy decisions, local audit logging, an unencrypted local SQLite storage layer with FTS5 search, a safe mode flag, a secret-store interface and an operating-system credential store backend that no command or startup flow uses yet. It does not contain mail transport, OAuth login, AI providers, PGP, attachment handling, plugins or a terminal UI. Do not use it with a real mailbox, real secrets or sensitive data. The SQLite
-store is unencrypted.
+The current code contains built-in policy decisions, a local audit log, an encrypted SQLCipher local store, a keyboard-driven terminal UI, a safe mode, and an operating-system credential store backend that holds the database key. Plaintext databases are rejected until `aethermail storage migrate --confirm` encrypts them. The terminal UI uses fictional demo data or local mock messages only. The code does not read or send real mail and does not contain OAuth login, IMAP, SMTP, AI providers, PGP, attachment opening, plugins or desktop, mobile and web clients. Key backup, key recovery and key rotation do not exist. Loss of the database key means loss of the data. Do not use it with a real mailbox, real secrets or sensitive data.
 
-See [docs/security/controls.md](docs/security/controls.md) for the exact status of every planned control. The project makes no end-to-end encryption or compliance claim at this stage.
+See [docs/security/controls.md](docs/security/controls.md) for the exact status of every planned control. That page is the single status source for security controls, and `scripts/check-status-docs.py` checks that this page, the roadmap and the review status index stay aligned with code features. The project makes no end-to-end encryption or compliance claim at this stage.
 
 ## Reporting a vulnerability
 

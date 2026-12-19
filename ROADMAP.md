@@ -17,19 +17,19 @@ Phase 1 design and status links: [Architecture](docs/architecture.md), [Threat m
 
 ## Current status
 
-The repository is a Phase 1 secure foundation with the existing local storage slice. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a graphical, mobile or web client. The local SQLite store is unencrypted. The encrypted local storage plan for slice 3 is not approved, and its other entry gates remain open.
+The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. Key backup, key recovery and key rotation do not exist. The slice 3 plan is not approved, and its entry gates remain open.
 
 What exists now:
 
 - Rust workspace under `crates/` with `aethermail-app`, `aethermail-core`, `aethermail-security`, `aethermail-keymap`, `aethermail-ui`, `aethermail-storage`, `aethermail-mail`, `aethermail-ai` and `aethermail-localization`.
 - Domain models, pure reducer and validated configuration in `crates/core`.
-- SQLite storage in `crates/storage` with migrations, FTS5 search, account scoping and paginated listing. The core storage guard checks `mail.sync` and writes audit events. The `aethermail-app` package provides the `aethermail` CLI with `storage add`, `list`, `show`, `search` and `delete` commands that use the guard.
-- Explicit permissions, built-in policy engine with secure defaults, local JSON Lines audit log and `--safe-mode`. Safe mode denies every capability and ignores custom configuration and keybindings.
-- Keymap validation in `crates/keymap`, deterministic mock mailbox in `crates/mail`, English localisation and fallback in `crates/localization`, and terminal-independent view models in `crates/ui`.
+- SQLCipher-encrypted SQLite storage in `crates/storage` with migrations, FTS5 search, account scoping and paginated listing. Plaintext databases are rejected at startup until `aethermail storage migrate --confirm` encrypts known schema versions 1 and 2. The core storage guard checks `mail.sync` and writes audit events. The `aethermail-app` package provides the `aethermail` CLI with `storage add`, `list`, `show`, `search` and `delete` commands that use the guard.
+- Ratatui and Crossterm terminal application in `crates/app` and `crates/ui` with keyboard navigation, command palette, help overlay, search and compose views. Keymap validation is in `crates/keymap`, the deterministic mock mailbox is in `crates/mail`, English localisation and fallback are in `crates/localization`, and terminal-independent view models are in `crates/ui`.
+- Explicit permissions, built-in policy engine with secure defaults, local JSON Lines audit log and `--safe-mode`. Safe mode denies every capability, ignores custom configuration and keybindings, and does not open storage.
 - Structured logging with redaction for private values.
-- `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. It is not wired into startup or the CLI yet.
+- `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. Core startup and confirmed migration use it to store and read the database key. Missing, denied or unavailable entries stop startup with fixed errors. Safe mode does not call it.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
-- CI checks the `crates/security` crate for the macOS and Windows keyring targets.
+- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS Keychain and Windows Credential Manager checks, dependency policy, audit, CodeQL and documentation checks. The workflows have not run yet.
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
 - Release workflow prepared with checksums, Sigstore signing and an SPDX JSON SBOM. No release has been made.
 
@@ -43,11 +43,12 @@ below are not optional.
 
 - Terminal interface, local SQLite storage, local search, IMAP, SMTP and
   OAuth2.
-- **Encryption before real mail access.** Encrypted local storage must be
-  implemented and verified before any real mailbox account, token or message
-  is accessed or stored. Until then, mail work uses fixed test data only. The
-  slice 3 encrypted local storage work stays behind its open entry gates. This
-  roadmap does not approve it.
+- **Encryption before real mail access.** Baseline encrypted local storage
+  exists and is verified on Linux. Key backup, key recovery, key rotation and
+  native macOS and Windows verification must pass before any real mailbox
+  account, token or message is accessed or stored. Until then, mail work uses
+  fixed test data only. The slice 3 plan and its open entry gates still govern
+  further work. This roadmap does not approve them.
 - **Localisation starts here.** Multilingual output, RTL layout and
   accessibility work start with the terminal interface, not later. v0.1 must
   not lock the design to left-to-right English-only text.
@@ -70,9 +71,9 @@ below are not optional.
 - Policies: add policy configuration loading and controlled policy updates
   beyond the built-in defaults. Policy, audit and safe mode keep priority.
   Safe mode still denies every capability.
-- Encryption hardening: extend encrypted data scope and key-lifecycle controls.
-  Baseline encrypted local storage is already a v0.1 precondition before real
-  mail access.
+- Encryption hardening: extend encrypted data scope and add key backup, key
+  recovery and key rotation. Baseline encrypted local storage exists and must
+  pass native verification before real mail access.
 
 ### v0.4 — Mobile app, notifications and translation
 
@@ -161,19 +162,22 @@ The target is that every pull request runs:
 - `cargo deny`
 - CodeQL
 
-Current state: `.github/workflows/ci.yml` runs formatting, lint, tests,
-cross-platform security checks, `cargo deny`, a `cargo audit` job that uses
-the pinned RustSec `audit-check` action, and a `docs-links` job that runs
-`python3 scripts/check-docs-links.py` to check relative Markdown links and
-heading anchors. `.github/workflows/codeql.yml` runs
-CodeQL. The workflows have not run, and branch protection, required checks and
-other repository settings still need setup. Do not claim these checks are
-required and passing on every pull request until they are configured and pass.
+Current state: `.github/workflows/ci.yml` runs formatting, lint and tests on
+Linux, macOS and Windows, cross-platform security checks, native macOS
+Keychain and Windows Credential Manager checks, `cargo deny`, a `cargo audit`
+job that uses the pinned RustSec `audit-check` action, and a `docs-links` job.
+That job runs `python3 scripts/check-docs-links.py` to check relative Markdown
+links and heading anchors, and `python3 scripts/check-status-docs.py` to keep
+this page, `SECURITY.md` and the review status index aligned with code
+features. `.github/workflows/codeql.yml` runs CodeQL. The workflows have not
+run, and branch protection, required checks and other repository settings
+still need setup. Do not claim these checks are required and passing on every
+pull request until they are configured and pass.
 
 ## Build order
 
-1. **Finish the foundation.** Keep security boundaries, tests and checks strong. Do not wire new features around policy or audit. Complete and verify encrypted local storage before real mail access, and keep all current gates open until their records exist.
-2. **Core and terminal client.** Add a keyboard-only terminal interface and grow the CLI storage commands. Add fast local search, offline access and instant startup. Add multilingual, RTL and accessible output from the start. Add screen reader support and a high-contrast mode when the interface exists.
+1. **Finish the foundation.** Keep security boundaries, tests and checks strong. Do not wire new features around policy or audit. Complete the open key-lifecycle and native verification work for encrypted local storage before real mail access, and keep all current gates open until their records exist.
+2. **Core and terminal client.** Extend the existing keyboard-only terminal interface and grow the CLI storage commands. Add fast local search, offline access and instant startup. Extend multilingual, RTL and accessible output. Add screen reader support and improve the existing high-contrast theme.
 3. **Sync design and mail providers.** Write and approve the `sync/` design note before sync code. Add IMAP, SMTP, Gmail and Microsoft 365. Use PKCE OAuth. Add refresh token rotation. Wire the native secret store into the login flow. Real mail access waits for the encryption gate.
 4. **Regional compliance layer.** Design and add controls for GDPR, UK GDPR, the Australian Privacy Act and CCPA. This layer should support regional policy, data residency, retention limits, export, deletion, consent and auditable access. It must not claim legal compliance before implementation, tests and legal review.
 5. **AI safety baseline.** Add the prompt firewall, AI output validation and user consent first. Only then add local and remote AI providers. AI stays denied by default.
