@@ -13,6 +13,13 @@ function Assert-True {
   }
 }
 
+function Assert-MessageOutput {
+  param([string[]]$Output, [string]$Label)
+  $text = $Output -join "`n"
+  Assert-True ($text.Contains("Subject: Keyring check subject")) "$Label did not return the subject"
+  Assert-True ($text.Contains("Keyring check body")) "$Label did not return the body"
+}
+
 Assert-True ($env:OS -eq "Windows_NT") "this check must run on Windows"
 
 $binary = "target\debug\aethermail.exe"
@@ -37,9 +44,7 @@ Assert-True ($LASTEXITCODE -eq 0) "storage add failed"
 
 $showOutput = & $binary storage show account-1 m1
 Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage in a new process failed"
-$showText = $showOutput -join "`n"
-Assert-True ($showText.Contains("Subject: Keyring check subject")) "reopened storage did not return the subject"
-Assert-True ($showText.Contains("Keyring check body")) "reopened storage did not return the body"
+Assert-MessageOutput $showOutput "reopened storage"
 
 # Windows Credential Manager has no per-entry lock state and no safe
 # non-interactive deny switch for CI, so only the missing-key path runs here.
@@ -71,8 +76,7 @@ Assert-True ($missingHash -eq $copySourceHash) "missing key check changed the da
 # The original key and encrypted message must still work after the failure.
 $finalOutput = & $binary storage show account-1 m1
 Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after fail-closed check failed"
-Assert-True (($finalOutput -join "`n").Contains("Keyring check subject")) "final reopen did not return the subject"
-Assert-True (-not (Test-Path -LiteralPath $testKeyFile)) "the normal build created the test key file"
+Assert-MessageOutput $finalOutput "final reopen"Assert-True (-not (Test-Path -LiteralPath $testKeyFile)) "the normal build created the test key file"
 
 Remove-Item -LiteralPath $workdir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Windows Credential Manager check passed with the normal build."

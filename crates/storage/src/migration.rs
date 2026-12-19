@@ -9,7 +9,6 @@
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -18,14 +17,14 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, OpenFlags};
 
 use crate::database::{
-    OPEN_TMP_SUFFIX, SIDECAR_SUFFIXES, cleanup_path, create_private_new_file, migrate_connection,
-    restrict_sidecar_permissions, schema_version, setup_keyed_connection, sidecar_path,
+    OPEN_TMP_SUFFIX, SIDECAR_SUFFIXES, cleanup_path, create_private_new_file, has_sqlite_header,
+    migrate_connection, restrict_sidecar_permissions, schema_version, setup_keyed_connection,
+    sidecar_path,
 };
 use crate::error::{StorageError, from_sqlite};
 use crate::lock::acquire_exclusive;
 use crate::migrations::latest_version;
 
-const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 type SourceTable = (&'static str, Vec<String>, &'static str);
 const ENCRYPT_TMP_SUFFIX: &str = ".encrypt-tmp";
 const PLAINTEXT_OLD_SUFFIX: &str = ".plaintext-old";
@@ -210,18 +209,7 @@ fn inspect_active(path: &Path) -> Result<ActiveKind, StorageError> {
     if metadata.len() == 0 {
         return Ok(ActiveKind::Empty);
     }
-    let mut file = File::open(path).map_err(|_| StorageError::IoFailed)?;
-    let mut header = [0u8; 16];
-    let mut read = 0;
-    while read < header.len() {
-        match file.read(&mut header[read..]) {
-            Ok(0) => break,
-            Ok(count) => read += count,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => return Err(StorageError::IoFailed),
-        }
-    }
-    if read == header.len() && &header == SQLITE_MAGIC {
+    if has_sqlite_header(path).map_err(|_| StorageError::IoFailed)? {
         Ok(ActiveKind::Plaintext)
     } else {
         Ok(ActiveKind::Encrypted)
@@ -291,11 +279,7 @@ fn source_columns(connection: &Connection, table: &str) -> Result<Vec<String>, S
     let rows = statement
         .query_map([], |row| row.get::<_, String>(1))
         .map_err(from_sqlite)?;
-    let mut columns = Vec::new();
-    for row in rows {
-        columns.push(row.map_err(from_sqlite)?);
-    }
-    Ok(columns)
+    rows.collect::<Result<Vec<_>, _>>().map_err(from_sqlite)
 }
 
 fn validate_source_inventory(
@@ -427,16 +411,15 @@ fn folder_counts(connection: &Connection) -> Result<Vec<MigrationFolderCount>, S
             ))
         })
         .map_err(from_sqlite)?;
-    let mut folders = Vec::new();
-    for row in rows {
+    rows.map(|row| {
         let (account_id, folder, message_count) = row.map_err(from_sqlite)?;
-        folders.push(MigrationFolderCount {
+        Ok(MigrationFolderCount {
             account_id,
             folder,
             message_count: u64::try_from(message_count.max(0)).unwrap_or(0),
-        });
-    }
-    Ok(folders)
+        })
+    })
+    .collect()
 }
 
 fn check_integrity(connection: &Connection, check_fts: bool) -> Result<(), StorageError> {
@@ -573,6 +556,22 @@ fn verify_encrypted_file(path: &Path, key: &DatabaseKey) -> Result<(), StorageEr
     Ok(())
 }
 
+fn quoted_column_list(columns: &[String]) -> String {
+    columns
+        .iter()
+        .map(|column| format!("\"{column}\""))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn row_values(row: &rusqlite::Row<'_>, count: usize) -> Result<Vec<Value>, StorageError> {
+    let mut values = Vec::with_capacity(count);
+    for index in 0..count {
+        values.push(row.get::<_, Value>(index).map_err(from_sqlite)?);
+    }
+    Ok(values)
+}
+
 fn copy_table(
     source: &Connection,
     target: &Connection,
@@ -580,11 +579,7 @@ fn copy_table(
     columns: &[String],
     key: &str,
 ) -> Result<(), StorageError> {
-    let column_list = columns
-        .iter()
-        .map(|column| format!("\"{column}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let column_list = quoted_column_list(columns);
     let placeholders = (1..=columns.len())
         .map(|index| format!("?{index}"))
         .collect::<Vec<_>>()
@@ -595,10 +590,7 @@ fn copy_table(
     let mut rows = select.query([]).map_err(from_sqlite)?;
     let mut insert = target.prepare(&insert_sql).map_err(from_sqlite)?;
     while let Some(row) = rows.next().map_err(from_sqlite)? {
-        let mut values = Vec::with_capacity(columns.len());
-        for index in 0..columns.len() {
-            values.push(row.get::<_, Value>(index).map_err(from_sqlite)?);
-        }
+        let values = row_values(row, columns.len())?;
         insert
             .execute(rusqlite::params_from_iter(values.iter()))
             .map_err(from_sqlite)?;
@@ -612,21 +604,13 @@ fn read_ordered_rows(
     columns: &[String],
     key: &str,
 ) -> Result<Vec<Vec<Value>>, StorageError> {
-    let column_list = columns
-        .iter()
-        .map(|column| format!("\"{column}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let column_list = quoted_column_list(columns);
     let sql = format!("SELECT {column_list} FROM \"{table}\" ORDER BY {key}");
     let mut statement = connection.prepare(&sql).map_err(from_sqlite)?;
     let mut rows = statement.query([]).map_err(from_sqlite)?;
     let mut values = Vec::new();
     while let Some(row) = rows.next().map_err(from_sqlite)? {
-        let mut item = Vec::with_capacity(columns.len());
-        for index in 0..columns.len() {
-            item.push(row.get::<_, Value>(index).map_err(from_sqlite)?);
-        }
-        values.push(item);
+        values.push(row_values(row, columns.len())?);
     }
     Ok(values)
 }

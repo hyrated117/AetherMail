@@ -25,6 +25,13 @@ run_expect_failure() {
   fi
 }
 
+assert_message_output() {
+  local output="$1"
+  local label="$2"
+  printf '%s\n' "$output" | grep -Fq 'Subject: Keyring check subject' || fail "$label did not return the subject"
+  printf '%s\n' "$output" | grep -Fq 'Keyring check body' || fail "$label did not return the body"
+}
+
 [[ "$(uname -s)" == "Darwin" ]] || fail "this check must run on macOS"
 
 binary="target/debug/aethermail"
@@ -64,8 +71,7 @@ message='{"id":"m1","account_id":"account-1","folder":"INBOX","remote_uid":"uid-
 printf '%s' "$message" | "$binary" storage add >/dev/null || fail "storage add failed"
 
 show_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage in a new process failed"
-printf '%s\n' "$show_output" | grep -Fq 'Subject: Keyring check subject' || fail "reopened storage did not return the subject"
-printf '%s\n' "$show_output" | grep -Fq 'Keyring check body' || fail "reopened storage did not return the body"
+assert_message_output "$show_output" "reopened storage"
 
 # A missing key entry must stop startup and must not create a replacement key.
 missing_dir="$workdir/missing-key"
@@ -92,7 +98,7 @@ original_default=""
 
 # The original key and encrypted message must still work after the failures.
 final_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage after fail-closed checks failed"
-printf '%s\n' "$final_output" | grep -Fq 'Subject: Keyring check subject' || fail "final reopen did not return the subject"
+assert_message_output "$final_output" "final reopen"
 [[ ! -e "$test_key_file" ]] || fail "the normal build created the test key file"
 
 echo "macOS Keychain check passed with the normal build."

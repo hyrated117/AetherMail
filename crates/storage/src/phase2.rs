@@ -122,8 +122,7 @@ impl SqliteStore {
     }
 
     fn check_sidecars(&self) -> Result<(), StorageError> {
-        crate::database::restrict_sidecar_permissions(&self.path)?;
-        Ok(())
+        crate::database::restrict_sidecar_permissions(&self.path)
     }
 
     async fn pool(&self) -> Result<&SqlitePool, StorageError> {

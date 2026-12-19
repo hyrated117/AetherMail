@@ -193,25 +193,23 @@ fn temp_path(path: &Path) -> PathBuf {
 }
 
 fn open_zero_byte_file(path: &Path, key: &DatabaseKey) -> Result<Database, StorageError> {
-    let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
-        .map_err(from_sqlite)?;
-    setup_keyed_connection(&connection, key)?;
-    migrate_connection(&mut connection)?;
-    configure_wal_and_sync(&connection)?;
-    restrict_sidecar_permissions(path)?;
-    Ok(Database {
-        connection,
-        path: Some(path.to_path_buf()),
-        _lock: None,
-    })
+    open_keyed_file(path, key, OpenFlags::SQLITE_OPEN_READ_WRITE)
 }
 
 fn open_existing_encrypted(path: &Path, key: &DatabaseKey) -> Result<Database, StorageError> {
-    let mut connection = Connection::open_with_flags(
+    open_keyed_file(
         path,
+        key,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
-    .map_err(from_sqlite)?;
+}
+
+fn open_keyed_file(
+    path: &Path,
+    key: &DatabaseKey,
+    flags: OpenFlags,
+) -> Result<Database, StorageError> {
+    let mut connection = Connection::open_with_flags(path, flags).map_err(from_sqlite)?;
     setup_keyed_connection(&connection, key)?;
     migrate_connection(&mut connection)?;
     configure_wal_and_sync(&connection)?;
@@ -224,11 +222,7 @@ fn open_existing_encrypted(path: &Path, key: &DatabaseKey) -> Result<Database, S
 }
 
 fn validate_parent(path: &Path) -> Result<(), StorageError> {
-    let parent = match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => Path::new("."),
-    };
-    match fs::metadata(parent) {
+    match fs::metadata(parent_dir(path)) {
         Ok(metadata) if metadata.is_dir() => Ok(()),
         _ => Err(StorageError::IoFailed),
     }
@@ -384,22 +378,22 @@ pub(crate) fn schema_version(connection: &Connection) -> Result<i64, StorageErro
         .map_err(from_sqlite)
 }
 
-fn reject_plaintext_file(path: &Path) -> Result<(), StorageError> {
-    let mut file = File::open(path).map_err(from_io)?;
+pub(crate) fn has_sqlite_header(path: &Path) -> std::io::Result<bool> {
+    let mut file = File::open(path)?;
     let mut header = [0u8; 16];
-    let mut read = 0;
-    while read < header.len() {
-        match file.read(&mut header[read..]) {
-            Ok(0) => break,
-            Ok(count) => read += count,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => return Err(StorageError::IoFailed),
-        }
+    match file.read_exact(&mut header) {
+        Ok(()) => Ok(&header == SQLITE_MAGIC),
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(error) => Err(error),
     }
-    if read == header.len() && &header == SQLITE_MAGIC {
-        return Err(StorageError::Unreadable);
+}
+
+fn reject_plaintext_file(path: &Path) -> Result<(), StorageError> {
+    if has_sqlite_header(path).map_err(from_io)? {
+        Err(StorageError::Unreadable)
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 pub(crate) fn cleanup_path(path: &Path) {

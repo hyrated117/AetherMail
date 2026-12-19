@@ -9,7 +9,11 @@
 //! the `test-keys` feature, a test-only file store and never touch the real OS
 //! credential store.
 
+#[cfg(any(test, feature = "test-keys"))]
+use std::collections::BTreeMap;
 use std::fmt;
+#[cfg(feature = "test-keys")]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use keyring_core::{CredentialStore, Entry as KeyringEntry, Error as KeyringError};
@@ -19,6 +23,10 @@ const SERVICE_NAME: &str = "AetherMail AI";
 const DENIED_DETAIL: &str = "operating system denied access to the credential store";
 const UNAVAILABLE_DETAIL: &str = "operating system credential store is unavailable";
 const BACKEND_DETAIL: &str = "operating system credential store failed";
+
+fn backend_error() -> SecretStoreError {
+    SecretStoreError::Backend(BACKEND_DETAIL.to_owned())
+}
 
 /// A validated identifier for a stored secret, such as `oauth.gmail.refresh`.
 ///
@@ -187,9 +195,7 @@ impl OsSecretStore {
     }
 
     fn acquire_lock(&self) -> Result<MutexGuard<'_, ()>, SecretStoreError> {
-        self.lock
-            .lock()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))
+        self.lock.lock().map_err(|_| backend_error())
     }
 
     fn entry(&self, id: &SecretId) -> Result<KeyringEntry, SecretStoreError> {
@@ -232,7 +238,7 @@ fn map_keyring_error(error: KeyringError) -> SecretStoreError {
         KeyringError::NoDefaultStore | KeyringError::NotSupportedByStore(_) => {
             SecretStoreError::Unavailable(UNAVAILABLE_DETAIL.to_owned())
         }
-        _ => SecretStoreError::Backend(BACKEND_DETAIL.to_owned()),
+        _ => backend_error(),
     }
 }
 
@@ -279,7 +285,7 @@ fn platform_store() -> Result<Arc<CredentialStore>, SecretStoreError> {
 #[cfg(any(test, feature = "test-keys"))]
 #[derive(Default)]
 pub struct MemorySecretStore {
-    values: Mutex<std::collections::BTreeMap<String, SecretValue>>,
+    values: Mutex<BTreeMap<String, SecretValue>>,
 }
 
 #[cfg(any(test, feature = "test-keys"))]
@@ -293,27 +299,18 @@ impl MemorySecretStore {
 #[cfg(any(test, feature = "test-keys"))]
 impl SecretStore for MemorySecretStore {
     fn set(&self, id: &SecretId, value: &SecretValue) -> Result<(), SecretStoreError> {
-        let mut values = self
-            .values
-            .lock()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let mut values = self.values.lock().map_err(|_| backend_error())?;
         values.insert(id.as_str().to_owned(), value.clone());
         Ok(())
     }
 
     fn get(&self, id: &SecretId) -> Result<Option<SecretValue>, SecretStoreError> {
-        let values = self
-            .values
-            .lock()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let values = self.values.lock().map_err(|_| backend_error())?;
         Ok(values.get(id.as_str()).cloned())
     }
 
     fn delete(&self, id: &SecretId) -> Result<(), SecretStoreError> {
-        let mut values = self
-            .values
-            .lock()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let mut values = self.values.lock().map_err(|_| backend_error())?;
         values.remove(id.as_str());
         Ok(())
     }
@@ -331,40 +328,33 @@ pub const TEST_SECRET_STORE_ENV: &str = "AETHERMAIL_TEST_KEY_FILE";
 /// not contain this type or the environment switch.
 #[cfg(feature = "test-keys")]
 pub struct FileSecretStore {
-    path: std::path::PathBuf,
+    path: PathBuf,
     lock: Mutex<()>,
 }
 
 #[cfg(feature = "test-keys")]
 impl FileSecretStore {
     /// Create a test store backed by one file. The parent directory must exist.
-    pub fn new(path: impl Into<std::path::PathBuf>) -> Self {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
         Self {
             path: path.into(),
             lock: Mutex::new(()),
         }
     }
 
-    fn read_values(&self) -> Result<std::collections::BTreeMap<String, String>, SecretStoreError> {
+    fn read_values(&self) -> Result<BTreeMap<String, String>, SecretStoreError> {
         use std::io::ErrorKind;
         let bytes = match std::fs::read(&self.path) {
             Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                return Ok(std::collections::BTreeMap::new());
-            }
-            Err(_) => return Err(SecretStoreError::Backend(BACKEND_DETAIL.to_owned())),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(BTreeMap::new()),
+            Err(_) => return Err(backend_error()),
         };
-        serde_json::from_slice(&bytes)
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))
+        serde_json::from_slice(&bytes).map_err(|_| backend_error())
     }
 
-    fn write_values(
-        &self,
-        values: &std::collections::BTreeMap<String, String>,
-    ) -> Result<(), SecretStoreError> {
+    fn write_values(&self, values: &BTreeMap<String, String>) -> Result<(), SecretStoreError> {
         use std::io::Write;
-        let text = serde_json::to_vec(values)
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let text = serde_json::to_vec(values).map_err(|_| backend_error())?;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
@@ -372,34 +362,28 @@ impl FileSecretStore {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        let mut file = options
-            .open(&self.path)
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
-        file.write_all(&text)
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
-        file.sync_all()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let mut file = options.open(&self.path).map_err(|_| backend_error())?;
+        file.write_all(&text).map_err(|_| backend_error())?;
+        file.sync_all().map_err(|_| backend_error())?;
         Ok(())
+    }
+
+    fn lock(&self) -> Result<MutexGuard<'_, ()>, SecretStoreError> {
+        self.lock.lock().map_err(|_| backend_error())
     }
 }
 
 #[cfg(feature = "test-keys")]
 impl SecretStore for FileSecretStore {
     fn set(&self, id: &SecretId, value: &SecretValue) -> Result<(), SecretStoreError> {
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let _guard = self.lock()?;
         let mut values = self.read_values()?;
         values.insert(id.as_str().to_owned(), value.expose().to_owned());
         self.write_values(&values)
     }
 
     fn get(&self, id: &SecretId) -> Result<Option<SecretValue>, SecretStoreError> {
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let _guard = self.lock()?;
         let values = self.read_values()?;
         Ok(values
             .get(id.as_str())
@@ -407,10 +391,7 @@ impl SecretStore for FileSecretStore {
     }
 
     fn delete(&self, id: &SecretId) -> Result<(), SecretStoreError> {
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let _guard = self.lock()?;
         let mut values = self.read_values()?;
         values.remove(id.as_str());
         self.write_values(&values)
@@ -428,7 +409,7 @@ pub fn open_default_secret_store() -> Result<Box<dyn SecretStore>, SecretStoreEr
         if let Some(path) =
             std::env::var_os(TEST_SECRET_STORE_ENV).filter(|value| !value.is_empty())
         {
-            let store = FileSecretStore::new(std::path::PathBuf::from(path));
+            let store = FileSecretStore::new(PathBuf::from(path));
             return Ok(Box::new(store));
         }
     }

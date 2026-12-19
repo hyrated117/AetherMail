@@ -368,14 +368,7 @@ fn resolve_database_key(
                 default_store = store;
                 default_store.as_ref()
             }
-            Err(error) => {
-                return key_failure_at(
-                    audit,
-                    stage,
-                    secret_store_reason(&error),
-                    map_secret_store_error(&error),
-                );
-            }
+            Err(error) => return secret_store_failure_at(audit, stage, &error),
         },
     };
 
@@ -400,21 +393,11 @@ fn resolve_database_key(
                 }
             };
             if let Err(error) = secret_store.set(&secret_id, &key.encode()) {
-                return key_failure_at(
-                    audit,
-                    stage,
-                    secret_store_reason(&error),
-                    map_secret_store_error(&error),
-                );
+                return secret_store_failure_at(audit, stage, &error);
             }
             Ok(key)
         }
-        Err(error) => key_failure_at(
-            audit,
-            stage,
-            secret_store_reason(&error),
-            map_secret_store_error(&error),
-        ),
+        Err(error) => secret_store_failure_at(audit, stage, &error),
     }
 }
 
@@ -493,21 +476,21 @@ fn key_failure_at<T>(
     Err(error)
 }
 
-fn map_secret_store_error(error: &SecretStoreError) -> StartupError {
-    match error {
-        SecretStoreError::Unavailable(_) => StartupError::KeyStoreUnavailable,
-        SecretStoreError::Denied(_) => StartupError::KeyStoreDenied,
-        SecretStoreError::InvalidId | SecretStoreError::Backend(_) => StartupError::KeyStoreFailed,
-    }
-}
-
-fn secret_store_reason(error: &SecretStoreError) -> &'static str {
-    match error {
-        SecretStoreError::Unavailable(_) => "credential_store_unavailable",
-        SecretStoreError::Denied(_) => "credential_store_denied",
-        SecretStoreError::InvalidId => "credential_id_invalid",
-        SecretStoreError::Backend(_) => "credential_store_failed",
-    }
+fn secret_store_failure_at<T>(
+    audit: &AuditLog,
+    stage: &str,
+    error: &SecretStoreError,
+) -> Result<T, StartupError> {
+    let (reason, startup_error) = match error {
+        SecretStoreError::Unavailable(_) => (
+            "credential_store_unavailable",
+            StartupError::KeyStoreUnavailable,
+        ),
+        SecretStoreError::Denied(_) => ("credential_store_denied", StartupError::KeyStoreDenied),
+        SecretStoreError::InvalidId => ("credential_id_invalid", StartupError::KeyStoreFailed),
+        SecretStoreError::Backend(_) => ("credential_store_failed", StartupError::KeyStoreFailed),
+    };
+    key_failure_at(audit, stage, reason, startup_error)
 }
 
 fn validate_config(config: &AppConfig) -> Result<(), StartupError> {
