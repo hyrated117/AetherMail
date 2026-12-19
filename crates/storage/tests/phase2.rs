@@ -8,6 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use aethermail_security::DatabaseKey;
 use aethermail_storage::{Database, DraftRecord, NewMessage, SqliteStore, StorageError};
 
 struct TempDatabase {
@@ -33,8 +34,8 @@ impl TempDatabase {
     }
 
     fn open(&self) -> SqliteStore {
-        Database::open(self.path()).expect("open database and migrate");
-        SqliteStore::new(self.path())
+        Database::open_encrypted(self.path(), &test_key()).expect("open database and migrate");
+        SqliteStore::new_encrypted(self.path(), &test_key())
     }
 }
 
@@ -42,6 +43,22 @@ impl Drop for TempDatabase {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.directory);
     }
+}
+
+fn test_key() -> DatabaseKey {
+    DatabaseKey::from_fixed_bytes_for_tests([0x5a; 32])
+}
+
+fn raw_test_connection(path: &std::path::Path) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open(path).expect("open raw database");
+    connection
+        .pragma_update(None, "cipher_log_level", "NONE")
+        .expect("disable cipher logs");
+    let literal = format!("x'{}'", "5a".repeat(32));
+    connection
+        .key(Some("main"), literal.as_bytes(), false)
+        .expect("set raw key");
+    connection
 }
 
 fn stored_message(id: &str, subject: &str, body: &str) -> NewMessage {
@@ -83,7 +100,7 @@ async fn foreign_keys_are_enforced_for_drafts_and_attachments() {
             body: String::new(),
         })
         .await;
-    assert!(matches!(result, Err(StorageError::Sqlx(_))));
+    assert!(matches!(result, Err(StorageError::OperationFailed)));
 
     store
         .ensure_account("account-1", "Local", "local@aethermail.invalid")
@@ -234,7 +251,7 @@ async fn search_handles_unicode_multi_terms_injection_and_bounds() {
         .ensure_account("account-1", "Local", "local@aethermail.invalid")
         .await
         .expect("account");
-    let database = Database::open(temp.path()).expect("open sync database");
+    let database = Database::open_encrypted(temp.path(), &test_key()).expect("open sync database");
     database
         .messages()
         .insert(&stored_message(
@@ -332,7 +349,7 @@ async fn search_index_follows_updates_and_deletes() {
         .ensure_account("account-1", "Local", "local@aethermail.invalid")
         .await
         .expect("account");
-    let database = Database::open(temp.path()).expect("open database");
+    let database = Database::open_encrypted(temp.path(), &test_key()).expect("open database");
     database
         .messages()
         .insert(&stored_message("reindex-1", "OriginalToken", "BodyToken"))
@@ -346,7 +363,7 @@ async fn search_index_follows_updates_and_deletes() {
             .len(),
         1
     );
-    let raw = rusqlite::Connection::open(temp.path()).expect("raw connection");
+    let raw = raw_test_connection(&temp.path());
     raw.execute(
         "UPDATE messages SET subject = 'ChangedToken', body = 'UpdatedBodyToken' WHERE id = 'reindex-1'",
         [],
@@ -398,7 +415,7 @@ async fn search_index_follows_updates_and_deletes() {
 async fn failed_preference_transaction_rolls_back_and_reports_errors() {
     let temp = TempDatabase::new("rollback");
     let store = temp.open();
-    let raw = rusqlite::Connection::open(temp.path()).expect("raw connection");
+    let raw = raw_test_connection(&temp.path());
     raw.execute_batch(
         "CREATE TRIGGER reject_blocked_preference BEFORE INSERT ON preferences
          WHEN NEW.key = 'zeta_blocked'
@@ -410,7 +427,7 @@ async fn failed_preference_transaction_rolls_back_and_reports_errors() {
     preferences.insert("alpha".to_owned(), "one".to_owned());
     preferences.insert("zeta_blocked".to_owned(), "bad".to_owned());
     let result = store.save_preferences(&preferences).await;
-    assert!(matches!(result, Err(StorageError::Sqlx(_))));
+    assert!(matches!(result, Err(StorageError::OperationFailed)));
     assert!(
         store
             .get_preferences()
@@ -429,12 +446,15 @@ async fn failed_preference_transaction_rolls_back_and_reports_errors() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored.get("beta").map(String::as_str), Some("two"));
 
-    let missing_dir = SqliteStore::new(temp.directory.join("missing").join("mail.sqlite"));
+    let missing_dir = SqliteStore::new_encrypted(
+        temp.directory.join("missing").join("mail.sqlite"),
+        &test_key(),
+    );
     assert!(missing_dir.list_folders("account-1").await.is_err());
 
     let empty = TempDatabase::new("empty-schema");
     fs::write(empty.path(), b"").expect("write empty file");
-    let unmigrated = SqliteStore::new(empty.path());
+    let unmigrated = SqliteStore::new_encrypted(empty.path(), &test_key());
     let result = unmigrated.list_folders("account-1").await;
     assert!(matches!(
         result,

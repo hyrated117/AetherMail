@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use aethermail_core::{
-    APP_NAME, App, MailboxCursor, MailboxPage, NewMessage, SearchHit, StoredMessage, VERSION,
+    APP_NAME, App, MailboxCursor, MailboxPage, MigrationCounts, MigrationOutcome, MigrationPreview,
+    NewMessage, SearchHit, StoredMessage, VERSION, migrate_plaintext_storage,
+    preview_plaintext_migration,
 };
 use aethermail_security::{Decision, PolicyEngine, RuntimeMode};
 use clap::{Parser, Subcommand};
@@ -122,6 +124,12 @@ enum StorageCommand {
         /// Local message identifier.
         id: String,
     },
+    /// Preview or run explicit migration from a plaintext database.
+    Migrate {
+        /// Run the migration. Without this flag, only show a preview.
+        #[arg(long)]
+        confirm: bool,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -154,27 +162,107 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
-    let started = bootstrap::start(
-        cli.safe_mode,
-        cli.config.as_deref(),
-        cli.keybindings.as_deref(),
-    )?;
-
     match cli.command {
-        None => tui::run(started, cli.demo).await?,
-        Some(command) => {
-            let app = &started.app;
+        Some(Command::Storage {
+            command: StorageCommand::Migrate { confirm },
+        }) => run_migration(cli.safe_mode, cli.config.as_deref(), confirm),
+        command => {
+            let started = bootstrap::start(
+                cli.safe_mode,
+                cli.config.as_deref(),
+                cli.keybindings.as_deref(),
+            )?;
             match command {
-                Command::Status => print_status(app),
-                Command::Policy => print_policy(app.policy()),
-                Command::Audit { limit } => print_audit(app, usize::from(limit))?,
-                Command::Storage { command } => run_storage(app, command)?,
-                Command::MockMailbox => print_mock_mailbox(&started.state.messages),
+                None => tui::run(started, cli.demo).await?,
+                Some(Command::Status) => print_status(&started.app),
+                Some(Command::Policy) => print_policy(started.app.policy()),
+                Some(Command::Audit { limit }) => print_audit(&started.app, usize::from(limit))?,
+                Some(Command::Storage { command }) => run_storage(&started.app, command)?,
+                Some(Command::MockMailbox) => print_mock_mailbox(&started.state.messages),
             }
+            Ok(())
         }
     }
+}
 
+fn run_migration(
+    safe_mode: bool,
+    config_path: Option<&std::path::Path>,
+    confirm: bool,
+) -> Result<(), Box<dyn Error>> {
+    let (config, policy) = bootstrap::migration_context(safe_mode, config_path)?;
+    if !confirm {
+        let preview = preview_plaintext_migration(config, policy)?;
+        print_migration_preview(&preview);
+        println!("No changes made. Run 'aethermail storage migrate --confirm' to migrate.");
+        return Ok(());
+    }
+
+    let outcome = migrate_plaintext_storage(config, policy)?;
+    print_migration_outcome(&outcome);
     Ok(())
+}
+
+fn print_migration_preview(preview: &MigrationPreview) {
+    println!("Plaintext database migration preview");
+    println!("Schema version: {}", preview.schema_version);
+    print_migration_counts(&preview.counts);
+    if preview.folders.is_empty() {
+        println!("Messages by account and folder: none");
+    } else {
+        println!("Messages by account and folder:");
+        for row in &preview.folders {
+            println!(
+                "  {} / {}: {}",
+                single_line(&row.account_id),
+                single_line(&row.folder),
+                row.message_count
+            );
+        }
+    }
+    if preview.pending_cleanup {
+        println!(
+            "Note: encrypted storage is active. Migration will verify it and finish plaintext cleanup."
+        );
+    }
+    if preview.restore_plaintext {
+        println!(
+            "Note: an interrupted swap left the plaintext database inactive. Confirmed migration will restore it first and stop for a retry."
+        );
+    }
+    print_migration_warnings();
+}
+
+fn print_migration_outcome(outcome: &MigrationOutcome) {
+    println!(
+        "Migration complete{}.",
+        if outcome.recovered {
+            " (recovered)"
+        } else {
+            ""
+        }
+    );
+    println!("Schema version: {}", outcome.schema_version);
+    print_migration_counts(&outcome.counts);
+    print_migration_warnings();
+}
+
+fn print_migration_counts(counts: &MigrationCounts) {
+    println!("Messages: {}", counts.messages);
+    println!("Accounts: {}", counts.accounts);
+    println!("Folders: {}", counts.folders);
+    println!("Drafts: {}", counts.drafts);
+    println!("Preferences: {}", counts.preferences);
+    println!("Attachments metadata: {}", counts.attachments);
+}
+
+fn print_migration_warnings() {
+    println!(
+        "Warning: the database key is stored only in the OS credential store. If that entry is lost, the encrypted database cannot be opened."
+    );
+    println!(
+        "Warning: deleting old plaintext files does not guarantee physical erasure from backups, snapshots, SSDs or free space."
+    );
 }
 
 fn print_mock_mailbox(messages: &[aethermail_core::Message]) {
@@ -215,7 +303,9 @@ fn print_status(app: &App) {
     println!("Allowed capabilities: {}", format_list(&allowed));
     println!("Denied capabilities: {}", format_list(&denied));
     println!("Audit log: {}", app.audit().path().display());
-    println!("Secret store: OS backend exists; not wired into startup or CLI yet");
+    println!(
+        "Secret store: OS credential store; holds the database key for encrypted local storage"
+    );
     println!(
         "Status: Phase 2 terminal interface with local storage, FTS5 search and local drafts. Network mail and AI are not implemented."
     );
@@ -315,6 +405,11 @@ fn run_storage(app: &App, command: StorageCommand) -> Result<(), Box<dyn Error>>
             } else {
                 return Err(message_not_found(&account, &id));
             }
+        }
+        StorageCommand::Migrate { .. } => {
+            return Err(invalid_input(
+                "migration must run before application startup",
+            ));
         }
     }
 

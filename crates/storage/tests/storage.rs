@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use aethermail_security::DatabaseKey;
 use aethermail_storage::{Database, MailboxPage, NewMessage, StorageError};
+use std::ops::Deref;
 
 struct TestDir(PathBuf);
 
@@ -61,6 +63,49 @@ fn page_ids(page: &MailboxPage) -> Vec<&str> {
         .collect()
 }
 
+fn test_key() -> DatabaseKey {
+    DatabaseKey::from_fixed_bytes_for_tests([0x5a; 32])
+}
+
+fn raw_test_connection(path: &Path) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open(path).expect("open raw database");
+    connection
+        .pragma_update(None, "cipher_log_level", "NONE")
+        .expect("disable cipher logs");
+    let literal = format!("x'{}'", "5a".repeat(32));
+    connection
+        .key(Some("main"), literal.as_bytes(), false)
+        .expect("set raw key");
+    connection
+}
+
+struct TestDatabase {
+    _dir: TestDir,
+    database: Database,
+}
+
+impl TestDatabase {
+    fn new(label: &str) -> Self {
+        let dir = TestDir::new(label);
+        fs::create_dir_all(dir.path()).expect("create test directory");
+        let path = dir.path().join("aethermail.sqlite");
+        let database =
+            Database::open_encrypted(&path, &test_key()).expect("open encrypted database");
+        Self {
+            _dir: dir,
+            database,
+        }
+    }
+}
+
+impl Deref for TestDatabase {
+    type Target = Database;
+
+    fn deref(&self) -> &Self::Target {
+        &self.database
+    }
+}
+
 #[cfg(unix)]
 fn sidecar(path: &Path, suffix: &str) -> PathBuf {
     let mut sidecar = path.as_os_str().to_os_string();
@@ -88,7 +133,7 @@ fn set_file_mode(path: &Path, mode: u32) {
 
 #[test]
 fn insert_get_and_delete_round_trip() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
     let mut new_message = message("m1", "Invoice", "Please pay the invoice.");
     new_message.is_read = true;
@@ -127,7 +172,7 @@ fn insert_get_and_delete_round_trip() {
 
 #[test]
 fn get_and_delete_are_scoped_to_account() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
     let mut other = message("b1", "Other account", "Body");
     other.account_id = "account-2".to_owned();
@@ -161,7 +206,7 @@ fn get_and_delete_are_scoped_to_account() {
 
 #[test]
 fn search_finds_subject_and_body_matches() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     messages
@@ -206,7 +251,7 @@ fn search_finds_subject_and_body_matches() {
 
 #[test]
 fn search_respects_limit_and_blank_queries() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     for index in 0..3 {
@@ -242,7 +287,7 @@ fn search_respects_limit_and_blank_queries() {
 
 #[test]
 fn search_handles_quotes_and_operator_words() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
     messages
         .insert(&message("m1", "Invoice", "Please pay the invoice."))
@@ -261,7 +306,7 @@ fn search_handles_quotes_and_operator_words() {
 
 #[test]
 fn delete_removes_message_from_search() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
     messages
         .insert(&message("m1", "Invoice", "Please pay the invoice."))
@@ -285,7 +330,7 @@ fn delete_removes_message_from_search() {
 
 #[test]
 fn search_is_scoped_to_account() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
     messages
         .insert(&message("a1", "Invoice A", "Body A"))
@@ -317,7 +362,7 @@ fn search_is_scoped_to_account() {
 
 #[test]
 fn list_returns_folder_messages_newest_first() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     let oldest = message_at("m1", "Oldest", "2026-12-01T10:00:00Z");
@@ -349,7 +394,7 @@ fn list_returns_folder_messages_newest_first() {
 
 #[test]
 fn list_paginates_with_cursor() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     for index in 0..5 {
@@ -382,7 +427,7 @@ fn list_paginates_with_cursor() {
 
 #[test]
 fn list_breaks_ties_by_id() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     for id in ["a", "b", "c"] {
@@ -406,7 +451,7 @@ fn list_breaks_ties_by_id() {
 
 #[test]
 fn list_handles_empty_folder_and_zero_limit() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     let empty = messages
@@ -427,7 +472,7 @@ fn list_handles_empty_folder_and_zero_limit() {
 
 #[test]
 fn list_stops_at_exact_page_boundary() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     for index in 0..4 {
@@ -454,7 +499,7 @@ fn list_stops_at_exact_page_boundary() {
 
 #[test]
 fn list_cursor_ignores_newer_messages() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     for index in 0..3 {
@@ -485,7 +530,7 @@ fn list_cursor_ignores_newer_messages() {
 
 #[test]
 fn limits_are_capped_at_100() {
-    let database = Database::open_in_memory().expect("open database");
+    let database = TestDatabase::new("memory");
     let messages = database.messages();
 
     for index in 0..105 {
@@ -518,7 +563,7 @@ fn database_file_persists_across_reopen() {
     let path = dir.path().join("aethermail.sqlite");
 
     {
-        let database = Database::open(&path).expect("open database");
+        let database = Database::open_encrypted(&path, &test_key()).expect("open database");
         database
             .messages()
             .insert(&message("m1", "Persisted", "Body"))
@@ -526,7 +571,7 @@ fn database_file_persists_across_reopen() {
     }
 
     {
-        let database = Database::open(&path).expect("reopen database");
+        let database = Database::open_encrypted(&path, &test_key()).expect("reopen database");
         let stored = database
             .messages()
             .get("account-1", "m1")
@@ -543,7 +588,7 @@ fn database_file_uses_private_permissions() {
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("aethermail.sqlite");
 
-    let database = Database::open(&path).expect("open database");
+    let database = Database::open_encrypted(&path, &test_key()).expect("open database");
     database
         .messages()
         .insert(&message("m1", "Subject", "Body"))
@@ -561,7 +606,6 @@ fn database_file_uses_private_permissions() {
 #[cfg(unix)]
 #[test]
 fn symlinked_database_is_rejected() {
-    use std::io::ErrorKind;
     use std::os::unix::fs::symlink;
 
     let dir = TestDir::new("symlink");
@@ -571,9 +615,9 @@ fn symlinked_database_is_rejected() {
     let link = dir.path().join("link.sqlite");
     symlink(&target, &link).expect("create symlink");
 
-    match Database::open(&link) {
-        Err(StorageError::Io(error)) => assert_eq!(error.kind(), ErrorKind::InvalidInput),
-        other => panic!("expected an invalid input error, got {other:?}"),
+    match Database::open_encrypted(&link, &test_key()) {
+        Err(StorageError::InvalidPath) => {}
+        other => panic!("expected an invalid path error, got {other:?}"),
     }
 }
 
@@ -583,21 +627,31 @@ fn existing_sidecar_files_use_private_permissions() {
     let dir = TestDir::new("sidecar");
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("aethermail.sqlite");
-    let wal = sidecar(&path, "-wal");
-    fs::write(&path, "").expect("write database file");
-    fs::write(&wal, "").expect("write wal file");
-    for file in [&path, &wal] {
-        set_file_mode(file, 0o644);
-    }
-
-    let database = Database::open(&path).expect("open database");
+    let database = Database::open_encrypted(&path, &test_key()).expect("open database");
     database
         .messages()
         .insert(&message("m1", "Subject", "Body"))
         .expect("insert message");
 
-    for file in [&path, &wal] {
-        assert_eq!(file_mode(file), 0o600, "{}", file.display());
+    let wal = sidecar(&path, "-wal");
+    let shm = sidecar(&path, "-shm");
+    assert!(wal.is_file());
+    for file in [&path, &wal, &shm] {
+        if file.is_file() {
+            set_file_mode(file, 0o644);
+        }
+    }
+
+    let page = database
+        .messages()
+        .list("account-1", "INBOX", 10, None)
+        .expect("list messages");
+    assert_eq!(page.messages.len(), 1);
+
+    for file in [&path, &wal, &shm] {
+        if file.is_file() {
+            assert_eq!(file_mode(file), 0o600, "{}", file.display());
+        }
     }
 }
 
@@ -608,7 +662,7 @@ fn sidecar_files_created_after_open_are_restricted() {
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("aethermail.sqlite");
 
-    let database = Database::open(&path).expect("open database");
+    let database = Database::open_encrypted(&path, &test_key()).expect("open database");
     database
         .messages()
         .insert(&message("m1", "Subject", "Body"))
@@ -635,13 +689,9 @@ fn sidecar_files_created_after_open_are_restricted() {
 
 #[cfg(unix)]
 fn assert_invalid_input<T: std::fmt::Debug>(result: Result<T, StorageError>, label: &str) {
-    use std::io::ErrorKind;
-
     match result {
-        Err(StorageError::Io(error)) => {
-            assert_eq!(error.kind(), ErrorKind::InvalidInput, "{label}");
-        }
-        other => panic!("expected an invalid input error for {label}, got {other:?}"),
+        Err(StorageError::InvalidPath) => {}
+        other => panic!("expected an invalid path error for {label}, got {other:?}"),
     }
 }
 
@@ -650,7 +700,7 @@ fn assert_sidecar_rejected(suffix: &str, replace: impl FnOnce(&Path)) {
     let dir = TestDir::new(&format!("sidecar{}", suffix.trim_start_matches('-')));
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("aethermail.sqlite");
-    let database = Database::open(&path).expect("open database");
+    let database = Database::open_encrypted(&path, &test_key()).expect("open database");
     database
         .messages()
         .insert(&message("m1", "Subject", "Body"))
@@ -706,7 +756,7 @@ fn rejected_insert_does_not_persist() {
     let path = dir.path().join("aethermail.sqlite");
 
     {
-        let database = Database::open(&path).expect("open database");
+        let database = Database::open_encrypted(&path, &test_key()).expect("open database");
         let journal = sidecar(&path, "-journal");
         fs::create_dir(&journal).expect("create journal sidecar directory");
 
@@ -719,7 +769,7 @@ fn rejected_insert_does_not_persist() {
         fs::remove_dir(&journal).expect("remove journal sidecar directory");
     }
 
-    let database = Database::open(&path).expect("reopen database");
+    let database = Database::open_encrypted(&path, &test_key()).expect("reopen database");
     assert!(
         database
             .messages()
@@ -734,9 +784,19 @@ fn newer_schema_file_is_not_modified() {
     let dir = TestDir::new("schema");
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("aethermail.sqlite");
-
     {
-        let connection = rusqlite::Connection::open(&path).expect("open raw database");
+        let database =
+            Database::open_encrypted(&path, &test_key()).expect("open encrypted database");
+        database
+            .messages()
+            .insert(&message("m1", "Subject", "Body"))
+            .expect("insert");
+    }
+    {
+        let connection = raw_test_connection(&path);
+        connection
+            .pragma_update(None, "journal_mode", "DELETE")
+            .expect("set rollback journal");
         connection
             .pragma_update(None, "user_version", 999)
             .expect("set schema version");
@@ -746,7 +806,7 @@ fn newer_schema_file_is_not_modified() {
         assert_eq!(mode, "delete");
     }
 
-    match Database::open(&path) {
+    match Database::open_encrypted(&path, &test_key()) {
         Err(StorageError::SchemaTooNew {
             found: 999,
             supported: 2,
@@ -754,7 +814,7 @@ fn newer_schema_file_is_not_modified() {
         other => panic!("expected schema too new, got {other:?}"),
     }
 
-    let connection = rusqlite::Connection::open(&path).expect("reopen raw database");
+    let connection = raw_test_connection(&path);
     let mode: String = connection
         .pragma_query_value(None, "journal_mode", |row| row.get(0))
         .expect("read journal mode");
@@ -775,14 +835,17 @@ fn read_only_newer_schema_returns_schema_too_new() {
     let path = dir.path().join("aethermail.sqlite");
 
     {
-        let connection = rusqlite::Connection::open(&path).expect("open raw database");
+        let database =
+            Database::open_encrypted(&path, &test_key()).expect("open encrypted database");
+        let connection = raw_test_connection(&path);
         connection
             .pragma_update(None, "user_version", 999)
             .expect("set schema version");
+        drop(database);
     }
     fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).expect("make read-only");
 
-    match Database::open(&path) {
+    match Database::open_encrypted(&path, &test_key()) {
         Err(StorageError::SchemaTooNew {
             found: 999,
             supported: 2,
@@ -794,15 +857,13 @@ fn read_only_newer_schema_returns_schema_too_new() {
 #[cfg(unix)]
 #[test]
 fn directory_database_path_is_rejected() {
-    use std::io::ErrorKind;
-
     let dir = TestDir::new("directory");
     fs::create_dir_all(dir.path()).expect("create test directory");
     let path = dir.path().join("database-dir");
     fs::create_dir(&path).expect("create database directory");
 
-    match Database::open(&path) {
-        Err(StorageError::Io(error)) => assert_eq!(error.kind(), ErrorKind::InvalidInput),
-        other => panic!("expected an invalid input error, got {other:?}"),
+    match Database::open_encrypted(&path, &test_key()) {
+        Err(StorageError::InvalidPath) => {}
+        other => panic!("expected an invalid path error, got {other:?}"),
     }
 }

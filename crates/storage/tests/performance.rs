@@ -11,7 +11,12 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use aethermail_security::DatabaseKey;
 use aethermail_storage::{Database, NewMessage, SqliteStore};
+
+fn test_key() -> DatabaseKey {
+    DatabaseKey::from_fixed_bytes_for_tests([0x5a; 32])
+}
 
 struct TempDatabase {
     directory: PathBuf,
@@ -49,8 +54,8 @@ async fn basic_storage_latency_measurement() {
     const LISTS: usize = 100;
 
     let temp = TempDatabase::new("latency");
-    let store = SqliteStore::new(temp.path());
-    let database = Database::open(temp.path()).expect("open database");
+    let database = Database::open_encrypted(temp.path(), &test_key()).expect("open database");
+    let store = SqliteStore::new_encrypted(temp.path(), &test_key());
     database
         .messages()
         .insert(&NewMessage {

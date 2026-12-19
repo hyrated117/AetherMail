@@ -26,12 +26,20 @@ impl TempDir {
 impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+        let _ = fs::remove_file(test_key_file(&self.0));
     }
+}
+
+fn test_key_file(data_dir: &std::path::Path) -> PathBuf {
+    let mut value = data_dir.as_os_str().to_os_string();
+    value.push(".test-keyring.json");
+    PathBuf::from(value)
 }
 
 fn run(data_dir: &std::path::Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_aethermail"))
         .env("AETHERMAIL_DATA_DIR", data_dir)
+        .env("AETHERMAIL_TEST_KEY_FILE", test_key_file(data_dir))
         .args(args)
         .output()
         .expect("run aethermail")

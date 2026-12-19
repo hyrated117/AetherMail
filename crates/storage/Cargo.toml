@@ -14,6 +14,11 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+aethermail-security = { workspace = true }
 rusqlite = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+aethermail-security = { workspace = true, features = ["test-keys"] }

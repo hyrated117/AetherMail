@@ -2,7 +2,7 @@
 
 Secure, AI-assisted, multilingual, cross-platform email built around a local-first Rust core. Licensed under Apache-2.0.
 
-> **Status: Phase 2 terminal interface, local storage and search.** A keyboard-driven terminal application runs locally with SQLite persistence, SQLite FTS5 search, local drafts and preferences. It uses fictional demo data or local mock messages only. It does **not** read or send real mail. OAuth, IMAP/SMTP, AI providers, PGP, plugins, attachment opening, mail sync, encryption and attachment sandboxing are not implemented. The SQLite store is plaintext and unencrypted. Do not use it with real mailbox data.
+> **Status: Phase 2 terminal interface, local storage and search.** A keyboard-driven terminal application runs locally with SQLite persistence, SQLite FTS5 search, local drafts and preferences. It uses fictional demo data or local mock messages only. It does **not** read or send real mail. OAuth, IMAP/SMTP, AI providers, PGP, plugins, attachment opening, mail sync and attachment sandboxing are not implemented. Local storage uses SQLCipher encryption with a key in the operating-system credential store. Existing plaintext databases are not migrated automatically; run `aethermail storage migrate` for a preview and `aethermail storage migrate --confirm` to encrypt them. Read the key handling and limits in [docs/storage.md](docs/storage.md).
 
 ## Mission
 
@@ -96,7 +96,7 @@ Set `AETHERMAIL_DATA_DIR` to override it. The database file is `aethermail.sqlit
 
 Limitations:
 
-- **The database is plaintext and unencrypted. Do not store real mail.**
+- **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered. The audit log is not encrypted. Do not use real mailbox data yet.
 - No passwords, OAuth tokens or refresh tokens are stored.
 - The local audit log records storage operations and denials, not message content, subjects, recipients or search queries.
 - Attachments are metadata only: filename, declared content type and size. They are never opened or executed.
@@ -146,6 +146,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Keyboard navigation through the Phase 1 keymap engine, including prefix bindings, mode-scoped keys, help overlay, searchable command palette and reserved recovery keys.
 - Components: FolderPane, MessageList, MessageViewer, StatusBar, CommandPalette, HelpOverlay, SearchView and ComposeView.
 - SQLite migrations version 2: accounts, folders, drafts, preferences, attachments metadata and starred flag, with foreign keys, WAL and transactions.
+- SQLCipher page encryption for the database, FTS5 index and sidecars, with a random 256-bit key in the OS credential store and a `storage.key-id` identifier file. Safe mode does not read the key or open storage.
 - Async SQLx repositories behind the core policy and audit guard, with privacy-safe audit details.
 - Demo mode `aethermail --demo` with deterministic fictional data that is never overwritten.
 - SQLite FTS5 search over subject, sender, recipients and body, with literal term handling, bounds, snippets, index triggers and injection resistance.
@@ -161,14 +162,13 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - AI crate provider interfaces with an always-disabled provider.
 - Prompt firewall baseline interface; not a complete prompt-injection defence.
 - Attachment policy metadata check only; no sandbox, download or preview.
-- Secret store OS backend exists but is not wired into startup or commands.
 - Arabic RTL metadata exists; full RTL layout is not implemented.
 - Two themes exist (`default` and `high-contrast`) and are selected from configuration or stored preferences; there is no theme picker in the TUI. Other theme values fall back to `default`.
 
 **Not implemented:**
 
 - Real account login, OAuth/PKCE, token rotation, IMAP, SMTP, mail sync and sending.
-- Database encryption, PGP, attachment sandboxing, plugin loading, AI calls, telemetry, HTML mail or remote images.
+- Automatic plaintext migration, key rotation, key backup or recovery, PGP, attachment sandboxing, plugin loading, AI calls, telemetry, HTML mail or remote images.
 - Desktop, mobile or web clients.
 - Full translations and accessibility verification.
 
@@ -179,7 +179,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Safe mode denies every capability and does not open storage.
 - Email content is untrusted: plain text only, with escaped control characters.
 - Never log message content, subjects, addresses, search queries, drafts, passwords or tokens.
-- No custom cryptography. SQLite is plaintext; encryption is future work.
+- No custom cryptography. SQLCipher uses SQLCipher Community Edition with bundled OpenSSL; the key stays in the OS credential store and never goes into SQL, logs or audit details. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - No control is complete until it is implemented and tested. See [docs/security/controls.md](docs/security/controls.md).
 
 ## Repository architecture
@@ -215,8 +215,8 @@ Phase 1 delivered the secure foundation. Phase 2 adds the terminal interface, lo
 ## Honest limitations
 
 - The application is **not production-ready**.
-- No real email account, network transport, OAuth, token rotation, encryption, plugin loader or AI provider exists.
-- The SQLite store is unencrypted; do not store real mail.
+- No real email account, network transport, OAuth, token rotation, plugin loader or AI provider exists.
+- Local storage is encrypted and has explicit plaintext migration, but transport encryption, PGP, end-to-end encryption, key backup and key rotation do not exist. Do not store real mail.
 - Terminal UI visual layout and keyboard flows were checked with TestBackend snapshots, session tests and Linux pseudo-terminal runs only. Platform path rules and BackTab/release key handling have unit tests. CI is configured to run formatting, lint, build and tests on macOS and Windows, but those jobs were not run from this workspace, and real terminal runs on macOS and Windows are still needed. See [docs/terminal-ui.md](docs/terminal-ui.md).
 - Full RTL layout, accessibility verification and translations beyond English are not implemented.
 - Attachment sandboxing, malware scanning and HTML email rendering are not implemented.

@@ -18,17 +18,19 @@ This page summarises the implementation roadmap. The full proposed release plan 
 - SQLite migration 2 with accounts, folders, drafts, preferences and attachment metadata.
 - Async SQLx repositories behind the core policy and audit guard.
 - SQLite FTS5 search over subject, sender, recipients and body.
+- SQLCipher encrypted local storage with a key in the operating-system credential store and a `storage.key-id` identifier file.
+- Explicit plaintext migration with preview, confirmation, verification, old-file cleanup, fixed errors and `storage.lock` coordination.
 - Local draft saving, reopening and discard confirmation.
 - Preferences restore for folder, locale, theme, view and account.
 - Safe mode empty state with storage disabled.
 - TestBackend snapshots, storage and search integration tests, security tests and session tests.
 - Documentation and CI steps for database and snapshot tests.
 
-Phase 2 is still not production-ready. Storage is plaintext, and real mail is not supported.
+Phase 2 is still not production-ready. Storage is encrypted and has explicit confirmed migration from known plaintext schemas, but key backup and rotation do not exist, real mail is not supported, and headless Linux without Secret Service fails closed.
 
 ## Next priorities (Phase 3 and later)
 
-1. Encrypted local storage and key-lifecycle work before any real account, token or message is stored. Keep real mail access blocked until the encryption gate passes.
+1. Key backup or recovery, key rotation, migration recovery beyond the documented states, and verification on native macOS and Windows credential stores. Keep real mail access blocked until those controls pass.
 2. Attachment sandbox and malware scanning before attachment preview, opening or archives.
 3. Real account access with PKCE OAuth, native secret storage, token rotation and sync adapters.
 4. AI safety controls: prompt firewall hardening, output validation, explicit consent and audit before any AI provider.

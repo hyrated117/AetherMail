@@ -13,10 +13,8 @@
 //! - redaction wrappers for private diagnostic values;
 //! - the database key contract and key identifier metadata.
 //!
-//! It does not wire secret storage into core startup or clients and does not
-//! open SQLite files. It does not provide an attachment sandbox, OAuth, token
-//! rotation or encryption. Those stay on the roadmap and must not be described
-//! as implemented.
+//! It does not open SQLite files. It does not provide an attachment sandbox,
+//! OAuth, token rotation, key rotation or key backup.
 
 #![forbid(unsafe_code)]
 
@@ -44,4 +42,10 @@ pub use permission::{Permission, PermissionDenied, PermissionService, SecuritySe
 pub use policy::{Decision, PolicyEngine, RuntimeMode};
 pub use prompt::{BaselinePromptFirewall, FirewallDecision, FirewallError, PromptFirewall};
 pub use redaction::Redacted;
-pub use secret::{OsSecretStore, SecretId, SecretStore, SecretStoreError, SecretValue};
+#[cfg(any(test, feature = "test-keys"))]
+pub use secret::MemorySecretStore;
+#[cfg(feature = "test-keys")]
+pub use secret::{FileSecretStore, TEST_SECRET_STORE_ENV};
+pub use secret::{
+    OsSecretStore, SecretId, SecretStore, SecretStoreError, SecretValue, open_default_secret_store,
+};

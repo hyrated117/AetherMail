@@ -1071,9 +1071,11 @@ mod tests {
         App, AppConfig, AppMode, AppState, ApplicationConfig, FocusedPane, NotificationKind,
     };
     use aethermail_keymap::{KeyCode, KeyStroke, Modifiers};
+    use aethermail_security::MemorySecretStore;
     use crossterm::event::{KeyCode as TermKeyCode, KeyEvent, KeyEventKind, KeyModifiers};
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::sync::OnceLock;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir(label: &str) -> PathBuf {
@@ -1089,11 +1091,19 @@ mod tests {
         path
     }
 
+    fn test_store() -> &'static MemorySecretStore {
+        static STORE: OnceLock<MemorySecretStore> = OnceLock::new();
+        STORE.get_or_init(MemorySecretStore::new)
+    }
+
     async fn new_session(dir: &Path, safe_mode: bool, demo: bool) -> Session {
-        let app = App::start(AppConfig {
-            safe_mode,
-            data_dir: Some(dir.to_path_buf()),
-        })
+        let app = App::start_with_secret_store(
+            AppConfig {
+                safe_mode,
+                data_dir: Some(dir.to_path_buf()),
+            },
+            test_store(),
+        )
         .expect("start app");
         let keymap = crate::keymap_config::load_keymap(false, None).expect("keymap");
         let started = Started {

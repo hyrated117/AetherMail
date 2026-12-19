@@ -5,21 +5,25 @@
 //!
 //! This crate composes the foundation boundaries: startup configuration
 //! validation, runtime mode, built-in policy, the local audit log and guarded
-//! local storage. Mail and AI services are not part of this slice.
+//! encrypted local storage. Mail and AI services are not part of this slice.
 
 #![forbid(unsafe_code)]
 
 use std::error::Error;
 use std::fmt;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use aethermail_security::{
-    AuditAction, AuditError, AuditLog, Capability, Decision, PolicyEngine, RuntimeMode,
+    AuditAction, AuditError, AuditLog, Capability, DatabaseKey, Decision, KeyError, PolicyEngine,
+    RuntimeMode, STORAGE_KEY_ID_FILE_NAME, SecretStore, SecretStoreError, StorageKeyId,
+    create_storage_key_id, open_default_secret_store, read_storage_key_id,
 };
-use aethermail_storage::{Database, SqliteStore};
+use aethermail_storage::{Database, SqliteStore, inspect_migration_state};
 
 use crate::storage::DATABASE_FILE_NAME;
 
+mod migration;
 mod storage;
 
 pub mod config;
@@ -30,13 +34,18 @@ pub mod state;
 
 pub use aethermail_storage::{
     DEFAULT_FOLDERS, DEMO_ACCOUNT_ID, DraftRecord, FolderSummary, MailboxCursor, MailboxPage,
-    MessageDetail, MessageSummary, NewMessage, SearchHit, StorageError, StoredAttachment,
+    MessageDetail, MessageSummary, MigrationCounts, MigrationFolderCount, MigrationOutcome,
+    MigrationPreview, MigrationState, NewMessage, SearchHit, StorageError, StoredAttachment,
     StoredMessage,
 };
 pub use config::{ApplicationConfig, ConfigError, LocalizationSettings, UiSettings};
 pub use domain::{
     Account, AccountId, AttachmentMetadata, DomainError, Draft, DraftId, EmailAddress, Folder,
     FolderId, Message, MessageId, ThreadId,
+};
+pub use migration::{
+    MigrationError, migrate_plaintext_storage, migrate_plaintext_storage_with_secret_store,
+    preview_plaintext_migration,
 };
 pub use palette::{PaletteCommand, filtered_commands};
 pub use preferences::{
@@ -90,6 +99,27 @@ pub enum StartupError {
     Audit(AuditError),
     /// The local storage database could not be opened.
     Storage(StorageError),
+    /// A plaintext database exists. Encrypted storage is required and there is
+    /// no automatic migration.
+    PlaintextStore,
+    /// A migration artifact or unexpected sidecar exists in the data directory.
+    MigrationIncomplete,
+    /// The storage key identifier is missing for an existing database.
+    KeyIdentifierMissing,
+    /// The storage key identifier or key has an invalid format.
+    KeyIdentifierInvalid,
+    /// The database key is missing from the credential store.
+    KeyMissing,
+    /// The database key format is invalid.
+    KeyInvalid,
+    /// The database key could not be generated.
+    KeyGeneration,
+    /// The operating-system credential store is unavailable.
+    KeyStoreUnavailable,
+    /// The operating system denied access to the credential store.
+    KeyStoreDenied,
+    /// The operating-system credential store failed.
+    KeyStoreFailed,
 }
 
 impl fmt::Display for StartupError {
@@ -101,6 +131,32 @@ impl fmt::Display for StartupError {
             Self::Config(message) => write!(formatter, "invalid configuration: {message}"),
             Self::Audit(error) => write!(formatter, "{error}"),
             Self::Storage(error) => write!(formatter, "{error}"),
+            Self::PlaintextStore => formatter.write_str(
+                "local storage is plaintext; run 'aethermail storage migrate --confirm' to encrypt it",
+            ),
+            Self::MigrationIncomplete => {
+                formatter.write_str("local storage has an incomplete migration or extra database file")
+            }
+            Self::KeyIdentifierMissing => {
+                formatter.write_str("storage key identifier is missing for the encrypted database")
+            }
+            Self::KeyIdentifierInvalid => {
+                formatter.write_str("storage key identifier is invalid")
+            }
+            Self::KeyMissing => {
+                formatter.write_str("database key is missing; restore the key or a backup")
+            }
+            Self::KeyInvalid => formatter.write_str("database key format is invalid"),
+            Self::KeyGeneration => formatter.write_str("database key generation failed"),
+            Self::KeyStoreUnavailable => {
+                formatter.write_str("operating system credential store is unavailable")
+            }
+            Self::KeyStoreDenied => {
+                formatter.write_str("operating system denied access to the credential store")
+            }
+            Self::KeyStoreFailed => {
+                formatter.write_str("operating system credential store failed")
+            }
         }
     }
 }
@@ -108,9 +164,9 @@ impl fmt::Display for StartupError {
 impl Error for StartupError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::DataDirUnavailable | Self::Config(_) => None,
             Self::Audit(error) => Some(error),
             Self::Storage(error) => Some(error),
+            _ => None,
         }
     }
 }
@@ -128,15 +184,14 @@ impl From<StorageError> for StartupError {
 }
 
 impl App {
-    /// Start the application core.
+    /// Start the application core with the operating-system credential store.
     ///
     /// Startup validates the configuration, resolves the data directory,
     /// prepares the runtime mode and policy, opens the local audit log and
-    /// records an `app_started` event. If the audit log cannot be opened or
-    /// written, startup fails. If the policy allows `mail.sync`, startup opens
-    /// the local SQLite store and records a `storage_opened` event. Later
-    /// stages load secrets and start mail or AI services only after this step,
-    /// and only when the policy allows them.
+    /// records an `app_started` event. If the policy allows `mail.sync`, startup
+    /// opens the encrypted local SQLite store with the key from the credential
+    /// store and records a `storage_opened` event. Safe mode stops before key
+    /// or storage access.
     pub fn start(config: AppConfig) -> Result<Self, StartupError> {
         let mode = if config.safe_mode {
             RuntimeMode::Safe
@@ -144,18 +199,50 @@ impl App {
             RuntimeMode::Standard
         };
         let policy = PolicyEngine::builtin(mode);
-        Self::start_with_policy(config, policy)
+        Self::start_inner(config, policy, None)
     }
 
-    /// Start the application core with an explicit policy.
-    ///
-    /// The policy mode must match the startup mode. Safe mode policy settings
-    /// are always forced by [`PolicyEngine`]. Startup validates the config,
-    /// resolves the data directory, opens the audit log and records startup
-    /// before it opens storage when `mail.sync` is allowed.
+    /// Start the application core with an explicit policy and the
+    /// operating-system credential store.
     pub fn start_with_policy(
         config: AppConfig,
         policy: PolicyEngine,
+    ) -> Result<Self, StartupError> {
+        Self::start_inner(config, policy, None)
+    }
+
+    /// Start the application core with an injected secret store.
+    ///
+    /// Production callers use [`App::start`] or [`App::start_with_policy`],
+    /// which use the operating-system credential store. Tests inject an
+    /// in-memory store and never touch the real OS credential store.
+    pub fn start_with_secret_store(
+        config: AppConfig,
+        secret_store: &dyn SecretStore,
+    ) -> Result<Self, StartupError> {
+        let mode = if config.safe_mode {
+            RuntimeMode::Safe
+        } else {
+            RuntimeMode::Standard
+        };
+        let policy = PolicyEngine::builtin(mode);
+        Self::start_inner(config, policy, Some(secret_store))
+    }
+
+    /// Start the application core with an explicit policy and an injected
+    /// secret store.
+    pub fn start_with_policy_and_secret_store(
+        config: AppConfig,
+        policy: PolicyEngine,
+        secret_store: &dyn SecretStore,
+    ) -> Result<Self, StartupError> {
+        Self::start_inner(config, policy, Some(secret_store))
+    }
+
+    fn start_inner(
+        config: AppConfig,
+        policy: PolicyEngine,
+        provided_store: Option<&dyn SecretStore>,
     ) -> Result<Self, StartupError> {
         validate_config(&config)?;
         let mode = if config.safe_mode {
@@ -180,11 +267,8 @@ impl App {
         )?;
 
         let (storage, phase2) = if policy.check(Capability::MailSync) == Decision::Allow {
-            let database_path = data_dir.join(DATABASE_FILE_NAME);
-            let database = Database::open(&database_path)?;
-            let schema = database.schema_version()?;
-            audit.append(AuditAction::StorageOpened, &format!("schema={schema}"))?;
-            (Some(database), Some(SqliteStore::new(database_path)))
+            let (database, store) = open_encrypted_storage(&data_dir, &audit, provided_store)?;
+            (Some(database), Some(store))
         } else {
             (None, None)
         };
@@ -211,6 +295,218 @@ impl App {
     /// The local audit log.
     pub fn audit(&self) -> &AuditLog {
         &self.audit
+    }
+}
+
+fn open_encrypted_storage(
+    data_dir: &Path,
+    audit: &AuditLog,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(Database, SqliteStore), StartupError> {
+    let database_path = data_dir.join(DATABASE_FILE_NAME);
+    let state = inspect_migration_state(&database_path).map_err(|error| match error {
+        StorageError::MigrationRecoveryRequired => StartupError::MigrationIncomplete,
+        error => StartupError::Storage(error),
+    })?;
+    match state {
+        MigrationState::Plaintext => {
+            audit.append(
+                AuditAction::MigrationBlocked,
+                "stage=startup; reason=plaintext_store",
+            )?;
+            return Err(StartupError::PlaintextStore);
+        }
+        MigrationState::Missing => reject_sidecars_for_new_store(&database_path)?,
+        MigrationState::Encrypted => {}
+        MigrationState::PlaintextWithTemp
+        | MigrationState::EncryptedWithOld
+        | MigrationState::InterruptedSwap
+        | MigrationState::RecoveryRequired => return Err(StartupError::MigrationIncomplete),
+    }
+
+    let key = resolve_database_key(
+        data_dir,
+        state == MigrationState::Encrypted,
+        audit,
+        provided_store,
+        "startup",
+    )?;
+    let database = match Database::open_encrypted(&database_path, &key) {
+        Ok(database) => database,
+        Err(StorageError::Unreadable) => {
+            return key_failure_at(
+                audit,
+                "startup",
+                "storage_unreadable",
+                StartupError::Storage(StorageError::Unreadable),
+            );
+        }
+        Err(error) => return Err(StartupError::Storage(error)),
+    };
+    let schema = database.schema_version()?;
+    audit.append(AuditAction::StorageOpened, &format!("schema={schema}"))?;
+    let store = SqliteStore::new_encrypted(&database_path, &key);
+    Ok((database, store))
+}
+
+fn resolve_database_key(
+    data_dir: &Path,
+    encrypted: bool,
+    audit: &AuditLog,
+    provided_store: Option<&dyn SecretStore>,
+    stage: &str,
+) -> Result<DatabaseKey, StartupError> {
+    let key_id_path = data_dir.join(STORAGE_KEY_ID_FILE_NAME);
+    let key_id = resolve_key_identifier(&key_id_path, encrypted, audit, stage)?;
+    let secret_id = key_id.secret_id();
+
+    let default_store;
+    let secret_store: &dyn SecretStore = match provided_store {
+        Some(store) => store,
+        None => match open_default_secret_store() {
+            Ok(store) => {
+                default_store = store;
+                default_store.as_ref()
+            }
+            Err(error) => {
+                return key_failure_at(
+                    audit,
+                    stage,
+                    secret_store_reason(&error),
+                    map_secret_store_error(&error),
+                );
+            }
+        },
+    };
+
+    match secret_store.get(&secret_id) {
+        Ok(Some(value)) => match DatabaseKey::decode(&value) {
+            Ok(key) => Ok(key),
+            Err(_) => key_failure_at(audit, stage, "key_invalid", StartupError::KeyInvalid),
+        },
+        Ok(None) if encrypted => {
+            key_failure_at(audit, stage, "key_missing", StartupError::KeyMissing)
+        }
+        Ok(None) => {
+            let key = match DatabaseKey::generate() {
+                Ok(key) => key,
+                Err(_) => {
+                    return key_failure_at(
+                        audit,
+                        stage,
+                        "key_generation_failed",
+                        StartupError::KeyGeneration,
+                    );
+                }
+            };
+            if let Err(error) = secret_store.set(&secret_id, &key.encode()) {
+                return key_failure_at(
+                    audit,
+                    stage,
+                    secret_store_reason(&error),
+                    map_secret_store_error(&error),
+                );
+            }
+            Ok(key)
+        }
+        Err(error) => key_failure_at(
+            audit,
+            stage,
+            secret_store_reason(&error),
+            map_secret_store_error(&error),
+        ),
+    }
+}
+
+fn reject_sidecars_for_new_store(path: &Path) -> Result<(), StartupError> {
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(suffix);
+        match fs::symlink_metadata(PathBuf::from(name)) {
+            Ok(_) => return Err(StartupError::Storage(StorageError::Unreadable)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(StartupError::Storage(StorageError::IoFailed)),
+        }
+    }
+    Ok(())
+}
+
+fn resolve_key_identifier(
+    key_id_path: &Path,
+    encrypted: bool,
+    audit: &AuditLog,
+    stage: &str,
+) -> Result<StorageKeyId, StartupError> {
+    match read_storage_key_id(key_id_path) {
+        Ok(Some(key_id)) => Ok(key_id),
+        Ok(None) if encrypted => key_failure_at(
+            audit,
+            stage,
+            "key_identifier_missing",
+            StartupError::KeyIdentifierMissing,
+        ),
+        Ok(None) => match StorageKeyId::generate() {
+            Ok(key_id) => match create_storage_key_id(key_id_path, &key_id) {
+                Ok(()) => Ok(key_id),
+                Err(_) => match read_storage_key_id(key_id_path) {
+                    Ok(Some(key_id)) => Ok(key_id),
+                    _ => key_failure_at(
+                        audit,
+                        stage,
+                        "key_identifier_invalid",
+                        StartupError::KeyIdentifierInvalid,
+                    ),
+                },
+            },
+            Err(KeyError::GenerationFailed) => key_failure_at(
+                audit,
+                stage,
+                "key_generation_failed",
+                StartupError::KeyGeneration,
+            ),
+            Err(_) => key_failure_at(
+                audit,
+                stage,
+                "key_identifier_invalid",
+                StartupError::KeyIdentifierInvalid,
+            ),
+        },
+        Err(_) => key_failure_at(
+            audit,
+            stage,
+            "key_identifier_invalid",
+            StartupError::KeyIdentifierInvalid,
+        ),
+    }
+}
+
+fn key_failure_at<T>(
+    audit: &AuditLog,
+    stage: &str,
+    reason: &str,
+    error: StartupError,
+) -> Result<T, StartupError> {
+    audit.append(
+        AuditAction::KeyFailure,
+        &format!("stage={stage}; reason={reason}"),
+    )?;
+    Err(error)
+}
+
+fn map_secret_store_error(error: &SecretStoreError) -> StartupError {
+    match error {
+        SecretStoreError::Unavailable(_) => StartupError::KeyStoreUnavailable,
+        SecretStoreError::Denied(_) => StartupError::KeyStoreDenied,
+        SecretStoreError::InvalidId | SecretStoreError::Backend(_) => StartupError::KeyStoreFailed,
+    }
+}
+
+fn secret_store_reason(error: &SecretStoreError) -> &'static str {
+    match error {
+        SecretStoreError::Unavailable(_) => "credential_store_unavailable",
+        SecretStoreError::Denied(_) => "credential_store_denied",
+        SecretStoreError::InvalidId => "credential_id_invalid",
+        SecretStoreError::Backend(_) => "credential_store_failed",
     }
 }
 
@@ -288,10 +584,18 @@ fn platform_data_dir_for(
 #[cfg(test)]
 mod tests {
     use super::{App, AppConfig, NewMessage, StartupError, StorageAccessError};
-    use aethermail_security::{AuditAction, Capability, Decision, PolicyEngine, RuntimeMode};
+    use aethermail_security::{
+        AuditAction, Capability, DatabaseKey, Decision, MemorySecretStore, PolicyEngine,
+        RuntimeMode, STORAGE_KEY_ID_FILE_NAME, SecretStore, SecretStoreError, SecretValue,
+        read_storage_key_id,
+    };
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::sync::OnceLock;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    use aethermail_security::KeyError;
+    use aethermail_storage::StorageError;
 
     struct TestDir(PathBuf);
 
@@ -384,11 +688,19 @@ mod tests {
         );
     }
 
+    fn test_store() -> &'static MemorySecretStore {
+        static STORE: OnceLock<MemorySecretStore> = OnceLock::new();
+        STORE.get_or_init(MemorySecretStore::new)
+    }
+
     fn start_app(dir: &TestDir, safe_mode: bool) -> App {
-        App::start(AppConfig {
-            safe_mode,
-            data_dir: Some(dir.path().to_path_buf()),
-        })
+        App::start_with_secret_store(
+            AppConfig {
+                safe_mode,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            test_store(),
+        )
         .expect("start app")
     }
 
@@ -453,10 +765,13 @@ mod tests {
         fs::create_dir_all(dir.path()).expect("create data directory");
         fs::create_dir(dir.path().join("aethermail.sqlite")).expect("create invalid database path");
 
-        let result = App::start(AppConfig {
-            safe_mode: false,
-            data_dir: Some(dir.path().to_path_buf()),
-        });
+        let result = App::start_with_secret_store(
+            AppConfig {
+                safe_mode: false,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            test_store(),
+        );
         assert!(matches!(result, Err(StartupError::Storage(_))));
 
         let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit log");
@@ -651,6 +966,293 @@ mod tests {
             events
                 .iter()
                 .any(|event| event.detail == "operation=delete; account=account-1; message=b1")
+        );
+    }
+    fn storage_files(dir: &TestDir) -> Vec<(String, Vec<u8>)> {
+        let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(dir.path())
+            .expect("list data directory")
+            .filter_map(|entry| {
+                let entry = entry.expect("entry");
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.starts_with("aethermail.sqlite") || name == STORAGE_KEY_ID_FILE_NAME {
+                    Some((name, fs::read(entry.path()).expect("read data file")))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        files.sort_by(|left, right| left.0.cmp(&right.0));
+        files
+    }
+
+    fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+        haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+    }
+
+    fn start_with_store(dir: &TestDir, store: &MemorySecretStore) -> Result<App, StartupError> {
+        App::start_with_secret_store(
+            AppConfig {
+                safe_mode: false,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            store,
+        )
+    }
+
+    #[test]
+    fn first_start_creates_encrypted_database_key_and_identifier() {
+        let dir = TestDir::new("encrypted-first");
+        let store = MemorySecretStore::new();
+        let app = start_with_store(&dir, &store).expect("start app");
+        assert_eq!(app.mode(), RuntimeMode::Standard);
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id exists");
+        assert!(key_id.encode().starts_with("v1:"));
+        let secret = store
+            .get(&key_id.secret_id())
+            .expect("read key")
+            .expect("key exists");
+        let key = DatabaseKey::decode(&secret).expect("valid key format");
+        assert_eq!(key.expose_for_storage().len(), 32);
+
+        let database_bytes = fs::read(dir.path().join("aethermail.sqlite")).expect("read db");
+        assert!(database_bytes.len() > 4096);
+        assert!(!contains(&database_bytes, b"SQLite format 3\0"));
+        for file in storage_files(&dir) {
+            assert!(!contains(&file.1, b"SQLite format 3\0"));
+            assert!(!contains(&file.1, secret.expose().as_bytes()));
+        }
+        let events = app.audit().tail(10).expect("read audit");
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[1].action, AuditAction::StorageOpened);
+        assert_eq!(events[1].detail, "schema=2");
+    }
+
+    #[test]
+    fn restart_reuses_key_and_keeps_encrypted_message_content() {
+        let dir = TestDir::new("encrypted-restart");
+        let store = MemorySecretStore::new();
+        let mut new_message = message("m1", "account-1");
+        new_message.subject = "persisted secret subject".to_owned();
+        new_message.body = "persisted secret body".to_owned();
+        {
+            let app = start_with_store(&dir, &store).expect("start app");
+            app.insert_message(&new_message).expect("insert message");
+        }
+        let bytes = fs::read(dir.path().join("aethermail.sqlite")).expect("read db");
+        assert!(!contains(&bytes, b"persisted secret subject"));
+        assert!(!contains(&bytes, b"persisted secret body"));
+        assert!(!contains(&bytes, b"SQLite format 3\0"));
+
+        let reopened = start_with_store(&dir, &store).expect("reopen app");
+        let stored = reopened
+            .get_message("account-1", "m1")
+            .expect("get message")
+            .expect("message");
+        assert_eq!(stored.subject, "persisted secret subject");
+        assert_eq!(stored.body, "persisted secret body");
+    }
+
+    #[test]
+    fn missing_key_fails_closed_and_does_not_replace_the_key() {
+        let dir = TestDir::new("missing-key");
+        let store = MemorySecretStore::new();
+        start_with_store(&dir, &store).expect("start app");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id exists");
+        store.delete(&key_id.secret_id()).expect("delete key");
+        let before = storage_files(&dir);
+
+        let error = start_with_store(&dir, &store).expect_err("missing key must fail");
+        assert!(matches!(error, StartupError::KeyMissing));
+        assert_eq!(
+            error.to_string(),
+            "database key is missing; restore the key or a backup"
+        );
+        assert!(store.get(&key_id.secret_id()).expect("read key").is_none());
+        assert_eq!(storage_files(&dir), before);
+
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("key_failure"));
+        assert!(audit.contains("reason=key_missing"));
+        assert!(!audit.contains(key_id.encode().as_str()));
+        assert!(!audit.contains(&key_id.encode()));
+    }
+
+    #[test]
+    fn missing_key_identifier_fails_closed_and_is_not_recreated() {
+        let dir = TestDir::new("missing-key-id");
+        let store = MemorySecretStore::new();
+        start_with_store(&dir, &store).expect("start app");
+        let key_id_path = dir.path().join(STORAGE_KEY_ID_FILE_NAME);
+        fs::remove_file(&key_id_path).expect("remove key id");
+        let before = storage_files(&dir);
+
+        let error = start_with_store(&dir, &store).expect_err("missing key id must fail");
+        assert!(matches!(error, StartupError::KeyIdentifierMissing));
+        assert!(!key_id_path.exists());
+        assert_eq!(storage_files(&dir), before);
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("reason=key_identifier_missing"));
+    }
+
+    #[test]
+    fn plaintext_database_is_rejected_without_changes() {
+        let dir = TestDir::new("plaintext-reject");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        let mut plaintext = b"SQLite format 3\0".to_vec();
+        plaintext.extend_from_slice(b"plaintext marker content");
+        fs::write(&path, &plaintext).expect("write plaintext db");
+        let store = MemorySecretStore::new();
+        let before = fs::read(&path).expect("read db");
+
+        let error = start_with_store(&dir, &store).expect_err("plaintext must fail");
+        assert!(matches!(error, StartupError::PlaintextStore));
+        assert!(error.to_string().contains("plaintext"));
+        assert_eq!(fs::read(&path).expect("read db"), before);
+        assert!(!dir.path().join(STORAGE_KEY_ID_FILE_NAME).exists());
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("migration_blocked"));
+        assert!(audit.contains("reason=plaintext_store"));
+    }
+
+    #[test]
+    fn wrong_key_fails_as_unreadable_without_changing_files() {
+        let dir = TestDir::new("wrong-core-key");
+        let store = MemorySecretStore::new();
+        start_with_store(&dir, &store).expect("start app");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id exists");
+        let other = DatabaseKey::from_fixed_bytes_for_tests([0x3c; 32]);
+        store
+            .set(&key_id.secret_id(), &other.encode())
+            .expect("replace with wrong key");
+        let before = storage_files(&dir);
+
+        let error = start_with_store(&dir, &store).expect_err("wrong key must fail");
+        assert!(matches!(
+            error,
+            StartupError::Storage(StorageError::Unreadable)
+        ));
+        assert_eq!(error.to_string(), "storage is unreadable");
+        assert_eq!(storage_files(&dir), before);
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("reason=storage_unreadable"));
+        assert!(!audit.contains(other.encode().expose()));
+    }
+
+    struct FailingStore(SecretStoreError);
+
+    impl SecretStore for FailingStore {
+        fn set(
+            &self,
+            _id: &aethermail_security::SecretId,
+            _value: &SecretValue,
+        ) -> Result<(), SecretStoreError> {
+            Err(self.0.clone())
+        }
+
+        fn get(
+            &self,
+            _id: &aethermail_security::SecretId,
+        ) -> Result<Option<SecretValue>, SecretStoreError> {
+            Err(self.0.clone())
+        }
+
+        fn delete(&self, _id: &aethermail_security::SecretId) -> Result<(), SecretStoreError> {
+            Err(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn unavailable_and_denied_credential_stores_fail_closed() {
+        for (error, expected, text) in [
+            (
+                SecretStoreError::Unavailable("no session bus".to_owned()),
+                StartupError::KeyStoreUnavailable,
+                "operating system credential store is unavailable",
+            ),
+            (
+                SecretStoreError::Denied("locked".to_owned()),
+                StartupError::KeyStoreDenied,
+                "operating system denied access to the credential store",
+            ),
+            (
+                SecretStoreError::Backend("internal detail".to_owned()),
+                StartupError::KeyStoreFailed,
+                "operating system credential store failed",
+            ),
+        ] {
+            let dir = TestDir::new("store-error");
+            let store = FailingStore(error);
+            let result = App::start_with_secret_store(
+                AppConfig {
+                    safe_mode: false,
+                    data_dir: Some(dir.path().to_path_buf()),
+                },
+                &store,
+            );
+            let error = result.expect_err("credential store failure must stop startup");
+            assert_eq!(error.to_string(), text);
+            assert!(std::error::Error::source(&error).is_none());
+            match expected {
+                StartupError::KeyStoreUnavailable => {
+                    assert!(matches!(error, StartupError::KeyStoreUnavailable));
+                }
+                StartupError::KeyStoreDenied => {
+                    assert!(matches!(error, StartupError::KeyStoreDenied));
+                }
+                _ => assert!(matches!(error, StartupError::KeyStoreFailed)),
+            }
+            assert!(!dir.path().join("aethermail.sqlite").exists());
+            let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+            assert!(audit.contains("key_failure"));
+            assert!(!audit.contains("no session bus"));
+            assert!(!audit.contains("internal detail"));
+        }
+    }
+
+    #[test]
+    fn safe_mode_does_not_create_key_metadata_or_call_the_store() {
+        let dir = TestDir::new("safe-no-key");
+        let store = FailingStore(SecretStoreError::Unavailable(
+            "must not be called".to_owned(),
+        ));
+        let app = App::start_with_secret_store(
+            AppConfig {
+                safe_mode: true,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            &store,
+        )
+        .expect("safe mode start");
+        assert_eq!(app.mode(), RuntimeMode::Safe);
+        assert!(!dir.path().join(STORAGE_KEY_ID_FILE_NAME).exists());
+        assert!(!dir.path().join("aethermail.sqlite").exists());
+        assert!(!dir.path().join("storage.key-id").exists());
+    }
+
+    #[test]
+    fn key_errors_do_not_expose_key_material() {
+        let value = SecretValue::new(format!(
+            "v1:{}",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ));
+        let key = DatabaseKey::decode(&value).expect("decode");
+        assert_eq!(format!("{value:?}"), "SecretValue([REDACTED])");
+        assert!(!format!("{value:?}").contains("0123456789"));
+        assert!(!format!("{:?}", key.encode()).contains("0123456789"));
+        assert_eq!(key.expose_for_storage().len(), 32);
+        assert_eq!(
+            KeyError::InvalidFormat.to_string(),
+            "database key storage format is invalid"
         );
     }
 }

@@ -2,7 +2,7 @@
 
 - [Architecture](architecture.md): shared Rust core strategy, crate boundaries and future platform targets.
 - [Architecture overview](architecture/overview.md): frozen layers, repository layout and startup order.
-- [Storage](storage.md): local SQLite schema, migrations, error handling and recovery.
+- [Storage](storage.md): local SQLite schema, plaintext migration, key handling, error handling and limits.
 - [Search](search.md): local FTS5 search design, limits and safety.
 - [Terminal UI](terminal-ui.md): layouts, keys, compose, search, lifecycle and platform limits.
 - [Threat model](threat-model.md): Phase 2 threats, current controls and gaps.

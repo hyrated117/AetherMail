@@ -30,12 +30,20 @@ impl TestDir {
 impl Drop for TestDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
+        let _ = fs::remove_file(test_key_file(&self.0));
     }
+}
+
+fn test_key_file(data_dir: &Path) -> PathBuf {
+    let mut value = data_dir.as_os_str().to_os_string();
+    value.push(".test-keyring.json");
+    PathBuf::from(value)
 }
 
 fn run(data_dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_aethermail"))
         .env("AETHERMAIL_DATA_DIR", data_dir)
+        .env("AETHERMAIL_TEST_KEY_FILE", test_key_file(data_dir))
         .args(args)
         .output()
         .expect("run aethermail")
@@ -44,6 +52,7 @@ fn run(data_dir: &Path, args: &[&str]) -> Output {
 fn run_with_input(data_dir: &Path, args: &[&str], input: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_aethermail"))
         .env("AETHERMAIL_DATA_DIR", data_dir)
+        .env("AETHERMAIL_TEST_KEY_FILE", test_key_file(data_dir))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -107,7 +116,9 @@ fn status_reports_the_foundation_state() {
     assert!(text.contains("Mode: standard"));
     assert!(text.contains("Allowed capabilities: mail.sync, mail.send"));
     assert!(text.contains("Denied capabilities: ai.local, ai.cloud, plugins, telemetry"));
-    assert!(text.contains("Secret store: OS backend exists; not wired into startup or CLI yet"));
+    assert!(text.contains(
+        "Secret store: OS credential store; holds the database key for encrypted local storage"
+    ));
     assert!(dir.path().join("audit.jsonl").is_file());
 }
 
@@ -414,4 +425,160 @@ fn storage_output_escapes_terminal_control_characters() {
     let events = stdout(&audit);
     assert!(!events.contains('\u{1b}'));
     assert!(events.contains("folder=INBOX\\u{1b}[31m"));
+}
+
+const SCHEMA_V1: &str = include_str!("../../storage/migrations/0001_create_messages.sql");
+
+fn create_plaintext_database(data_dir: &Path) {
+    fs::create_dir_all(data_dir).expect("create data dir");
+    let path = data_dir.join("aethermail.sqlite");
+    let connection = rusqlite::Connection::open(&path).expect("open plaintext");
+    connection
+        .pragma_update(None, "journal_mode", "WAL")
+        .expect("set WAL");
+    connection
+        .execute_batch(SCHEMA_V1)
+        .expect("apply schema v1");
+    connection
+        .pragma_update(None, "user_version", 1)
+        .expect("set schema version");
+    connection
+        .execute_batch(
+            "INSERT INTO messages
+             (id, account_id, folder, remote_uid, subject, sender, recipients, body, received_at, is_read, created_at)
+             VALUES
+             ('m1', 'account-1', 'INBOX', 'uid-1', 'Invoice for December', 'sender@example.com', 'to@example.com', 'Please pay the invoice.', '2026-12-01T10:00:00Z', 0, '2026-12-01T10:00:01.000Z'),
+             ('m2', 'account-2', 'Sent', NULL, 'Release checklist', 'me@example.com', 'team@example.com', 'Ship the release.', '2026-12-02T10:00:00Z', 1, '2026-12-02T10:00:01.000Z');",
+        )
+        .expect("seed plaintext messages");
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+#[test]
+fn storage_command_rejects_plaintext_until_confirmed_migration_runs() {
+    let dir = TestDir::new("migrate-confirm");
+    create_plaintext_database(dir.path());
+    let path = dir.path().join("aethermail.sqlite");
+    let before = fs::read(&path).expect("read plaintext");
+
+    let blocked = run(dir.path(), &["status"]);
+    assert!(!blocked.status.success());
+    assert!(stderr(&blocked).contains("run 'aethermail storage migrate --confirm' to encrypt it"));
+
+    let preview = run(dir.path(), &["storage", "migrate"]);
+    assert_success(&preview);
+    let text = stdout(&preview);
+    assert!(text.contains("Plaintext database migration preview"));
+    assert!(text.contains("Schema version: 1"));
+    assert!(text.contains("Messages: 2"));
+    assert!(text.contains("account-1 / INBOX: 1"));
+    assert!(text.contains("account-2 / Sent: 1"));
+    assert!(text.contains("Warning: the database key is stored only in the OS credential store."));
+    assert!(
+        text.contains("Warning: deleting old plaintext files does not guarantee physical erasure")
+    );
+    assert!(text.contains("No changes made."));
+    assert_eq!(fs::read(&path).expect("read plaintext"), before);
+    assert!(!dir.path().join("storage.key-id").exists());
+    assert!(!dir.path().join("storage.lock").exists());
+    assert!(!test_key_file(dir.path()).exists());
+
+    let migrate = run(dir.path(), &["storage", "migrate", "--confirm"]);
+    assert_success(&migrate);
+    let result = stdout(&migrate);
+    assert!(result.contains("Migration complete."));
+    assert!(result.contains("Schema version: 2"));
+    assert!(result.contains("Messages: 2"));
+    assert!(!dir.path().join("aethermail.sqlite.plaintext-old").exists());
+    assert!(!dir.path().join("aethermail.sqlite.encrypt-tmp").exists());
+    assert!(dir.path().join("storage.key-id").is_file());
+    assert!(test_key_file(dir.path()).is_file());
+    let encrypted = fs::read(&path).expect("read encrypted");
+    assert!(!contains(&encrypted, b"SQLite format 3\0"));
+    assert!(!contains(&encrypted, b"Please pay the invoice."));
+    assert!(!contains(&encrypted, b"Invoice for December"));
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+    let search = run(dir.path(), &["storage", "search", "account-1", "invoice"]);
+    assert_success(&search);
+    assert!(stdout(&search).contains("m1"));
+    let status = run(dir.path(), &["status"]);
+    assert_success(&status);
+
+    let audit = run(dir.path(), &["audit", "--limit", "50"]);
+    assert_success(&audit);
+    let events = stdout(&audit);
+    assert!(events.contains("migration_started"));
+    assert!(events.contains("migration_completed"));
+    assert!(events.contains("format_version=1; schema=2; messages=2; accounts=0; folders=0; drafts=0; preferences=0; attachments=0"));
+    assert!(!events.contains("Please pay the invoice."));
+    assert!(!events.contains("Invoice for December"));
+
+    let missing = run(dir.path(), &["storage", "migrate"]);
+    assert!(!missing.status.success());
+    assert!(stderr(&missing).contains("no plaintext database needs migration"));
+}
+
+#[test]
+fn migration_in_safe_mode_is_denied_without_touching_plaintext_or_key_files() {
+    let dir = TestDir::new("migrate-safe");
+    create_plaintext_database(dir.path());
+    let path = dir.path().join("aethermail.sqlite");
+    let before = fs::read(&path).expect("read plaintext");
+
+    let preview = run(dir.path(), &["--safe-mode", "storage", "migrate"]);
+    assert!(!preview.status.success());
+    assert!(
+        stderr(&preview)
+            .contains("storage access denied by policy: operation=migrate; capability=mail.sync")
+    );
+    let confirmed = run(
+        dir.path(),
+        &["--safe-mode", "storage", "migrate", "--confirm"],
+    );
+    assert!(!confirmed.status.success());
+    assert!(
+        stderr(&confirmed)
+            .contains("storage access denied by policy: operation=migrate; capability=mail.sync")
+    );
+    assert_eq!(fs::read(&path).expect("read plaintext"), before);
+    assert!(!dir.path().join("storage.key-id").exists());
+    assert!(!dir.path().join("storage.lock").exists());
+    assert!(!test_key_file(dir.path()).exists());
+    let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+    assert!(audit.contains("operation=migrate; capability=mail.sync; mode=safe_mode"));
+    assert!(!audit.contains("migration_started"));
+}
+
+#[test]
+fn failed_cli_migration_leaves_plaintext_active_and_audited() {
+    let dir = TestDir::new("migrate-fail");
+    create_plaintext_database(dir.path());
+    let path = dir.path().join("aethermail.sqlite");
+    {
+        let connection = rusqlite::Connection::open(&path).expect("open plaintext");
+        connection
+            .execute_batch("CREATE TABLE unknown_table (id TEXT PRIMARY KEY);")
+            .expect("add unknown table");
+    }
+    let before = fs::read(&path).expect("read plaintext");
+
+    let migrate = run(dir.path(), &["storage", "migrate", "--confirm"]);
+    assert!(!migrate.status.success());
+    assert!(stderr(&migrate).contains("plaintext storage is not valid for migration"));
+    assert_eq!(fs::read(&path).expect("read plaintext"), before);
+    assert!(!dir.path().join("aethermail.sqlite.encrypt-tmp").exists());
+    assert!(!dir.path().join("aethermail.sqlite.plaintext-old").exists());
+    assert!(dir.path().join("storage.lock").exists());
+    let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+    assert!(audit.contains("migration_failed"));
+    assert!(audit.contains("reason=migration_source_invalid"));
+    assert!(!audit.contains("Please pay the invoice."));
 }

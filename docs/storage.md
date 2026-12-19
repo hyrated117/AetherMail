@@ -1,6 +1,6 @@
 # Local Storage
 
-Status: Phase 2 implementation. The local database is plaintext SQLite. It is not encrypted. Do not store real mail in it.
+Status: Phase 2 implementation with encrypted local storage. The local database uses SQLCipher page encryption and a key in the operating-system credential store. Read the key handling and limits before you store any data.
 
 ## Location
 
@@ -14,29 +14,38 @@ Set `AETHERMAIL_DATA_DIR` to override the directory. Tests use temporary directo
 
 Files in the directory:
 
-- `aethermail.sqlite`: main database file.
-- `aethermail.sqlite-wal`, `aethermail.sqlite-shm`, `aethermail.sqlite-journal`: SQLite sidecar files.
-- `audit.jsonl`: append-only local audit log.
+- `aethermail.sqlite`: encrypted SQLCipher database file.
+- `aethermail.sqlite-wal`, `aethermail.sqlite-shm`, `aethermail.sqlite-journal`: SQLite sidecar files. Database pages and WAL frames are encrypted. The `-shm` file is a transient WAL index with private permissions.
+- `storage.key-id`: non-secret key identifier for this data directory.
+- `storage.lock`: empty lock file for shared normal sessions and exclusive migration. The OS releases the lock when a process exits; the file stays in place.
+- `audit.jsonl`: append-only local audit log. It is not encrypted.
 
-On Unix (Linux and macOS), the database and sidecar files are checked and set to mode `0600` before use. Symbolic links and non-regular files are rejected. On Windows these mode calls are no-ops; the directory access control list applies. This protects file permissions only; it does not encrypt content. Platform path rules have unit tests for Linux, macOS and Windows, but the app has only been run on Linux.
+On Unix (Linux and macOS), the database, sidecar, key identifier and lock files are checked and set to mode `0600` before use. Symbolic links and non-regular files are rejected. On Windows these mode calls are no-ops; the directory access control list applies. File permissions are an extra layer; SQLCipher encrypts database content. Platform path rules have unit tests for Linux, macOS and Windows, but the app has only been run on Linux.
 
 ## Layers
 
 - `aethermail-storage` owns SQLite access. It uses `rusqlite` for the Phase 1 synchronous repository and `sqlx` with Tokio for Phase 2 asynchronous repositories. Both use the same `aethermail.sqlite` file.
 - `aethermail-core` is the only crate that depends on `aethermail-storage`. A workspace test enforces this boundary.
 - `aethermail-app` calls storage only through `App` async methods. Every async method calls `authorize_phase2`: it checks the `mail.sync` capability in the policy engine and appends an audit event before it touches SQL.
-- Safe mode denies `mail.sync`. The TUI then shows an empty state and never opens the database.
+- Safe mode denies `mail.sync`. The TUI then shows an empty state and never opens the database. Safe mode also does not read the key identifier, call the credential store or create key files.
 
-## SQLx connection settings
+## SQLCipher and SQLx connection settings
 
-`SqliteStore` creates a lazy pool with one connection and these settings:
+Every file connection requires a key and uses the bundled SQLCipher build (`rusqlite` feature `bundled-sqlcipher-vendored-openssl`, SQLCipher 4.20.0 community, OpenSSL 3.6.3). `SqliteStore` creates a lazy pool with one connection. Both `rusqlite` and SQLx connections apply:
 
+- `PRAGMA cipher_log_level = NONE` before the key is set.
+- `PRAGMA temp_store = MEMORY` so temporary sorts and FTS5 data stay in memory.
+- Raw 256-bit key via `x'<64 hex>'` BLOB key syntax.
+- `PRAGMA cipher_page_size = 4096`.
+- `PRAGMA cipher_use_hmac = ON`.
+- `PRAGMA cipher_plaintext_header_size = 0`.
+- `PRAGMA cipher_hmac_algorithm = HMAC_SHA512`.
+- `PRAGMA cipher_kdf_algorithm = PBKDF2_HMAC_SHA512`.
+- `PRAGMA kdf_iter = 256000`.
 - `PRAGMA foreign_keys = ON`.
-- WAL journal mode.
-- Five second busy timeout.
-- Schema check on first use: `PRAGMA user_version` must equal the latest migration version. Older or newer schemas return `SchemaMismatch` or `SchemaTooNew`.
+- WAL journal mode and a five second busy timeout.
 
-The database file is never deleted or replaced automatically. A missing file is created and migrated on startup. A corrupt file, invalid path, permission error or migration failure stops startup with an explicit error. There is no automatic recovery that destroys user data.
+A new database is built in a sibling temporary file `<database>.open-tmp` and renamed after the schema is created. A missing or zero-byte database with a sidecar or temporary file is rejected unchanged. An existing plaintext SQLite file is rejected without changes during normal startup. Use the explicit migration command below to encrypt it. Normal sessions hold a shared `storage.lock`; migration holds an exclusive lock. Startup never replaces or migrates a database automatically.
 
 ## Migrations
 
@@ -79,39 +88,88 @@ Demo data stays in the same local database as other accounts but uses a differen
 
 ## Errors and recovery
 
-Possible startup storage failures:
+Storage errors use fixed text. They do not contain keys, ciphertext, message content, search terms, file paths, raw SQLite text or raw OS text, and they expose no error source. Possible startup storage failures:
 
-- Invalid path or non-regular file: startup returns a storage error and does not modify the path.
-- Missing file: created and migrated.
-- Schema mismatch or newer schema: the async store refuses to open and reports a schema error. Do not downgrade or delete the file unless you have a backup.
-- Migration failure: the migration transaction rolls back. Startup stops.
-- Database lock: SQLx waits up to five seconds, then returns an error. Close other processes that use the file and retry.
-- Disk full or permission error: the write fails and returns an error. Free disk space or fix permissions, then retry.
-- Corrupt database: SQLite returns an error. Keep the file for diagnosis. If you choose to replace it, move the file to a backup path yourself and start again. The application does not replace it for you.
+- Invalid path or non-regular file: `storage path is invalid`; the path is not modified.
+- Missing file: created and migrated with a new key and key identifier.
+- Plaintext SQLite file: `local storage is plaintext; run 'aethermail storage migrate --confirm' to encrypt it`. The file is not changed by normal startup.
+- Wrong key, tampered file or unsupported format: `storage is unreadable`. Startup does not say which cause applied and does not change the file.
+- Missing key identifier for an existing database: `storage key identifier is missing for the encrypted database`. Startup does not create a new identifier.
+- Missing key in the credential store: `database key is missing; restore the key or a backup`. Startup does not generate a replacement key.
+- Invalid key or identifier format: a fixed key error. Startup does not replace either value.
+- Credential store unavailable, denied or failed: a fixed operating-system credential store error. There is no key-file, passphrase or plaintext fallback.
+- Schema mismatch or newer schema: a fixed schema error with only the two version numbers. Do not downgrade or delete the file unless you have a backup.
+- Schema migration failure: the schema migration transaction rolls back and reports only the migration version. Startup stops.
+- Migration command errors: `no plaintext database needs migration`, `plaintext storage is not valid for migration`, `storage migration needs recovery or has an unknown file state`, `storage migration did not complete; plaintext storage is still active`, or `encrypted storage is active, but plaintext cleanup failed; run migration again`. Each error uses fixed text with no paths or content.
+- Database lock: `storage is in use`. Close other processes that use the file and retry.
+- Disk full or permission error: `storage file operation failed`. Free disk space or fix permissions, then retry.
+- Corrupt database: `storage is unreadable`. Keep the file for diagnosis. The application does not replace it for you.
 
-To recover from bad preferences or configuration, start with `aethermail --safe-mode`. Safe mode ignores stored preferences, custom configuration and custom keybindings, and it does not open the database.
+To recover from bad preferences, configuration or an unavailable credential store, start with `aethermail --safe-mode`. Safe mode ignores stored preferences, custom configuration and custom keybindings, and it does not open the database or read the key.
 
-## Encryption limitation
+## Plaintext migration
 
-Encrypted storage is **not implemented**. SQLite writes plaintext content and metadata to disk. Anyone with file access and the same user permissions can read it. Do not store real mail, credentials or private data. Transport encryption, OAuth, PGP and attachment sandboxing also do not exist.
+Normal startup never migrates a plaintext database automatically. The explicit migration command is:
+
+```sh
+aethermail storage migrate
+aethermail storage migrate --confirm
+```
+
+- `aethermail storage migrate` prints a dry-run preview: schema version, row counts, and message counts by account and folder. It warns that the key is held only in the OS credential store and that deleting files does not guarantee physical erasure. It does not read the key, create `storage.key-id`, take `storage.lock` or change the database.
+- `aethermail storage migrate --confirm` is the explicit confirmation. It runs the same operation in standard mode under the `mail.sync` policy. Safe mode denies migration before any file or key access and records `storage_denied`.
+- The command takes the exclusive `storage.lock`. Another open normal session holds a shared lock and causes a fixed `storage is in use` error.
+- The plaintext source must be schema version 1 or 2 with the known table inventory. Unknown tables, views, triggers or columns fail closed without changes.
+- The source must pass `PRAGMA integrity_check`, `PRAGMA foreign_key_check`, FTS5 integrity check and `PRAGMA wal_checkpoint(TRUNCATE)`.
+- The migration builds `aethermail.sqlite.encrypt-tmp` with mode `0600` and a new or existing key, applies the current schema, and copies rows in one transaction through the known tables. FTS5 shadow tables are rebuilt by the existing message insert triggers, not copied by hand. It copies all columns, including `created_at`, `is_starred` for schema version 2, drafts, preferences and attachment metadata.
+- A fresh keyed connection verifies cipher settings, SQLite integrity, FTS5 integrity, schema version, counts and ordered row values against the source before the swap.
+- The swap renames the active plaintext file to `aethermail.sqlite.plaintext-old`, renames the temporary encrypted file to `aethermail.sqlite`, verifies the active encrypted file again, then deletes the old plaintext file and plaintext sidecars. Deletion does not guarantee physical erasure from backups, snapshots, SSDs or free space.
+- On failure before the swap, the plaintext database stays active and the temporary encrypted file is removed. Key identifier and key may remain for a safe retry.
+- Known interrupted states can be recovered: a temporary copy next to plaintext is removed and the migration retries; `plaintext-old` plus `encrypt-tmp` without an active file restores the plaintext file and reports that migration did not complete; an encrypted active file plus `plaintext-old` is verified with the key and then the old file is deleted, or the plaintext file is restored if verification fails. Any other file mix or symlinked artifact fails closed.
+- Audit events are `migration_started`, `migration_completed` and `migration_failed` with fixed format, schema and count fields only. Message content, subjects, keys and full paths never go to the audit log.
+
+## Encryption, key handling and limits
+
+### What is encrypted
+
+SQLCipher encrypts database pages, rollback journal pages and WAL frames. That covers messages, accounts, folders, drafts, preferences, attachment metadata, schema, indexes and FTS5 shadow tables. The default encrypted header is used (`cipher_plaintext_header_size = 0`), so the file does not contain the SQLite magic text. The transient `-shm` file does not hold page data.
+
+### Key handling
+
+- Each data directory gets one random 32-byte key from operating-system random bytes (`getrandom`) and one random 128-bit identifier.
+- The key identifier is stored in `storage.key-id` next to the database as `v1:<32 lowercase hex characters>`. It is not secret. It is created with create-new semantics, mode `0600` on Unix, and symlinks and non-regular files are rejected.
+- The key is stored in the operating-system credential store through `SecretStore`: macOS Keychain, Windows Credential Manager or Linux Secret Service, under service name `AetherMail AI`. The entry id is `storage.sqlite.<32 hex identifier>.key`. The stored value is `v1:<64 lowercase hex characters>`.
+- Startup in standard mode reads the key identifier and the key. If the database is missing, it creates the identifier and key when they are absent. If an encrypted database exists, a missing identifier or key stops startup without replacement.
+- Confirmed migration creates the identifier and key before changing data files when the plaintext database is active. Recovery of an encrypted active file requires the existing identifier and key. A preview does not read the key identifier, call the credential store or create key files.
+- The raw key goes to SQLCipher only through the safe `rusqlite::Connection::key` API as the 67-byte BLOB literal `x'<64 lowercase hex characters>'`. The key is not put in SQL text, logs, errors, debug output, audit details or message content. Keys use zeroizing memory wrappers where the code owns the buffer. SQLx copies the key pragma into its connection options, so that path does not guarantee zeroization of all copies.
+- Safe mode stops before the key identifier, credential store or database. Audit events record fixed reasons such as `key_missing` or `storage_unreadable`, never key values or identifiers.
+
+### Limits
+
+- **Migration is explicit and limited.** Normal startup never migrates automatically. Migration supports only the known schema version 1 and 2 inventories and fails closed on unknown tables, columns, views, triggers or corrupted plaintext. There is no downgrade or rollback after cleanup. The old plaintext file is deleted, but physical erasure is not guaranteed. Recovery states outside the documented table need manual recovery.
+- **Linux needs Secret Service.** Headless Linux, servers and containers without a D-Bus Secret Service session fail closed in standard mode. The CLI reports a fixed credential store error, and standard TUI startup stops. Production builds have no key-file or environment-variable key fallback. Tests use an in-memory store or, only with the `test-keys` Cargo feature, a test-only file store selected by `AETHERMAIL_TEST_KEY_FILE`; these tests do not skip when the OS credential store is unavailable. The production binary does not include that switch. The app was not run end to end with a real OS credential store here.
+- **Lost key means lost data.** There is no recovery phrase, key backup, key export or key rotation yet. If the credential entry is lost or the store is reset, the encrypted database cannot be opened. The OS credential store may back up or sync entries; the key is not guaranteed to be device-bound.
+- **No protection in a live session.** Encryption protects data at rest from someone who copies the database files without the key. It does not protect against malware, a keylogger, a compromised user account or OS, a compromised credential store, memory dumps, swap, hibernation or core dumps. SQLCipher memory locking is not enabled.
+- **The audit log is not encrypted.** `audit.jsonl` stays plaintext with restricted permissions. It holds no message content or search terms, but it can contain account and storage operation details.
+- **Outside this control:** exports, backups, copied files, mail on a provider server and transport encryption. This is not end-to-end encryption.
+- **Temporary storage uses memory only.** `temp_store = MEMORY` keeps sorts and FTS5 temporary data out of files. A large operation can fail if memory runs out; the database does not fall back to file temporary storage.
+- **One writer path at a time.** Normal sessions take a shared `storage.lock`; migration takes an exclusive lock. The OS releases locks on process exit. SQLite file locking still applies to individual connections. Do not edit database files by hand while a session runs.
+- **Native platform limits.** Storage encryption tests ran on Linux only in this workspace. macOS and Windows CI jobs are configured but were not run here. macOS Keychain and Windows Credential Manager behavior is covered by code and tests, not by a real run.
+- **Dependency size and build time.** The bundled SQLCipher and vendored OpenSSL build takes longer and produces a larger binary than plain SQLite. See `THIRD_PARTY_NOTICES.md` for licence notices.
 
 ## Tests
 
 ```sh
 cargo test -p aethermail-storage
-cargo test -p aethermail-core --test phase2
+cargo test -p aethermail-storage --test encryption
+cargo test -p aethermail-storage --test migration
+cargo test -p aethermail-core
+cargo test -p aethermail-app
 cargo test -p aethermail-storage --test performance -- --nocapture
 ```
 
-Storage tests use temporary databases and cover migrations, foreign keys, draft and preference persistence, restart, transaction rollback, indexing, injection resistance, invalid paths and the policy/audit guard.
+Storage tests use temporary databases with fixed test keys and cover migrations, foreign keys, draft and preference persistence, restart, transaction rollback, indexing, injection resistance, invalid paths and the policy/audit guard. Encryption tests inspect raw file bytes for markers and the SQLite magic text, check raw BLOB key handling against a 32-byte passphrase attempt, check pinned cipher settings, reject wrong keys and plaintext files without changes, and check fixed error output. Migration tests cover schema version 1 and 2 copies, counts, `created_at`, FTS5 search after migration, at-rest markers, unknown tables, corrupt sources, exclusive lock blocking, temporary-copy retry, interrupted swap restore and encrypted-plus-old cleanup. Core tests inject an in-memory secret store and cover key creation, reopen, missing key, missing identifier, wrong key, unavailable and denied credential stores, safe mode, migration preview, confirmed migration, fixed failure audit and cleanup recovery. CLI tests cover preview, required confirmation, safe mode denial, fixed errors and audit output. Real OS credential stores are never used in tests; CLI subprocess tests use the test-only key file enabled by `test-keys`.
 
 ## Measured smoke values
 
-One local debug run of the performance measurement test with 200 messages reported:
-
-- Insert 200 messages: about 55 ms total, about 0.28 ms each.
-- First FTS5 search (opens the SQLx pool): about 3.2 ms.
-- 100 bounded FTS5 searches (limit 50): about 183 ms total, about 1.8 ms each.
-- 100 bounded folder lists (limit 100): about 103 ms total, about 1.0 ms each.
-
-These are single debug-build smoke values on a temporary database. They are not guarantees or production benchmarks.
+See the output of `cargo test -p aethermail-storage --test performance -- --nocapture` on your machine for local debug-build values. Numbers are environment-specific smoke values, not performance guarantees or production benchmarks. SQLCipher page encryption adds work to every read and write.

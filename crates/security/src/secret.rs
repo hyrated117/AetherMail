@@ -4,8 +4,10 @@
 //! Contract and operating-system backend for local secret storage.
 //!
 //! [`OsSecretStore`] uses macOS Keychain, Windows Credential Manager or Linux
-//! Secret Service. No command or core startup calls it yet. Tests use an
-//! in-memory mock store and never touch the real OS credential store.
+//! Secret Service. Production startup uses it through
+//! [`open_default_secret_store`]. Tests use an in-memory mock store or, with
+//! the `test-keys` feature, a test-only file store and never touch the real OS
+//! credential store.
 
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -157,8 +159,8 @@ pub trait SecretStore: Send + Sync {
 /// Each secret is stored as one credential entry under the `AetherMail AI`
 /// service name. macOS uses Keychain, Windows uses Credential Manager and Linux
 /// uses Secret Service. Operations are serialized because some OS stores do not
-/// handle concurrent access to one entry reliably. No command or core startup
-/// wires this backend yet.
+/// handle concurrent access to one entry reliably. Production startup and
+/// confirmed migration use this backend through [`open_default_secret_store`].
 pub struct OsSecretStore {
     store: Arc<CredentialStore>,
     lock: Mutex<()>,
@@ -268,6 +270,170 @@ fn platform_store() -> Result<Arc<CredentialStore>, SecretStoreError> {
 )))]
 fn platform_store() -> Result<Arc<CredentialStore>, SecretStoreError> {
     Err(SecretStoreError::Unavailable(UNAVAILABLE_DETAIL.to_owned()))
+}
+
+/// In-memory secret store for tests.
+///
+/// This store is available only in tests and with the `test-keys` feature.
+/// It never touches the operating-system credential store.
+#[cfg(any(test, feature = "test-keys"))]
+#[derive(Default)]
+pub struct MemorySecretStore {
+    values: Mutex<std::collections::BTreeMap<String, SecretValue>>,
+}
+
+#[cfg(any(test, feature = "test-keys"))]
+impl MemorySecretStore {
+    /// Create an empty in-memory store.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+#[cfg(any(test, feature = "test-keys"))]
+impl SecretStore for MemorySecretStore {
+    fn set(&self, id: &SecretId, value: &SecretValue) -> Result<(), SecretStoreError> {
+        let mut values = self
+            .values
+            .lock()
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        values.insert(id.as_str().to_owned(), value.clone());
+        Ok(())
+    }
+
+    fn get(&self, id: &SecretId) -> Result<Option<SecretValue>, SecretStoreError> {
+        let values = self
+            .values
+            .lock()
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        Ok(values.get(id.as_str()).cloned())
+    }
+
+    fn delete(&self, id: &SecretId) -> Result<(), SecretStoreError> {
+        let mut values = self
+            .values
+            .lock()
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        values.remove(id.as_str());
+        Ok(())
+    }
+}
+
+/// Test-only environment variable that selects the file-backed test secret
+/// store when the `test-keys` feature is enabled.
+#[cfg(feature = "test-keys")]
+pub const TEST_SECRET_STORE_ENV: &str = "AETHERMAIL_TEST_KEY_FILE";
+
+/// Test-only file-backed secret store for subprocess tests.
+///
+/// This store exists only with the `test-keys` feature. It writes test keys
+/// to a plain file selected by [`TEST_SECRET_STORE_ENV`]. Production builds do
+/// not contain this type or the environment switch.
+#[cfg(feature = "test-keys")]
+pub struct FileSecretStore {
+    path: std::path::PathBuf,
+    lock: Mutex<()>,
+}
+
+#[cfg(feature = "test-keys")]
+impl FileSecretStore {
+    /// Create a test store backed by one file. The parent directory must exist.
+    pub fn new(path: impl Into<std::path::PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            lock: Mutex::new(()),
+        }
+    }
+
+    fn read_values(&self) -> Result<std::collections::BTreeMap<String, String>, SecretStoreError> {
+        use std::io::ErrorKind;
+        let bytes = match std::fs::read(&self.path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                return Ok(std::collections::BTreeMap::new());
+            }
+            Err(_) => return Err(SecretStoreError::Backend(BACKEND_DETAIL.to_owned())),
+        };
+        serde_json::from_slice(&bytes)
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))
+    }
+
+    fn write_values(
+        &self,
+        values: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), SecretStoreError> {
+        use std::io::Write;
+        let text = serde_json::to_vec(values)
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&self.path)
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        file.write_all(&text)
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        file.sync_all()
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "test-keys")]
+impl SecretStore for FileSecretStore {
+    fn set(&self, id: &SecretId, value: &SecretValue) -> Result<(), SecretStoreError> {
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let mut values = self.read_values()?;
+        values.insert(id.as_str().to_owned(), value.expose().to_owned());
+        self.write_values(&values)
+    }
+
+    fn get(&self, id: &SecretId) -> Result<Option<SecretValue>, SecretStoreError> {
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let values = self.read_values()?;
+        Ok(values
+            .get(id.as_str())
+            .map(|value| SecretValue::new(value.clone())))
+    }
+
+    fn delete(&self, id: &SecretId) -> Result<(), SecretStoreError> {
+        let _guard = self
+            .lock
+            .lock()
+            .map_err(|_| SecretStoreError::Backend(BACKEND_DETAIL.to_owned()))?;
+        let mut values = self.read_values()?;
+        values.remove(id.as_str());
+        self.write_values(&values)
+    }
+}
+
+/// Open the default secret store for production.
+///
+/// Without the `test-keys` feature this is always [`OsSecretStore`]. Test
+/// builds compiled with `test-keys` can select [`FileSecretStore`] with
+/// [`TEST_SECRET_STORE_ENV`]. If the variable is absent, the OS store is used.
+pub fn open_default_secret_store() -> Result<Box<dyn SecretStore>, SecretStoreError> {
+    #[cfg(feature = "test-keys")]
+    {
+        if let Some(path) =
+            std::env::var_os(TEST_SECRET_STORE_ENV).filter(|value| !value.is_empty())
+        {
+            let store = FileSecretStore::new(std::path::PathBuf::from(path));
+            return Ok(Box::new(store));
+        }
+    }
+    let store = OsSecretStore::new()?;
+    Ok(Box::new(store))
 }
 
 #[cfg(test)]

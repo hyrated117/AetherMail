@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aethermail_core::{App, AppConfig, DraftRecord, StorageAccessError};
-use aethermail_security::AuditAction;
+use aethermail_security::{AuditAction, MemorySecretStore};
 
 struct TempDir(PathBuf);
 
@@ -40,10 +40,14 @@ impl Drop for TempDir {
 }
 
 fn start(dir: &TempDir, safe_mode: bool) -> App {
-    App::start(AppConfig {
-        safe_mode,
-        data_dir: Some(dir.path().to_path_buf()),
-    })
+    let store = MemorySecretStore::new();
+    App::start_with_secret_store(
+        AppConfig {
+            safe_mode,
+            data_dir: Some(dir.path().to_path_buf()),
+        },
+        &store,
+    )
     .expect("start app")
 }
 

@@ -8,10 +8,10 @@ A layer existing in this layout does not mean it has code. The exact status of s
 
 | Path | Layer | Status |
 | ---- | ----- | ------ |
-| `crates/app/` | CLI parsing, startup bootstrap, logging and keymap configuration | Started: package `aethermail-app` builds the `aethermail` binary with `status`, `policy`, `audit`, `storage` and `mock-mailbox` commands; no TUI yet |
+| `crates/app/` | CLI parsing, startup bootstrap, logging and keymap configuration | Started: package `aethermail-app` builds the `aethermail` binary with TUI startup plus `status`, `policy`, `audit`, `storage`, `storage migrate` and `mock-mailbox` commands |
 | `crates/core/` | Rust application core and startup | Started: domain models, pure reducer, validated configuration, startup, mode, policy, audit and guarded storage API |
-| `crates/security/` | Capabilities, policy, audit, secret-store contract and future security controls | Started: explicit permissions, built-in policy, local audit, secret-store trait and OS credential store backend (not wired), baseline prompt-firewall and attachment-policy interfaces, redaction |
-| `crates/storage/` | Local SQLite state, cache, outbox and FTS5 index | Started: SQLite migrations, message repository, FTS5 search, account-scoped access and paginated folder listing. The core guard opens it in standard mode and the `aethermail-app` CLI `storage` commands use the guard. No sync, outbox or encryption. |
+| `crates/security/` | Capabilities, policy, audit, secret-store contract and future security controls | Started: explicit permissions, built-in policy, local audit, secret-store trait and OS credential store backend wired to storage startup and confirmed migration, baseline prompt-firewall and attachment-policy interfaces, redaction |
+| `crates/storage/` | Local SQLite state, cache, outbox and FTS5 index | Started: SQLCipher encrypted SQLite storage, migrations, message and Phase 2 repositories, FTS5 search, account-scoped access, paginated folder listing, `storage.lock` and explicit verified plaintext migration. The core guard opens it in standard mode and the `aethermail-app` CLI `storage` commands use the guard. No sync or outbox. |
 | `crates/keymap/` | Parsed key strokes and sequences, scope inheritance and validation | Started: parsed strokes and sequences, trie validation, duplicate and prefix checks, reserved keys and factory shortcuts |
 | `crates/ui/` | Terminal-independent, localised view models | Started: localized view models; no Ratatui screen in Phase 1 |
 | `crates/mail/` | IMAP, SMTP, Gmail, Microsoft 365 and OAuth2 | Interface and deterministic fictional mock mailbox only; no network, OAuth or real account access |
@@ -52,4 +52,4 @@ The Phase 1 application in `crates/app` performs these steps in order:
 
 The `aethermail-app` CLI does not call the `crates/storage` crate directly. The `storage` commands call only the core API. The core storage guard opens the database only after policy and audit. Every storage read and write checks `mail.sync` and writes an audit event before it runs.
 
-The target startup flow adds secret-storage wiring, a database integrity check, mail sync, prompt-firewall enforcement and terminal UI startup between these steps. Those stages do not exist yet and are not added as empty placeholders. Audit stays before storage so storage startup failures can be recorded.
+Standard startup uses the OS credential store for the database key, verifies the encrypted database and fails closed on plaintext files, missing keys or migration artifacts. Explicit plaintext migration runs through the core migration API before application startup and is denied in safe mode. Mail sync and prompt-firewall enforcement do not exist yet and are not added as empty placeholders. Audit stays before storage so storage startup failures can be recorded.

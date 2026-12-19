@@ -26,6 +26,37 @@ pub struct Started {
     pub config: ApplicationConfig,
 }
 
+fn load_mode_policy(
+    safe_mode: bool,
+    config_path: Option<&Path>,
+) -> Result<(ApplicationConfig, RuntimeMode, PolicyEngine), Box<dyn Error>> {
+    let config = ApplicationConfig::load(safe_mode, config_path)?;
+    let mode = if safe_mode {
+        RuntimeMode::Safe
+    } else {
+        RuntimeMode::Standard
+    };
+    let policy = PolicyEngine::with_settings(mode, config.effective_security(safe_mode));
+    Ok((config, mode, policy))
+}
+
+/// Prepare configuration and policy for the explicit migration command without
+/// opening storage or constructing the application core.
+pub fn migration_context(
+    safe_mode: bool,
+    config_path: Option<&Path>,
+) -> Result<(AppConfig, PolicyEngine), Box<dyn Error>> {
+    let (_, _, policy) = load_mode_policy(safe_mode, config_path)?;
+    logging::init_logging()?;
+    Ok((
+        AppConfig {
+            safe_mode,
+            data_dir: None,
+        },
+        policy,
+    ))
+}
+
 /// Start the application in the documented Phase 1 order:
 ///
 /// 1. CLI parsing happens in `main`.
@@ -45,14 +76,7 @@ pub fn start(
     config_path: Option<&Path>,
     keybindings_path: Option<&Path>,
 ) -> Result<Started, Box<dyn Error>> {
-    let config = ApplicationConfig::load(safe_mode, config_path)?;
-
-    let mode = if safe_mode {
-        RuntimeMode::Safe
-    } else {
-        RuntimeMode::Standard
-    };
-    let policy = PolicyEngine::with_settings(mode, config.effective_security(safe_mode));
+    let (config, mode, policy) = load_mode_policy(safe_mode, config_path)?;
 
     let mailbox = MockMailbox::new()?;
     let messages = mailbox.list_messages()?;

@@ -12,9 +12,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use aethermail_security::DatabaseKey;
+
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::{SqlitePool, Transaction};
 use tokio::sync::OnceCell;
+use zeroize::Zeroizing;
 
 use crate::error::StorageError;
 use crate::message::{SearchHit, StoredMessage};
@@ -93,6 +96,7 @@ pub struct DraftRecord {
 /// Async SQLx store for Phase 2 features.
 pub struct SqliteStore {
     path: PathBuf,
+    key: Zeroizing<[u8; 67]>,
     pool: OnceCell<SqlitePool>,
 }
 
@@ -106,10 +110,13 @@ impl std::fmt::Debug for SqliteStore {
 }
 
 impl SqliteStore {
-    /// Create a lazy store for an existing database file.
-    pub fn new(path: impl Into<PathBuf>) -> Self {
+    /// Create a lazy store for an existing encrypted database file.
+    ///
+    /// The key is kept as the SQLCipher BLOB literal in a zeroizing buffer.
+    pub fn new_encrypted(path: impl Into<PathBuf>, key: &DatabaseKey) -> Self {
         Self {
             path: path.into(),
+            key: crate::database::key_literal(key),
             pool: OnceCell::new(),
         }
     }
@@ -124,8 +131,20 @@ impl SqliteStore {
         let pool = self
             .pool
             .get_or_try_init(|| async {
+                let literal = std::str::from_utf8(self.key.as_slice())
+                    .map_err(|_| StorageError::Unreadable)?;
+                let key_pragma = format!("\"{literal}\"");
                 let options = SqliteConnectOptions::new()
                     .filename(&self.path)
+                    .pragma("key", key_pragma)
+                    .pragma("cipher_log_level", "NONE")
+                    .pragma("temp_store", "MEMORY")
+                    .pragma("cipher_page_size", "4096")
+                    .pragma("cipher_use_hmac", "ON")
+                    .pragma("cipher_plaintext_header_size", "0")
+                    .pragma("cipher_hmac_algorithm", "HMAC_SHA512")
+                    .pragma("cipher_kdf_algorithm", "PBKDF2_HMAC_SHA512")
+                    .pragma("kdf_iter", "256000")
                     .foreign_keys(true)
                     .journal_mode(SqliteJournalMode::Wal)
                     .busy_timeout(Duration::from_secs(5));
