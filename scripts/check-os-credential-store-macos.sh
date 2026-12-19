@@ -15,21 +15,34 @@ fail() {
 run_expect_failure() {
   local label="$1"
   local target_dir="$2"
-  local pattern="$3"
   local output
+  local expected
+  shift 2
   if output="$(AETHERMAIL_DATA_DIR="$target_dir" "$binary" status 2>&1)"; then
     fail "$label: startup succeeded"
   fi
-  if ! printf '%s\n' "$output" | grep -Eq "$pattern"; then
-    fail "$label: unexpected error: $output"
-  fi
+  for expected in "$@"; do
+    if [[ "$output" == "$expected" ]]; then
+      return 0
+    fi
+  done
+  fail "$label: unexpected error: $output"
 }
 
 assert_message_output() {
   local output="$1"
   local label="$2"
-  printf '%s\n' "$output" | grep -Fq 'Subject: Keyring check subject' || fail "$label did not return the subject"
-  printf '%s\n' "$output" | grep -Fq 'Keyring check body' || fail "$label did not return the body"
+  [[ "$output" == *'Subject: Keyring check subject'* ]] || fail "$label did not return the subject"
+  [[ "$output" == *'Keyring check body'* ]] || fail "$label did not return the body"
+}
+
+assert_no_state_change() {
+  local label="$1"
+  local dir="$2"
+  local expected_key_id="$3"
+  local expected_db="$4"
+  [[ "$(<"$dir/storage.key-id")" == "$expected_key_id" ]] || fail "$label check replaced the key identifier"
+  cmp -s "$expected_db" "$dir/aethermail.sqlite" || fail "$label check changed the database"
 }
 
 [[ "$(uname -s)" == "Darwin" ]] || fail "this check must run on macOS"
@@ -39,7 +52,7 @@ binary="target/debug/aethermail"
 
 # The production app must not include the test-only file store feature.
 tree_output="$(cargo tree --locked -p aethermail-app --edges normal -e features)" || fail "cargo tree failed"
-if printf '%s\n' "$tree_output" | grep -Fq 'feature "test-keys"'; then
+if [[ "$tree_output" == *'feature "test-keys"'* ]]; then
   fail "normal dependency tree contains aethermail-security feature test-keys"
 fi
 
@@ -73,36 +86,36 @@ printf '%s' "$message" | "$binary" storage add >/dev/null || fail "storage add f
 show_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage in a new process failed"
 assert_message_output "$show_output" "reopened storage"
 
+original_key_id="$(<"$data_dir/storage.key-id")"
+baseline_db="$workdir/before-failures.sqlite"
+cp "$data_dir/aethermail.sqlite" "$baseline_db"
+
 # A missing key entry must stop startup and must not create a replacement key.
 missing_dir="$workdir/missing-key"
 mkdir -p "$missing_dir"
 cp "$data_dir"/aethermail.sqlite* "$missing_dir/"
 missing_key_id="v1:$(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')"
 printf '%s' "$missing_key_id" > "$missing_dir/storage.key-id"
-missing_pattern='^aethermail: database key is missing; restore the key or a backup$'
+missing_error='aethermail: database key is missing; restore the key or a backup'
 for attempt in 1 2; do
-  run_expect_failure "missing key attempt $attempt" "$missing_dir" "$missing_pattern"
+  run_expect_failure "missing key attempt $attempt" "$missing_dir" "$missing_error"
 done
-[[ "$(<"$missing_dir/storage.key-id")" == "$missing_key_id" ]] || fail "missing key check replaced the key identifier"
-cmp -s "$data_dir/aethermail.sqlite" "$missing_dir/aethermail.sqlite" || fail "missing key check changed the database"
+assert_no_state_change "missing key" "$missing_dir" "$missing_key_id" "$baseline_db"
 
 # An unusable default Keychain must stop startup and must not replace the
-# existing key. macOS can report a corrupt Keychain as NoStorageAccess (fixed
-# denied error) or as another Keychain error such as errSecAuthFailed, which
-# apple-native-keyring-store maps to PlatformFailure (fixed failure error).
-# Accept either fixed credential-store error and check that nothing changed.
+# existing key. A corrupt Keychain can map to NoStorageAccess (fixed denied
+# error) or PlatformFailure (fixed failure error), so accept either fixed
+# credential-store error.
 unusable_keychain="$workdir/unusable.keychain-db"
-key_id_before_unusable="$(<"$data_dir/storage.key-id")"
-cp "$data_dir/aethermail.sqlite" "$workdir/before-unusable-keychain.sqlite"
 security create-keychain -p "aethermail-check" "$unusable_keychain" >/dev/null || fail "could not create temporary Keychain"
 security default-keychain -d user -s "$unusable_keychain" >/dev/null || fail "could not select temporary Keychain"
 printf 'invalid' > "$unusable_keychain"
-unusable_pattern='^aethermail: (operating system denied access to the credential store|operating system credential store failed)$'
-run_expect_failure "unusable Keychain" "$data_dir" "$unusable_pattern"
+run_expect_failure "unusable Keychain" "$data_dir" \
+  'aethermail: operating system denied access to the credential store' \
+  'aethermail: operating system credential store failed'
 security default-keychain -d user -s "$original_default" >/dev/null || fail "could not restore the default macOS Keychain"
 original_default=""
-[[ "$(<"$data_dir/storage.key-id")" == "$key_id_before_unusable" ]] || fail "unusable Keychain check replaced the key identifier"
-cmp -s "$workdir/before-unusable-keychain.sqlite" "$data_dir/aethermail.sqlite" || fail "unusable Keychain check changed the database"
+assert_no_state_change "unusable Keychain" "$data_dir" "$original_key_id" "$baseline_db"
 
 # The original key and encrypted message must still work after the failures.
 final_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage after fail-closed checks failed"

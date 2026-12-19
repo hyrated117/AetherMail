@@ -76,7 +76,8 @@ Assert-True ($missingHash -eq $copySourceHash) "missing key check changed the da
 # The original key and encrypted message must still work after the failure.
 $finalOutput = & $binary storage show account-1 m1
 Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after fail-closed check failed"
-Assert-MessageOutput $finalOutput "final reopen"Assert-True (-not (Test-Path -LiteralPath $testKeyFile)) "the normal build created the test key file"
+Assert-MessageOutput $finalOutput "final reopen"
+Assert-True (-not (Test-Path -LiteralPath $testKeyFile)) "the normal build created the test key file"
 
 Remove-Item -LiteralPath $workdir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Windows Credential Manager check passed with the normal build."
