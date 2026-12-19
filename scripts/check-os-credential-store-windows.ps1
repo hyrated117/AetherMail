@@ -31,18 +31,7 @@ New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
 $env:AETHERMAIL_DATA_DIR = $dataDir
 $env:AETHERMAIL_TEST_KEY_FILE = $testKeyFile
 
-$message = @{
-  id = "m1"
-  account_id = "account-1"
-  folder = "INBOX"
-  remote_uid = "uid-1"
-  subject = "Keyring check subject"
-  sender = "sender@example.com"
-  recipients = "recipient@example.com"
-  body = "Keyring check body"
-  received_at = "2026-12-19T10:00:00Z"
-  is_read = $false
-} | ConvertTo-Json -Compress
+$message = '{"id":"m1","account_id":"account-1","folder":"INBOX","remote_uid":"uid-1","subject":"Keyring check subject","sender":"sender@example.com","recipients":"recipient@example.com","body":"Keyring check body","received_at":"2026-12-19T10:00:00Z","is_read":false}'
 $message | & $binary storage add | Out-Null
 Assert-True ($LASTEXITCODE -eq 0) "storage add failed"
 
@@ -51,6 +40,38 @@ Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage in a new process 
 $showText = $showOutput -join "`n"
 Assert-True ($showText.Contains("Subject: Keyring check subject")) "reopened storage did not return the subject"
 Assert-True ($showText.Contains("Keyring check body")) "reopened storage did not return the body"
+
+# Windows Credential Manager has no per-entry lock state and no safe
+# non-interactive deny switch for CI, so only the missing-key path runs here.
+$missingDir = Join-Path $workdir "missing-key"
+New-Item -ItemType Directory -Force -Path $missingDir | Out-Null
+Copy-Item -Path (Join-Path $dataDir "aethermail.sqlite*") -Destination $missingDir
+$copySourceHash = (Get-FileHash -LiteralPath (Join-Path $dataDir "aethermail.sqlite") -Algorithm SHA256).Hash
+$missingKeyId = "v1:" + [System.Guid]::NewGuid().ToString("N")
+[System.IO.File]::WriteAllText((Join-Path $missingDir "storage.key-id"), $missingKeyId)
+
+$env:AETHERMAIL_DATA_DIR = $missingDir
+$ErrorActionPreference = "Continue"
+try {
+  for ($attempt = 1; $attempt -le 2; $attempt++) {
+    $output = & $binary status 2>&1
+    Assert-True ($LASTEXITCODE -ne 0) "missing key attempt ${attempt}: startup succeeded"
+    $text = ($output | Out-String).Trim()
+    Assert-True ($text -eq "aethermail: database key is missing; restore the key or a backup") "missing key attempt ${attempt}: unexpected error: $text"
+  }
+} finally {
+  $ErrorActionPreference = "Stop"
+  $env:AETHERMAIL_DATA_DIR = $dataDir
+}
+
+Assert-True ([System.IO.File]::ReadAllText((Join-Path $missingDir "storage.key-id")) -eq $missingKeyId) "missing key check replaced the key identifier"
+$missingHash = (Get-FileHash -LiteralPath (Join-Path $missingDir "aethermail.sqlite") -Algorithm SHA256).Hash
+Assert-True ($missingHash -eq $copySourceHash) "missing key check changed the database"
+
+# The original key and encrypted message must still work after the failure.
+$finalOutput = & $binary storage show account-1 m1
+Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after fail-closed check failed"
+Assert-True (($finalOutput -join "`n").Contains("Keyring check subject")) "final reopen did not return the subject"
 Assert-True (-not (Test-Path -LiteralPath $testKeyFile)) "the normal build created the test key file"
 
 Remove-Item -LiteralPath $workdir -Recurse -Force -ErrorAction SilentlyContinue

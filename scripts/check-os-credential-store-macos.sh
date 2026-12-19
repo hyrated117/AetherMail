@@ -12,6 +12,19 @@ fail() {
   exit 1
 }
 
+run_expect_failure() {
+  local label="$1"
+  local target_dir="$2"
+  local pattern="$3"
+  local output
+  if output="$(AETHERMAIL_DATA_DIR="$target_dir" "$binary" status 2>&1)"; then
+    fail "$label: startup succeeded"
+  fi
+  if ! printf '%s\n' "$output" | grep -Eq "$pattern"; then
+    fail "$label: unexpected error: $output"
+  fi
+}
+
 [[ "$(uname -s)" == "Darwin" ]] || fail "this check must run on macOS"
 
 binary="target/debug/aethermail"
@@ -25,7 +38,21 @@ fi
 
 base_temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 workdir="$(mktemp -d "${base_temp%/}/aethermail-os-store.XXXXXX")"
-trap 'rm -rf "$workdir"' EXIT
+original_default=""
+denied_keychain=""
+cleanup() {
+  if [[ -n "$original_default" ]]; then
+    security default-keychain -d user -s "$original_default" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$denied_keychain" ]]; then
+    security delete-keychain "$denied_keychain" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$workdir"
+}
+trap cleanup EXIT
+
+original_default="$(security default-keychain -d user | tr -d '"' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" || fail "could not read the default macOS Keychain"
+[[ -n "$original_default" ]] || fail "could not read the default macOS Keychain"
 
 data_dir="$workdir/data"
 test_key_file="$workdir/ignored-test-key.json"
@@ -39,6 +66,33 @@ printf '%s' "$message" | "$binary" storage add >/dev/null || fail "storage add f
 show_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage in a new process failed"
 printf '%s\n' "$show_output" | grep -Fq 'Subject: Keyring check subject' || fail "reopened storage did not return the subject"
 printf '%s\n' "$show_output" | grep -Fq 'Keyring check body' || fail "reopened storage did not return the body"
+
+# A missing key entry must stop startup and must not create a replacement key.
+missing_dir="$workdir/missing-key"
+mkdir -p "$missing_dir"
+cp "$data_dir"/aethermail.sqlite* "$missing_dir/"
+missing_key_id="v1:$(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')"
+printf '%s' "$missing_key_id" > "$missing_dir/storage.key-id"
+missing_pattern='^aethermail: database key is missing; restore the key or a backup$'
+for attempt in 1 2; do
+  run_expect_failure "missing key attempt $attempt" "$missing_dir" "$missing_pattern"
+done
+[[ "$(<"$missing_dir/storage.key-id")" == "$missing_key_id" ]] || fail "missing key check replaced the key identifier"
+cmp -s "$data_dir/aethermail.sqlite" "$missing_dir/aethermail.sqlite" || fail "missing key check changed the database"
+
+# A denied Keychain must stop startup and must not replace the existing key.
+denied_keychain="$workdir/denied.keychain-db"
+security create-keychain -p "aethermail-check" "$denied_keychain" >/dev/null || fail "could not create temporary Keychain"
+security default-keychain -d user -s "$denied_keychain" >/dev/null || fail "could not select temporary Keychain"
+printf 'invalid' > "$denied_keychain"
+denied_pattern='^aethermail: operating system denied access to the credential store$'
+run_expect_failure "denied Keychain" "$data_dir" "$denied_pattern"
+security default-keychain -d user -s "$original_default" >/dev/null || fail "could not restore the default macOS Keychain"
+original_default=""
+
+# The original key and encrypted message must still work after the failures.
+final_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage after fail-closed checks failed"
+printf '%s\n' "$final_output" | grep -Fq 'Subject: Keyring check subject' || fail "final reopen did not return the subject"
 [[ ! -e "$test_key_file" ]] || fail "the normal build created the test key file"
 
 echo "macOS Keychain check passed with the normal build."
