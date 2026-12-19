@@ -232,6 +232,10 @@ impl SecretStore for OsSecretStore {
     }
 }
 
+// `apple-native-keyring-store` maps an invalid, missing or read-only macOS
+// Keychain to `NoStorageAccess`. Some Keychain failures, such as
+// `errSecAuthFailed` on a corrupt Keychain, arrive as `PlatformFailure`. Both
+// paths fail closed with fixed errors and never return a replacement key.
 fn map_keyring_error(error: KeyringError) -> SecretStoreError {
     match error {
         KeyringError::NoStorageAccess(_) => SecretStoreError::Denied(DENIED_DETAIL.to_owned()),

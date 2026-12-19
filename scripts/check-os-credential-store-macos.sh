@@ -46,13 +46,13 @@ fi
 base_temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 workdir="$(mktemp -d "${base_temp%/}/aethermail-os-store.XXXXXX")"
 original_default=""
-denied_keychain=""
+unusable_keychain=""
 cleanup() {
   if [[ -n "$original_default" ]]; then
     security default-keychain -d user -s "$original_default" >/dev/null 2>&1 || true
   fi
-  if [[ -n "$denied_keychain" ]]; then
-    security delete-keychain "$denied_keychain" >/dev/null 2>&1 || true
+  if [[ -n "$unusable_keychain" ]]; then
+    security delete-keychain "$unusable_keychain" >/dev/null 2>&1 || true
   fi
   rm -rf "$workdir"
 }
@@ -86,15 +86,23 @@ done
 [[ "$(<"$missing_dir/storage.key-id")" == "$missing_key_id" ]] || fail "missing key check replaced the key identifier"
 cmp -s "$data_dir/aethermail.sqlite" "$missing_dir/aethermail.sqlite" || fail "missing key check changed the database"
 
-# A denied Keychain must stop startup and must not replace the existing key.
-denied_keychain="$workdir/denied.keychain-db"
-security create-keychain -p "aethermail-check" "$denied_keychain" >/dev/null || fail "could not create temporary Keychain"
-security default-keychain -d user -s "$denied_keychain" >/dev/null || fail "could not select temporary Keychain"
-printf 'invalid' > "$denied_keychain"
-denied_pattern='^aethermail: operating system denied access to the credential store$'
-run_expect_failure "denied Keychain" "$data_dir" "$denied_pattern"
+# An unusable default Keychain must stop startup and must not replace the
+# existing key. macOS can report a corrupt Keychain as NoStorageAccess (fixed
+# denied error) or as another Keychain error such as errSecAuthFailed, which
+# apple-native-keyring-store maps to PlatformFailure (fixed failure error).
+# Accept either fixed credential-store error and check that nothing changed.
+unusable_keychain="$workdir/unusable.keychain-db"
+key_id_before_unusable="$(<"$data_dir/storage.key-id")"
+cp "$data_dir/aethermail.sqlite" "$workdir/before-unusable-keychain.sqlite"
+security create-keychain -p "aethermail-check" "$unusable_keychain" >/dev/null || fail "could not create temporary Keychain"
+security default-keychain -d user -s "$unusable_keychain" >/dev/null || fail "could not select temporary Keychain"
+printf 'invalid' > "$unusable_keychain"
+unusable_pattern='^aethermail: (operating system denied access to the credential store|operating system credential store failed)$'
+run_expect_failure "unusable Keychain" "$data_dir" "$unusable_pattern"
 security default-keychain -d user -s "$original_default" >/dev/null || fail "could not restore the default macOS Keychain"
 original_default=""
+[[ "$(<"$data_dir/storage.key-id")" == "$key_id_before_unusable" ]] || fail "unusable Keychain check replaced the key identifier"
+cmp -s "$workdir/before-unusable-keychain.sqlite" "$data_dir/aethermail.sqlite" || fail "unusable Keychain check changed the database"
 
 # The original key and encrypted message must still work after the failures.
 final_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage after fail-closed checks failed"
