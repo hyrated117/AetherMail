@@ -74,6 +74,18 @@ jobs:
       - name: Test workspace
         run: cargo test --workspace --locked
 
+      - name: Build normal app for OS credential store check
+        run: cargo build -p aethermail-app --locked
+
+      - name: Check macOS Keychain with the normal build
+        if: runner.os == 'macOS'
+        run: bash scripts/check-os-credential-store-macos.sh
+
+      - name: Check Windows Credential Manager with the normal build
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/check-os-credential-store-windows.ps1
+
   cross-platform:
     name: Check ${{ matrix.target }} security crate
     runs-on: ubuntu-latest
