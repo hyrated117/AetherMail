@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CHECKED_DOCS = (
     "ROADMAP.md",
     "SECURITY.md",
+    "CHANGELOG.md",
     "docs/review-status.md",
     "docs/security/controls.md",
 )
