@@ -20,6 +20,123 @@ function Assert-MessageOutput {
   Assert-True ($text.Contains("Keyring check body")) "$Label did not return the body"
 }
 
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+public static class AetherMailCredentialCheck
+{
+    private const uint CredTypeGeneric = 1;
+    private const uint CredPersistLocalMachine = 2;
+    private const int ErrorNotFound = 1168;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CREDENTIAL
+    {
+        public uint Flags;
+        public uint Type;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string TargetName;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string Comment;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+        public uint CredentialBlobSize;
+        public IntPtr CredentialBlob;
+        public uint Persist;
+        public uint AttributeCount;
+        public IntPtr Attributes;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string TargetAlias;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string UserName;
+    }
+
+    [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredWrite(ref CREDENTIAL credential, uint flags);
+
+    [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredRead(string targetName, uint type, uint flags, out IntPtr credential);
+
+    [DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CredDelete(string targetName, uint type, uint flags);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern void CredFree(IntPtr buffer);
+
+    public static void WriteCorruptGeneric(string targetName)
+    {
+        byte[] blob = new byte[] { 0xFF };
+        IntPtr blobPointer = Marshal.AllocHGlobal(blob.Length);
+        try
+        {
+            Marshal.Copy(blob, 0, blobPointer, blob.Length);
+            CREDENTIAL credential = new CREDENTIAL();
+            credential.Flags = 0;
+            credential.Type = CredTypeGeneric;
+            credential.TargetName = targetName;
+            credential.Comment = "";
+            credential.CredentialBlobSize = (uint)blob.Length;
+            credential.CredentialBlob = blobPointer;
+            credential.Persist = CredPersistLocalMachine;
+            credential.AttributeCount = 0;
+            credential.Attributes = IntPtr.Zero;
+            credential.TargetAlias = "";
+            credential.UserName = "";
+            if (!CredWrite(ref credential, 0))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(blobPointer);
+        }
+    }
+
+    public static byte[] ReadGenericBlob(string targetName)
+    {
+        IntPtr credentialPointer;
+        if (!CredRead(targetName, CredTypeGeneric, 0, out credentialPointer))
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+        try
+        {
+            CREDENTIAL credential = (CREDENTIAL)Marshal.PtrToStructure(
+                credentialPointer,
+                typeof(CREDENTIAL)
+            );
+            byte[] blob = new byte[(int)credential.CredentialBlobSize];
+            if (blob.Length > 0)
+            {
+                Marshal.Copy(credential.CredentialBlob, blob, 0, blob.Length);
+            }
+            return blob;
+        }
+        finally
+        {
+            CredFree(credentialPointer);
+        }
+    }
+
+    public static void DeleteGeneric(string targetName)
+    {
+        if (!CredDelete(targetName, CredTypeGeneric, 0))
+        {
+            int error = Marshal.GetLastWin32Error();
+            if (error != ErrorNotFound)
+            {
+                throw new Win32Exception(error);
+            }
+        }
+    }
+}
+'@
+
 Assert-True ($env:OS -eq "Windows_NT") "this check must run on Windows"
 
 $binary = "target\debug\aethermail.exe"
@@ -46,8 +163,6 @@ $showOutput = & $binary storage show account-1 m1
 Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage in a new process failed"
 Assert-MessageOutput $showOutput "reopened storage"
 
-# Windows Credential Manager has no per-entry lock state and no safe
-# non-interactive deny switch for CI, so only the missing-key path runs here.
 $missingDir = Join-Path $workdir "missing-key"
 New-Item -ItemType Directory -Force -Path $missingDir | Out-Null
 Copy-Item -Path (Join-Path $dataDir "aethermail.sqlite*") -Destination $missingDir
@@ -72,6 +187,45 @@ try {
 Assert-True ([System.IO.File]::ReadAllText((Join-Path $missingDir "storage.key-id")) -eq $missingKeyId) "missing key check replaced the key identifier"
 $missingHash = (Get-FileHash -LiteralPath (Join-Path $missingDir "aethermail.sqlite") -Algorithm SHA256).Hash
 Assert-True ($missingHash -eq $copySourceHash) "missing key check changed the database"
+
+# An unusable credential entry must stop startup and must not replace the
+# existing key. Write a malformed generic credential for a temporary key
+# identifier so Windows Credential Manager cannot decode the key value.
+$unusableDir = Join-Path $workdir "unusable-key"
+New-Item -ItemType Directory -Force -Path $unusableDir | Out-Null
+Copy-Item -Path (Join-Path $dataDir "aethermail.sqlite*") -Destination $unusableDir
+$unusableId = [System.Guid]::NewGuid().ToString("N")
+$unusableKeyId = "v1:" + $unusableId
+[System.IO.File]::WriteAllText((Join-Path $unusableDir "storage.key-id"), $unusableKeyId)
+$unusableTarget = "storage.sqlite.$unusableId.key.AetherMail AI"
+[AetherMailCredentialCheck]::WriteCorruptGeneric($unusableTarget)
+try {
+  $env:AETHERMAIL_DATA_DIR = $unusableDir
+  $ErrorActionPreference = "Continue"
+  try {
+    for ($attempt = 1; $attempt -le 2; $attempt++) {
+      $output = & $binary status 2>&1
+      Assert-True ($LASTEXITCODE -ne 0) "unusable key attempt ${attempt}: startup succeeded"
+      $text = ($output | Out-String).Trim()
+      $allowed = @(
+        "aethermail: operating system denied access to the credential store",
+        "aethermail: operating system credential store failed"
+      )
+      Assert-True ($allowed -contains $text) "unusable key attempt ${attempt}: unexpected error: $text"
+    }
+  } finally {
+    $ErrorActionPreference = "Stop"
+    $env:AETHERMAIL_DATA_DIR = $dataDir
+  }
+
+  Assert-True ([System.IO.File]::ReadAllText((Join-Path $unusableDir "storage.key-id")) -eq $unusableKeyId) "unusable key check replaced the key identifier"
+  $unusableHash = (Get-FileHash -LiteralPath (Join-Path $unusableDir "aethermail.sqlite") -Algorithm SHA256).Hash
+  Assert-True ($unusableHash -eq $copySourceHash) "unusable key check changed the database"
+  $remaining = [AetherMailCredentialCheck]::ReadGenericBlob($unusableTarget)
+  Assert-True ($remaining.Length -eq 1 -and $remaining[0] -eq 0xFF) "unusable key check replaced the malformed credential"
+} finally {
+  [AetherMailCredentialCheck]::DeleteGeneric($unusableTarget)
+}
 
 # The original key and encrypted message must still work after the failure.
 $finalOutput = & $binary storage show account-1 m1
