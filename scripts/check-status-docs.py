@@ -36,6 +36,7 @@ FEATURES = (
             r"\bdoes not contain\b[^.;]*\bor a terminal ui\b",
             r"\bno terminal ui exists?\b",
             r"\bno tui or keymap system exists\b",
+            r"\bno\b[^.;]*\b(?:tui|terminal ui)\b[^.;]*\b(?:exists?|code)\b",
         ),
     ),
     (
@@ -46,8 +47,9 @@ FEATURES = (
         ),
         r"\bsqlcipher\b",
         (
-            r"(?:^|[.!?] )(?:the )?(?:local )?(?:sqlite )?(?:store|storage) is unencrypted\b",
+            r"(?:^|[.!?]\s+|-\s+)(?:the )?(?:local )?(?:sqlite )?(?:store|storage) is unencrypted\b",
             r"\ban unencrypted local sqlite storage layer\b",
+            r"\bencryption (?:remains|is|stays) (?:roadmap|future) work\b",
             r"\bmarks?\b[^.]*\bsqlite (?:store|storage) as unencrypted\b",
             r"\bmarks?\b[^.]*\bencrypted (?:local )?storage as roadmap\b",
         ),
@@ -57,7 +59,7 @@ FEATURES = (
         (("crates/core/src/lib.rs", "open_default_secret_store()"),),
         r"\b(?:credential store|secret store|keychain|credential manager)\b",
         (
-            r"\bis not wired into startup\b",
+            r"\b(?:is|are) not(?: yet)? wired into\b[^.;]*\b(?:startup|core|cli)\b",
             r"\bno command or startup flow uses\b",
         ),
     ),
