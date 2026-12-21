@@ -126,7 +126,16 @@ impl SqliteStore {
     /// Call this before process exit. Dropping a connection only signals its
     /// worker to stop, and that cleanup can race SQLCipher process-exit cleanup.
     pub async fn close(&self) {
-        if let Some(pool) = self.pool.get() {
+        // `get()` returns `None` while the first pool initialization is still
+        // running. Use `get_or_try_init` with a sentinel initializer so `close`
+        // waits for that in-progress initialization instead of returning early
+        // and leaving its worker alive past shutdown. The sentinel never touches
+        // the database and only runs when no initialization is in progress.
+        if let Ok(pool) = self
+            .pool
+            .get_or_try_init(|| async { Err(StorageError::Unreadable) })
+            .await
+        {
             pool.close().await;
         }
     }
