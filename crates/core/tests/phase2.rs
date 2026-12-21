@@ -106,6 +106,7 @@ async fn safe_mode_denies_async_storage_and_does_not_create_a_database() {
     assert!(!raw.contains("secret-recipient@example.invalid"));
     assert!(!raw.contains("Private Subject Line"));
     assert!(!raw.contains("Private Body Text"));
+    app.close_async().await;
 }
 
 #[tokio::test]
@@ -208,4 +209,5 @@ async fn async_guard_round_trips_drafts_preferences_demo_and_search() {
     }
     assert!(audit.contains("operation=draft_save"));
     assert!(audit.contains("operation=search_fts"));
+    app.close_async().await;
 }

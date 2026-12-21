@@ -113,6 +113,7 @@ async fn foreign_keys_are_enforced_for_drafts_and_attachments() {
     let drafts = store.list_drafts("account-1").await.expect("list drafts");
     assert_eq!(drafts.len(), 1);
     assert_eq!(drafts[0].subject, "Saved");
+    store.close().await;
 }
 
 #[tokio::test]
@@ -139,6 +140,7 @@ async fn drafts_and_preferences_persist_after_restart() {
             .save_preferences(&preferences)
             .await
             .expect("save preferences");
+        store.close().await;
     }
 
     let reopened = temp.open();
@@ -153,6 +155,7 @@ async fn drafts_and_preferences_persist_after_restart() {
         preferences.get("selected_folder").map(String::as_str),
         Some("Archive")
     );
+    reopened.close().await;
 }
 
 #[tokio::test]
@@ -241,6 +244,7 @@ async fn search_is_indexed_for_unicode_updates_and_deletes() {
         .await
         .expect("detail after delete");
     assert!(detail.is_none());
+    store.close().await;
 }
 
 #[tokio::test]
@@ -339,6 +343,7 @@ async fn search_handles_unicode_multi_terms_injection_and_bounds() {
         .expect("capped search");
     assert!(!capped.is_empty());
     assert!(capped.len() <= 100);
+    store.close().await;
 }
 
 #[tokio::test]
@@ -409,6 +414,7 @@ async fn search_index_follows_updates_and_deletes() {
             .expect("after delete")
             .is_empty()
     );
+    store.close().await;
 }
 
 #[tokio::test]
@@ -463,4 +469,7 @@ async fn failed_preference_transaction_rolls_back_and_reports_errors() {
             supported: 2
         })
     ));
+    store.close().await;
+    missing_dir.close().await;
+    unmigrated.close().await;
 }

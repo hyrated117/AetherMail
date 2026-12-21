@@ -64,6 +64,16 @@ impl Error for StorageAccessError {
 }
 
 impl App {
+    /// Close the asynchronous SQLx pool and wait for its worker thread to stop.
+    ///
+    /// Call this before process exit. Dropping a connection only signals its
+    /// worker to stop, and that cleanup can race SQLCipher process-exit cleanup.
+    pub async fn close_async(&self) {
+        if let Some(store) = &self.phase2 {
+            store.close().await;
+        }
+    }
+
     /// Read one message in one account.
     pub fn get_message(
         &self,

@@ -121,6 +121,16 @@ impl SqliteStore {
         }
     }
 
+    /// Close the SQLx connection pool and wait for its worker thread to stop.
+    ///
+    /// Call this before process exit. Dropping a connection only signals its
+    /// worker to stop, and that cleanup can race SQLCipher process-exit cleanup.
+    pub async fn close(&self) {
+        if let Some(pool) = self.pool.get() {
+            pool.close().await;
+        }
+    }
+
     fn check_sidecars(&self) -> Result<(), StorageError> {
         crate::database::restrict_sidecar_permissions(&self.path)
     }

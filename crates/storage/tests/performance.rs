@@ -147,4 +147,5 @@ async fn basic_storage_latency_measurement() {
         list_elapsed.as_secs_f64() * 1000.0,
         list_elapsed.as_secs_f64() * 1000.0 / LISTS as f64
     );
+    store.close().await;
 }
