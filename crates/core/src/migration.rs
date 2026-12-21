@@ -1490,76 +1490,6 @@ mod tests {
     }
 
     #[test]
-    fn rotation_returns_store_error_when_active_key_save_fails_and_rolls_back() {
-        use super::migrate_plaintext_storage_with_secret_store;
-        use super::rotate_storage_key_with_secret_store;
-        use aethermail_security::{MemorySecretStore, SecretStore, SecretStoreError};
-        use aethermail_storage::Database;
-
-        struct FailingActiveSetStore<'a> {
-            inner: &'a MemorySecretStore,
-        }
-        impl SecretStore for FailingActiveSetStore<'_> {
-            fn get(
-                &self,
-                id: &aethermail_security::SecretId,
-            ) -> Result<Option<aethermail_security::SecretValue>, SecretStoreError> {
-                self.inner.get(id)
-            }
-            fn set(
-                &self,
-                id: &aethermail_security::SecretId,
-                value: &aethermail_security::SecretValue,
-            ) -> Result<(), SecretStoreError> {
-                if id.as_str().ends_with(".pending-key") {
-                    return self.inner.set(id, value);
-                }
-                Err(SecretStoreError::Denied("denied".to_string()))
-            }
-            fn delete(&self, id: &aethermail_security::SecretId) -> Result<(), SecretStoreError> {
-                self.inner.delete(id)
-            }
-        }
-
-        let dir = TestDir::new("rotation-active-save-fail");
-        fs::create_dir_all(dir.path()).expect("create data dir");
-        let path = dir.path().join("aethermail.sqlite");
-        create_plaintext_fixture(&path);
-        let store = MemorySecretStore::new();
-        migrate_plaintext_storage_with_secret_store(
-            standard_config(&dir),
-            PolicyEngine::builtin(RuntimeMode::Standard),
-            &store,
-        )
-        .expect("migrate");
-        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
-            .expect("read key id")
-            .expect("key id");
-        let secret = store.get(&key_id.secret_id()).expect("get").expect("key");
-        let key = aethermail_security::DatabaseKey::decode(&secret).expect("key");
-
-        let failing = FailingActiveSetStore { inner: &store };
-        let error = rotate_storage_key_with_secret_store(
-            standard_config(&dir),
-            PolicyEngine::builtin(RuntimeMode::Standard),
-            Some(&failing),
-        )
-        .expect_err("active key save failure");
-        assert!(matches!(
-            error,
-            MigrationError::Startup(StartupError::KeyStoreDenied)
-        ));
-        assert!(
-            store
-                .get(&key_id.rotation_pending_secret_id())
-                .expect("get pending")
-                .is_none()
-        );
-        let db = Database::open_encrypted(&path, &key).expect("original key still works");
-        drop(db);
-    }
-
-    #[test]
     fn startup_completes_rotation_from_pending_key_after_crash() {
         use super::migrate_plaintext_storage_with_secret_store;
         use crate::App;
@@ -1706,70 +1636,6 @@ mod tests {
             store.get(&key_id.secret_id()).expect("get").expect("key"),
             secret_before
         );
-    }
-
-    #[test]
-    fn rotation_recovers_when_key_store_fails() {
-        use super::migrate_plaintext_storage_with_secret_store;
-        use super::rotate_storage_key_with_secret_store;
-        use aethermail_security::{MemorySecretStore, SecretStore, SecretStoreError};
-        use aethermail_storage::Database;
-
-        struct FailingStore {
-            inner: MemorySecretStore,
-        }
-        impl SecretStore for FailingStore {
-            fn get(
-                &self,
-                id: &aethermail_security::SecretId,
-            ) -> Result<Option<aethermail_security::SecretValue>, SecretStoreError> {
-                self.inner.get(id)
-            }
-            fn set(
-                &self,
-                _id: &aethermail_security::SecretId,
-                _value: &aethermail_security::SecretValue,
-            ) -> Result<(), SecretStoreError> {
-                Err(SecretStoreError::Denied("denied".to_string()))
-            }
-            fn delete(&self, id: &aethermail_security::SecretId) -> Result<(), SecretStoreError> {
-                self.inner.delete(id)
-            }
-        }
-
-        let dir = TestDir::new("rotation-fail");
-        fs::create_dir_all(dir.path()).expect("create data dir");
-        let path = dir.path().join("aethermail.sqlite");
-        create_plaintext_fixture(&path);
-        let store = MemorySecretStore::new();
-        migrate_plaintext_storage_with_secret_store(
-            standard_config(&dir),
-            PolicyEngine::builtin(RuntimeMode::Standard),
-            &store,
-        )
-        .expect("migrate");
-
-        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
-            .expect("read key id")
-            .expect("key id");
-        let secret = store.get(&key_id.secret_id()).expect("get").expect("key");
-        let key = aethermail_security::DatabaseKey::decode(&secret).expect("key");
-
-        let failing = FailingStore { inner: store };
-        let error = rotate_storage_key_with_secret_store(
-            standard_config(&dir),
-            PolicyEngine::builtin(RuntimeMode::Standard),
-            Some(&failing),
-        )
-        .expect_err("store failure");
-        assert!(matches!(
-            error,
-            MigrationError::Startup(StartupError::KeyStoreDenied)
-        ));
-
-        // Database must still open with the original key.
-        let db = Database::open_encrypted(&path, &key).expect("original key still works");
-        drop(db);
     }
 
     #[test]
@@ -2089,5 +1955,288 @@ mod tests {
         .expect_err("missing file must fail");
         assert_eq!(missing_error.to_string(), "backup file operation failed");
         assert!(matches!(missing_error, MigrationError::Backup(_)));
+    }
+
+    mod rotation_interruption {
+        use super::super::{
+            MigrationError, migrate_plaintext_storage_with_secret_store,
+            rotate_storage_key_with_secret_store,
+        };
+        use super::{TestDir, create_plaintext_fixture, standard_config};
+        use crate::{App, PolicyEngine, RuntimeMode, StartupError};
+        use aethermail_security::{
+            DatabaseKey, MemorySecretStore, STORAGE_KEY_ID_FILE_NAME, SecretId, SecretStore,
+            SecretStoreError, SecretValue, StorageKeyId, read_storage_key_id,
+        };
+        use aethermail_storage::{
+            KeyRotationState, StorageError, inspect_key_rotation, verify_encrypted_database,
+        };
+        use std::fs;
+        use std::path::{Path, PathBuf};
+
+        #[derive(Clone, Copy)]
+        enum Fault {
+            PendingSet,
+            Begin,
+            ActiveSet,
+            FinishCleanup,
+            PendingDelete,
+        }
+
+        struct FaultStore<'a> {
+            inner: &'a MemorySecretStore,
+            fault: Fault,
+            data_dir: &'a Path,
+        }
+
+        fn is_pending(id: &SecretId) -> bool {
+            id.as_str().ends_with(".pending-key")
+        }
+
+        impl SecretStore for FaultStore<'_> {
+            fn get(&self, id: &SecretId) -> Result<Option<SecretValue>, SecretStoreError> {
+                self.inner.get(id)
+            }
+
+            fn set(&self, id: &SecretId, value: &SecretValue) -> Result<(), SecretStoreError> {
+                let pending = is_pending(id);
+                if matches!(
+                    (self.fault, pending),
+                    (Fault::PendingSet, true) | (Fault::ActiveSet, false)
+                ) {
+                    return Err(SecretStoreError::Denied("denied".to_string()));
+                }
+                self.inner.set(id, value)?;
+                let injected = match (self.fault, pending) {
+                    (Fault::Begin, true) => fs::write(
+                        self.data_dir.join("aethermail.sqlite.rotation-tmp"),
+                        b"stale rotation temp",
+                    ),
+                    (Fault::FinishCleanup, false) => {
+                        fs::create_dir(self.data_dir.join("aethermail.sqlite.rotation-old-wal"))
+                    }
+                    _ => return Ok(()),
+                };
+                injected.map_err(|_| SecretStoreError::Backend("fault setup".to_string()))
+            }
+
+            fn delete(&self, id: &SecretId) -> Result<(), SecretStoreError> {
+                if matches!(self.fault, Fault::PendingDelete) && is_pending(id) {
+                    return Err(SecretStoreError::Denied("denied".to_string()));
+                }
+                self.inner.delete(id)
+            }
+        }
+
+        struct Fixture {
+            dir: TestDir,
+            path: PathBuf,
+            store: MemorySecretStore,
+            key_id: StorageKeyId,
+            old_secret: SecretValue,
+            old_key: DatabaseKey,
+        }
+
+        fn fixture(label: &str) -> Fixture {
+            let dir = TestDir::new(label);
+            fs::create_dir_all(dir.path()).expect("create data dir");
+            let path = dir.path().join("aethermail.sqlite");
+            create_plaintext_fixture(&path);
+            let store = MemorySecretStore::new();
+            migrate_plaintext_storage_with_secret_store(
+                standard_config(&dir),
+                PolicyEngine::builtin(RuntimeMode::Standard),
+                &store,
+            )
+            .expect("migrate");
+            let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+                .expect("read key id")
+                .expect("key id");
+            let old_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+            let old_key = DatabaseKey::decode(&old_secret).expect("decode key");
+            Fixture {
+                dir,
+                path,
+                store,
+                key_id,
+                old_secret,
+                old_key,
+            }
+        }
+
+        impl Fixture {
+            fn rotate_with_fault(&self, fault: Fault) -> MigrationError {
+                let failing = FaultStore {
+                    inner: &self.store,
+                    fault,
+                    data_dir: self.dir.path(),
+                };
+                rotate_storage_key_with_secret_store(
+                    standard_config(&self.dir),
+                    PolicyEngine::builtin(RuntimeMode::Standard),
+                    Some(&failing),
+                )
+                .expect_err("rotation must stop at injected fault")
+            }
+
+            fn active_secret(&self) -> SecretValue {
+                self.store
+                    .get(&self.key_id.secret_id())
+                    .expect("get active key")
+                    .expect("active key")
+            }
+
+            fn pending_secret(&self) -> Option<SecretValue> {
+                self.store
+                    .get(&self.key_id.rotation_pending_secret_id())
+                    .expect("get pending key")
+            }
+
+            fn rotation_state(&self) -> KeyRotationState {
+                inspect_key_rotation(&self.path).expect("rotation state")
+            }
+
+            fn audit(&self) -> String {
+                fs::read_to_string(self.dir.path().join("audit.jsonl")).expect("read audit")
+            }
+
+            fn start_next_run(&self) {
+                let app = App::start_with_secret_store(standard_config(&self.dir), &self.store)
+                    .expect("next run starts");
+                assert_eq!(
+                    app.get_message("account-1", "m1")
+                        .expect("get")
+                        .expect("message")
+                        .subject,
+                    "Migration marker subject"
+                );
+            }
+
+            fn assert_old_key_active(&self) {
+                assert_eq!(self.active_secret(), self.old_secret);
+                assert!(self.pending_secret().is_none());
+                assert_eq!(self.rotation_state(), KeyRotationState::None);
+                verify_encrypted_database(&self.path, &self.old_key)
+                    .expect("old key opens active database");
+            }
+
+            fn assert_new_key_active(&self) {
+                let active = self.active_secret();
+                assert_ne!(active, self.old_secret);
+                assert_eq!(self.pending_secret().expect("pending key"), active);
+                let key = DatabaseKey::decode(&active).expect("decode active key");
+                verify_encrypted_database(&self.path, &key).expect("new key opens active database");
+            }
+
+            fn assert_completed(&self) {
+                assert_eq!(self.rotation_state(), KeyRotationState::None);
+                assert!(self.pending_secret().is_none());
+                let active = self.active_secret();
+                assert_ne!(active, self.old_secret);
+                assert!(verify_encrypted_database(&self.path, &self.old_key).is_err());
+                let key = DatabaseKey::decode(&active).expect("decode active key");
+                verify_encrypted_database(&self.path, &key).expect("new key opens active database");
+            }
+
+            fn assert_recovery(&self, result: &str) {
+                assert!(
+                    self.audit()
+                        .contains(&format!("stage=rotation-recovery; result={result}"))
+                );
+            }
+
+            fn assert_no_recovery(&self) {
+                assert!(!self.audit().contains("stage=rotation-recovery"));
+            }
+        }
+
+        #[test]
+        fn pending_key_save_failure_leaves_no_rotation_state() {
+            let fx = fixture("interrupt-pending-set");
+
+            let error = fx.rotate_with_fault(Fault::PendingSet);
+            assert!(matches!(
+                error,
+                MigrationError::Startup(StartupError::KeyStoreDenied)
+            ));
+            fx.assert_old_key_active();
+
+            fx.start_next_run();
+            fx.assert_no_recovery();
+        }
+
+        #[test]
+        fn begin_failure_rolls_back_on_next_run() {
+            let fx = fixture("interrupt-begin");
+
+            let error = fx.rotate_with_fault(Fault::Begin);
+            assert!(matches!(
+                error,
+                MigrationError::Storage(StorageError::RotationRecoveryRequired)
+            ));
+            assert_eq!(error.to_string(), "key rotation needs recovery");
+            assert!(fx.pending_secret().is_some());
+            assert_eq!(fx.rotation_state(), KeyRotationState::ActiveWithTemp);
+
+            fx.start_next_run();
+            fx.assert_old_key_active();
+            fx.assert_recovery("rolled_back");
+        }
+
+        #[test]
+        fn active_key_save_failure_rolls_back_before_next_run() {
+            let fx = fixture("interrupt-active-set");
+
+            let error = fx.rotate_with_fault(Fault::ActiveSet);
+            assert!(matches!(
+                error,
+                MigrationError::Startup(StartupError::KeyStoreDenied)
+            ));
+            fx.assert_old_key_active();
+
+            fx.start_next_run();
+            fx.assert_no_recovery();
+        }
+
+        #[test]
+        fn finish_cleanup_failure_completes_on_next_run() {
+            let fx = fixture("interrupt-finish");
+
+            let error = fx.rotate_with_fault(Fault::FinishCleanup);
+            assert!(matches!(
+                error,
+                MigrationError::Storage(StorageError::RotationCleanupFailed)
+            ));
+            assert_eq!(
+                error.to_string(),
+                "key rotation is complete, but old database cleanup failed"
+            );
+            assert_eq!(fx.rotation_state(), KeyRotationState::ActiveWithOld);
+            fx.assert_new_key_active();
+            let blocker = fx.dir.path().join("aethermail.sqlite.rotation-old-wal");
+            assert!(blocker.is_dir());
+            fs::remove_dir(&blocker).expect("remove cleanup blocker");
+
+            fx.start_next_run();
+            fx.assert_completed();
+            fx.assert_recovery("completed");
+        }
+
+        #[test]
+        fn pending_delete_failure_completes_on_next_run() {
+            let fx = fixture("interrupt-pending-delete");
+
+            let error = fx.rotate_with_fault(Fault::PendingDelete);
+            assert!(matches!(
+                error,
+                MigrationError::Startup(StartupError::KeyStoreDenied)
+            ));
+            assert_eq!(fx.rotation_state(), KeyRotationState::None);
+            fx.assert_new_key_active();
+
+            fx.start_next_run();
+            fx.assert_completed();
+            fx.assert_recovery("completed");
+        }
     }
 }
