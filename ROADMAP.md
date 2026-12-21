@@ -17,13 +17,14 @@ Phase 1 design and status links: [Architecture](docs/architecture.md), [Threat m
 
 ## Current status
 
-The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. Key backup, key recovery and key rotation do not exist. The slice 3 plan is not approved, and its entry gates remain open.
+The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native verification of those key paths is not done. The slice 3 plan is not approved, and its entry gates remain open.
 
 What exists now:
 
 - Rust workspace under `crates/` with `aethermail-app`, `aethermail-core`, `aethermail-security`, `aethermail-keymap`, `aethermail-ui`, `aethermail-storage`, `aethermail-mail`, `aethermail-ai` and `aethermail-localization`.
 - Domain models, pure reducer and validated configuration in `crates/core`.
 - SQLCipher-encrypted SQLite storage in `crates/storage` with migrations, FTS5 search, account scoping and paginated listing. Plaintext databases are rejected at startup until `aethermail storage migrate --confirm` encrypts known schema versions 1 and 2. The core storage guard checks `mail.sync` and writes audit events. The `aethermail-app` package provides the `aethermail` CLI with `storage add`, `list`, `show`, `search` and `delete` commands that use the guard.
+- Key backup, recovery and rotation in the `aethermail storage key` CLI commands: 24-word recovery phrase, passphrase-encrypted backup file, recovery in standard or safe mode, and rotation with a verified temp-file swap. Verified on Linux only; native macOS and Windows checks have not run these paths.
 - Ratatui and Crossterm terminal application in `crates/app` and `crates/ui` with keyboard navigation, command palette, help overlay, search and compose views. Keymap validation is in `crates/keymap`, the deterministic mock mailbox is in `crates/mail`, English localisation and fallback are in `crates/localization`, and terminal-independent view models are in `crates/ui`.
 - Explicit permissions, built-in policy engine with secure defaults, local JSON Lines audit log and `--safe-mode`. Safe mode denies every capability, ignores custom configuration and keybindings, and does not open storage.
 - Structured logging with redaction for private values.
@@ -71,9 +72,10 @@ below are not optional.
 - Policies: add policy configuration loading and controlled policy updates
   beyond the built-in defaults. Policy, audit and safe mode keep priority.
   Safe mode still denies every capability.
-- Encryption hardening: extend encrypted data scope and add key backup, key
-  recovery and key rotation. Baseline encrypted local storage exists and must
-  pass native verification before real mail access.
+- Encryption hardening: extend encrypted data scope and finish native
+  verification of key backup, key recovery and key rotation. These key controls
+  exist in the CLI and were verified on Linux only. Native verification must
+  pass before real mail access.
 
 ### v0.4 — Mobile app, notifications and translation
 

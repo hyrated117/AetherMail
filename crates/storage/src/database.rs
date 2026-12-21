@@ -60,6 +60,10 @@ impl Database {
         let path = path.as_ref();
         validate_parent(path)?;
         let lock = acquire_shared(parent_dir(path))?;
+        if crate::migration::inspect_key_rotation(path)? != crate::migration::KeyRotationState::None
+        {
+            return Err(StorageError::RotationRecoveryRequired);
+        }
         let mut database = open_encrypted_unlocked(path, key)?;
         database._lock = Some(lock);
         Ok(database)

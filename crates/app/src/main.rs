@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::error::Error;
-use std::io::{self, Read};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use aethermail_core::{
     APP_NAME, App, MailboxCursor, MailboxPage, MigrationCounts, MigrationOutcome, MigrationPreview,
-    NewMessage, SearchHit, StoredMessage, VERSION, migrate_plaintext_storage,
-    preview_plaintext_migration,
+    NewMessage, SearchHit, StoredMessage, VERSION, authorize_storage_key_rotation,
+    backup_storage_key_file, check_storage_key_file, check_storage_key_phrase,
+    migrate_plaintext_storage, preview_plaintext_migration, read_storage_recovery_phrase,
+    recover_storage_key_from_file, recover_storage_key_from_phrase, rotate_storage_key,
 };
 use aethermail_security::{Decision, PolicyEngine, RuntimeMode};
 use clap::{Parser, Subcommand};
@@ -130,6 +132,45 @@ enum StorageCommand {
         #[arg(long)]
         confirm: bool,
     },
+    /// Back up, recover or rotate the database key.
+    Key {
+        #[command(subcommand)]
+        command: KeyCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum KeyCommand {
+    /// Print a 24-word recovery phrase for the current key.
+    BackupPhrase,
+    /// Write a passphrase-encrypted backup file. Reads the passphrase from standard input.
+    BackupFile {
+        /// Output file path.
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Restore the key from a 24-word recovery phrase read from standard input.
+    RecoverPhrase,
+    /// Restore the key from a backup file. Reads the passphrase from standard input.
+    RecoverFile {
+        /// Input file path.
+        #[arg(long)]
+        input: PathBuf,
+    },
+    /// Check a recovery phrase from standard input against the active key.
+    CheckPhrase,
+    /// Check a backup file against the active key. Reads the passphrase from standard input.
+    CheckFile {
+        /// Input file path.
+        #[arg(long)]
+        input: PathBuf,
+    },
+    /// Rotate the database key with a verified temp-file swap. Requires --confirm.
+    Rotate {
+        /// Run the rotation. Without this flag, only show a warning.
+        #[arg(long)]
+        confirm: bool,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -166,6 +207,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
         Some(Command::Storage {
             command: StorageCommand::Migrate { confirm },
         }) => run_migration(cli.safe_mode, cli.config.as_deref(), confirm),
+        Some(Command::Storage {
+            command: StorageCommand::Key { command },
+        }) => run_key_command(cli.safe_mode, cli.config.as_deref(), command),
         command => {
             let started = bootstrap::start(
                 cli.safe_mode,
@@ -201,6 +245,80 @@ fn run_migration(
     let outcome = migrate_plaintext_storage(config, policy)?;
     print_migration_outcome(&outcome);
     Ok(())
+}
+
+fn run_key_command(
+    safe_mode: bool,
+    config_path: Option<&std::path::Path>,
+    command: KeyCommand,
+) -> Result<(), Box<dyn Error>> {
+    let (config, policy) = bootstrap::migration_context(safe_mode, config_path)?;
+    match command {
+        KeyCommand::BackupPhrase => {
+            let phrase = read_storage_recovery_phrase(config, policy)?;
+            println!("Recovery phrase (keep it secret and offline):");
+            println!("{phrase}");
+            println!("Warning: anyone with this phrase can open the database.");
+        }
+        KeyCommand::BackupFile { output } => {
+            let passphrase = read_secret_line("Backup passphrase: ")?;
+            backup_storage_key_file(config, policy, &passphrase, &output)?;
+            println!("Wrote backup file {}.", output.display());
+        }
+        KeyCommand::RecoverPhrase => {
+            let phrase = read_secret_line("Recovery phrase: ")?;
+            recover_storage_key_from_phrase(config, policy, &phrase)?;
+            println!("Restored database key from recovery phrase.");
+        }
+        KeyCommand::RecoverFile { input } => {
+            let passphrase = read_secret_line("Backup passphrase: ")?;
+            recover_storage_key_from_file(config, policy, &input, &passphrase)?;
+            println!("Restored database key from backup file.");
+        }
+        KeyCommand::CheckPhrase => {
+            let phrase = read_secret_line("Recovery phrase: ")?;
+            check_storage_key_phrase(config, policy, &phrase)?;
+            println!("Recovery phrase matches the active database key.");
+        }
+        KeyCommand::CheckFile { input } => {
+            let passphrase = read_secret_line("Backup passphrase: ")?;
+            check_storage_key_file(config, policy, &input, &passphrase)?;
+            println!("Backup file matches the active database key.");
+        }
+        KeyCommand::Rotate { confirm } => {
+            if !confirm {
+                authorize_storage_key_rotation(config, policy)?;
+                print_rotation_warning();
+                println!(
+                    "No changes made. Run 'aethermail storage key rotate --confirm' to rotate."
+                );
+                return Ok(());
+            }
+            print_rotation_warning();
+            let outcome = rotate_storage_key(config, policy)?;
+            println!("Rotated database key.");
+            println!("Schema version: {}", outcome.schema_version);
+            println!(
+                "Reminder: old recovery phrases and backup files no longer work. Make a new backup now with 'aethermail storage key backup-phrase' or 'aethermail storage key backup-file'."
+            );
+        }
+    }
+    Ok(())
+}
+
+fn read_secret_line(prompt: &str) -> Result<String, Box<dyn Error>> {
+    if io::stdin().is_terminal() {
+        eprint!("{prompt}");
+        io::stderr().flush()?;
+    }
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    Ok(line.trim_end_matches(&['\r', '\n'][..]).to_owned())
+}
+
+fn print_rotation_warning() {
+    println!("Warning: key rotation replaces the database key.");
+    println!("Old recovery phrases and backup files will stop working after rotation.");
 }
 
 fn print_migration_preview(preview: &MigrationPreview) {
@@ -409,6 +527,11 @@ fn run_storage(app: &App, command: StorageCommand) -> Result<(), Box<dyn Error>>
         StorageCommand::Migrate { .. } => {
             return Err(invalid_input(
                 "migration must run before application startup",
+            ));
+        }
+        StorageCommand::Key { .. } => {
+            return Err(invalid_input(
+                "key commands must run before application startup",
             ));
         }
     }

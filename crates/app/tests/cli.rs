@@ -84,6 +84,26 @@ fn assert_success(output: &Output) {
     );
 }
 
+fn migrated_dir(label: &str) -> TestDir {
+    let dir = TestDir::new(label);
+    create_plaintext_database(dir.path());
+    let migrate = run(dir.path(), &["storage", "migrate", "--confirm"]);
+    assert_success(&migrate);
+    dir
+}
+
+fn recovery_phrase(dir: &Path) -> String {
+    let backup = run(dir, &["storage", "key", "backup-phrase"]);
+    assert_success(&backup);
+    let phrase = stdout(&backup)
+        .lines()
+        .find(|line| line.split_whitespace().count() == 24)
+        .unwrap_or("")
+        .to_string();
+    assert_eq!(phrase.split_whitespace().count(), 24);
+    phrase
+}
+
 fn message_json(
     id: &str,
     account_id: &str,
@@ -581,4 +601,437 @@ fn failed_cli_migration_leaves_plaintext_active_and_audited() {
     assert!(audit.contains("migration_failed"));
     assert!(audit.contains("reason=migration_source_invalid"));
     assert!(!audit.contains("Please pay the invoice."));
+}
+
+#[test]
+fn storage_key_backup_phrase_prints_twenty_four_words() {
+    let dir = migrated_dir("key-phrase");
+    assert_eq!(recovery_phrase(dir.path()).split_whitespace().count(), 24);
+}
+
+#[test]
+fn storage_key_backup_file_round_trips_after_key_loss() {
+    let dir = migrated_dir("key-backup-file");
+
+    let backup_path = dir.path().join("backup.bin");
+    let backup = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "backup-file",
+            "--output",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert_success(&backup);
+
+    // Remove only the credential-store entry by deleting the test key file.
+    let _ = std::fs::remove_file(test_key_file(dir.path()));
+
+    let recover = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "recover-file",
+            "--input",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert_success(&recover);
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+}
+
+#[test]
+fn storage_key_rotation_keeps_data_readable() {
+    let dir = migrated_dir("key-rotate");
+
+    let rotate = run(dir.path(), &["storage", "key", "rotate", "--confirm"]);
+    assert_success(&rotate);
+    assert!(stdout(&rotate).contains("Rotated database key."));
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+}
+
+#[test]
+fn storage_key_rotation_requires_confirm_and_warns() {
+    let dir = migrated_dir("key-rotate-confirm");
+
+    let key_file = test_key_file(dir.path());
+    let key_before = fs::read(&key_file).expect("read key file");
+
+    let preview = run(dir.path(), &["storage", "key", "rotate"]);
+    assert_success(&preview);
+    let text = stdout(&preview);
+    assert!(
+        text.contains("Old recovery phrases and backup files will stop working after rotation.")
+    );
+    assert!(text.contains("No changes made."));
+    assert!(text.contains("aethermail storage key rotate --confirm"));
+    assert_eq!(fs::read(&key_file).expect("read key file"), key_before);
+
+    let rotate = run(dir.path(), &["storage", "key", "rotate", "--confirm"]);
+    assert_success(&rotate);
+    let text = stdout(&rotate);
+    assert!(
+        text.contains("Old recovery phrases and backup files will stop working after rotation.")
+    );
+    assert!(text.contains("Rotated database key."));
+    assert!(text.contains("Make a new backup now"));
+    assert_ne!(fs::read(&key_file).expect("read key file"), key_before);
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+}
+
+#[test]
+fn storage_key_check_phrase_and_file_against_active_key() {
+    let dir = migrated_dir("key-check");
+    let phrase = recovery_phrase(dir.path());
+
+    let backup_path = dir.path().join("backup.bin");
+    let backup_file = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "backup-file",
+            "--output",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert_success(&backup_file);
+
+    let key_file = test_key_file(dir.path());
+    let key_before = fs::read(&key_file).expect("read key file");
+    let database_before = fs::read(dir.path().join("aethermail.sqlite")).expect("read database");
+    let phrase_input = format!("{phrase}\n");
+
+    let check_phrase = run_with_input(
+        dir.path(),
+        &["storage", "key", "check-phrase"],
+        &phrase_input,
+    );
+    assert_success(&check_phrase);
+    assert!(stdout(&check_phrase).contains("Recovery phrase matches the active database key."));
+
+    let check_file = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "check-file",
+            "--input",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert_success(&check_file);
+    assert!(stdout(&check_file).contains("Backup file matches the active database key."));
+
+    assert_eq!(fs::read(&key_file).expect("read key file"), key_before);
+    assert_eq!(
+        fs::read(dir.path().join("aethermail.sqlite")).expect("read database"),
+        database_before
+    );
+
+    let rotate = run(dir.path(), &["storage", "key", "rotate", "--confirm"]);
+    assert_success(&rotate);
+
+    let stale_phrase = run_with_input(
+        dir.path(),
+        &["storage", "key", "check-phrase"],
+        &phrase_input,
+    );
+    assert!(!stale_phrase.status.success());
+    assert!(stderr(&stale_phrase).contains("backup key does not match the active database key"));
+
+    let stale_file = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "check-file",
+            "--input",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert!(!stale_file.status.success());
+    assert!(stderr(&stale_file).contains("backup key does not match the active database key"));
+}
+
+#[test]
+fn storage_key_check_reports_fixed_invalid_input_errors() {
+    let dir = migrated_dir("key-check-invalid");
+
+    let invalid_phrase = run_with_input(
+        dir.path(),
+        &["storage", "key", "check-phrase"],
+        "not a valid phrase\n",
+    );
+    assert!(!invalid_phrase.status.success());
+    assert!(stderr(&invalid_phrase).contains("recovery phrase is invalid"));
+    assert!(!stderr(&invalid_phrase).contains("storage is unreadable"));
+    assert!(!stderr(&invalid_phrase).contains("not a valid phrase"));
+
+    let backup_path = dir.path().join("backup.bin");
+    let backup = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "backup-file",
+            "--output",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert_success(&backup);
+
+    let invalid_passphrase = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "check-file",
+            "--input",
+            backup_path.to_str().unwrap(),
+        ],
+        "wrong-passphrase\n",
+    );
+    assert!(!invalid_passphrase.status.success());
+    assert!(stderr(&invalid_passphrase).contains("backup passphrase is invalid"));
+    assert!(!stderr(&invalid_passphrase).contains("storage is unreadable"));
+    assert!(!stderr(&invalid_passphrase).contains("wrong-passphrase"));
+
+    let invalid_path = dir.path().join("invalid.bin");
+    fs::write(&invalid_path, b"not a backup file").expect("write invalid backup file");
+    let invalid_file = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "check-file",
+            "--input",
+            invalid_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert!(!invalid_file.status.success());
+    assert!(stderr(&invalid_file).contains("backup file is invalid"));
+    assert!(!stderr(&invalid_file).contains("storage is unreadable"));
+
+    let missing_file = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "check-file",
+            "--input",
+            dir.path().join("missing.bin").to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert!(!missing_file.status.success());
+    assert!(stderr(&missing_file).contains("backup file operation failed"));
+    assert!(!stderr(&missing_file).contains("storage is unreadable"));
+}
+
+#[test]
+fn storage_key_secrets_are_not_accepted_as_arguments() {
+    let dir = migrated_dir("key-secret-args");
+
+    let phrase_arg = run(
+        dir.path(),
+        &["storage", "key", "check-phrase", "not a valid phrase"],
+    );
+    assert!(!phrase_arg.status.success());
+    assert!(stderr(&phrase_arg).contains("unexpected argument"));
+
+    let backup_path = dir.path().join("backup.bin");
+    let passphrase_arg = run(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "backup-file",
+            "--output",
+            backup_path.to_str().unwrap(),
+            "--passphrase",
+            "passphrase",
+        ],
+    );
+    assert!(!passphrase_arg.status.success());
+    assert!(stderr(&passphrase_arg).contains("unexpected argument"));
+    assert!(!backup_path.exists());
+}
+
+#[test]
+fn safe_mode_denies_storage_key_checks() {
+    let dir = migrated_dir("key-check-safe");
+
+    let check_phrase = run_with_input(
+        dir.path(),
+        &["--safe-mode", "storage", "key", "check-phrase"],
+        "not a valid phrase\n",
+    );
+    assert!(!check_phrase.status.success());
+    assert!(stderr(&check_phrase).contains("storage access denied by policy"));
+
+    let check_file = run_with_input(
+        dir.path(),
+        &[
+            "--safe-mode",
+            "storage",
+            "key",
+            "check-file",
+            "--input",
+            dir.path().join("missing.bin").to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert!(!check_file.status.success());
+    assert!(stderr(&check_file).contains("storage access denied by policy"));
+
+    let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+    assert!(audit.contains("operation=migrate; capability=mail.sync; mode=safe_mode"));
+}
+
+#[test]
+fn storage_key_recover_phrase_rejects_wrong_key_without_replacing_entry() {
+    let dir = migrated_dir("key-recover-wrong");
+    let other = migrated_dir("key-recover-wrong-other");
+    let wrong_phrase = recovery_phrase(other.path());
+    let key_file = test_key_file(dir.path());
+    let key_before = fs::read(&key_file).expect("read key file");
+
+    let recover = run_with_input(
+        dir.path(),
+        &["storage", "key", "recover-phrase"],
+        &format!("{wrong_phrase}\n"),
+    );
+    assert!(!recover.status.success());
+    assert!(stderr(&recover).contains("recovered key does not match the active database"));
+    assert_eq!(fs::read(&key_file).expect("read key file"), key_before);
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+}
+
+#[test]
+fn storage_key_recover_phrase_round_trips_after_key_loss() {
+    let dir = migrated_dir("key-recover-phrase");
+    let phrase = recovery_phrase(dir.path());
+
+    let _ = std::fs::remove_file(test_key_file(dir.path()));
+
+    let recover = run_with_input(
+        dir.path(),
+        &["storage", "key", "recover-phrase"],
+        &format!("{phrase}\n"),
+    );
+    assert_success(&recover);
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+}
+#[test]
+fn safe_mode_recovers_storage_key_from_phrase_and_audit() {
+    let dir = migrated_dir("key-safe-recover-phrase");
+    let phrase = recovery_phrase(dir.path());
+
+    let _ = std::fs::remove_file(test_key_file(dir.path()));
+
+    let recover = run_with_input(
+        dir.path(),
+        &["--safe-mode", "storage", "key", "recover-phrase"],
+        &format!("{phrase}\n"),
+    );
+    assert_success(&recover);
+
+    let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+    assert!(audit.contains("stage=recovery"));
+    assert!(audit.contains("mode=safe"));
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+}
+
+#[test]
+fn safe_mode_recovers_storage_key_from_file_and_audit() {
+    let dir = migrated_dir("key-safe-recover-file");
+
+    let backup_path = dir.path().join("backup.bin");
+    let backup = run_with_input(
+        dir.path(),
+        &[
+            "storage",
+            "key",
+            "backup-file",
+            "--output",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert_success(&backup);
+
+    let _ = std::fs::remove_file(test_key_file(dir.path()));
+
+    let recover = run_with_input(
+        dir.path(),
+        &[
+            "--safe-mode",
+            "storage",
+            "key",
+            "recover-file",
+            "--input",
+            backup_path.to_str().unwrap(),
+        ],
+        "passphrase\n",
+    );
+    assert_success(&recover);
+
+    let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+    assert!(audit.contains("stage=recovery"));
+    assert!(audit.contains("mode=safe"));
+
+    let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
+    assert_success(&list);
+    assert!(stdout(&list).contains("Invoice for December"));
+}
+
+#[test]
+fn safe_mode_denies_backup_and_rotation_with_fixed_error_and_audit() {
+    let dir = migrated_dir("key-safe-denied");
+
+    let backup = run(
+        dir.path(),
+        &["--safe-mode", "storage", "key", "backup-phrase"],
+    );
+    assert!(!backup.status.success());
+    assert!(stderr(&backup).contains("storage access denied by policy"));
+
+    let rotate = run(
+        dir.path(),
+        &["--safe-mode", "storage", "key", "rotate", "--confirm"],
+    );
+    assert!(!rotate.status.success());
+    assert!(stderr(&rotate).contains("storage access denied by policy"));
+
+    let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+    assert!(audit.contains("operation=migrate; capability=mail.sync; mode=safe_mode"));
 }

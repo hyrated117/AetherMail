@@ -28,6 +28,8 @@ use crate::migrations::latest_version;
 type SourceTable = (&'static str, Vec<String>, &'static str);
 const ENCRYPT_TMP_SUFFIX: &str = ".encrypt-tmp";
 const PLAINTEXT_OLD_SUFFIX: &str = ".plaintext-old";
+const ROTATION_TMP_SUFFIX: &str = ".rotation-tmp";
+const ROTATION_OLD_SUFFIX: &str = ".rotation-old";
 const FTS_TABLES: [&str; 5] = [
     "messages_fts",
     "messages_fts_data",
@@ -112,6 +114,21 @@ pub enum MigrationState {
     RecoveryRequired,
 }
 
+/// File state for a database key rotation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyRotationState {
+    /// No rotation artifacts exist.
+    None,
+    /// The active database exists with a temporary copy beside it.
+    ActiveWithTemp,
+    /// The active database exists with the old database kept beside it.
+    ActiveWithOld,
+    /// The old database exists without an active database.
+    OldWithoutActive,
+    /// Rotation artifacts are unexpected, linked or not regular files.
+    RecoveryRequired,
+}
+
 /// Counts of copied rows, used in previews, outcomes and audit details.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MigrationCounts {
@@ -188,6 +205,14 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(value)
 }
 
+fn rotation_temp_artifact(path: &Path) -> PathBuf {
+    append_suffix(path, ROTATION_TMP_SUFFIX)
+}
+
+fn rotation_old_artifact(path: &Path) -> PathBuf {
+    append_suffix(path, ROTATION_OLD_SUFFIX)
+}
+
 enum ActiveKind {
     Missing,
     Empty,
@@ -230,8 +255,34 @@ fn inspect_artifact(path: &Path) -> Result<bool, StorageError> {
     }
 }
 
+fn inspect_rotation_artifact(path: &Path) -> Result<bool, StorageError> {
+    inspect_artifact(path).map_err(|error| match error {
+        StorageError::MigrationRecoveryRequired => StorageError::RotationRecoveryRequired,
+        error => error,
+    })
+}
+
+/// Inspect rotation artifacts without changing any file.
+pub fn inspect_key_rotation(path: &Path) -> Result<KeyRotationState, StorageError> {
+    let active = !matches!(inspect_active(path)?, ActiveKind::Missing);
+    let old = inspect_rotation_artifact(&rotation_old_artifact(path))?;
+    let temp = inspect_rotation_artifact(&rotation_temp_artifact(path))?;
+    Ok(match (active, old, temp) {
+        (_, false, false) => KeyRotationState::None,
+        (true, false, true) => KeyRotationState::ActiveWithTemp,
+        (true, true, false) => KeyRotationState::ActiveWithOld,
+        (false, true, _) => KeyRotationState::OldWithoutActive,
+        _ => KeyRotationState::RecoveryRequired,
+    })
+}
+
 /// Inspect the active database and migration artifacts without changing them.
 pub fn inspect_migration_state(path: &Path) -> Result<MigrationState, StorageError> {
+    if inspect_rotation_artifact(&rotation_old_artifact(path))?
+        || inspect_rotation_artifact(&rotation_temp_artifact(path))?
+    {
+        return Err(StorageError::RotationRecoveryRequired);
+    }
     let active = inspect_active(path)?;
     if inspect_artifact(&append_suffix(path, OPEN_TMP_SUFFIX))? {
         return Ok(MigrationState::RecoveryRequired);
@@ -541,7 +592,8 @@ fn sync_dir(path: &Path) {
     }
 }
 
-fn verify_encrypted_file(path: &Path, key: &DatabaseKey) -> Result<(), StorageError> {
+/// Check that a key opens an existing encrypted database without changing it.
+pub fn verify_encrypted_database(path: &Path, key: &DatabaseKey) -> Result<(), StorageError> {
     let connection = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -554,6 +606,11 @@ fn verify_encrypted_file(path: &Path, key: &DatabaseKey) -> Result<(), StorageEr
         return Err(StorageError::Unreadable);
     }
     Ok(())
+}
+
+/// Check that a key opens the old database kept during a rotation.
+pub fn verify_rotated_old_database(path: &Path, key: &DatabaseKey) -> Result<(), StorageError> {
+    verify_encrypted_database(&rotation_old_artifact(path), key)
 }
 
 fn quoted_column_list(columns: &[String]) -> String {
@@ -728,7 +785,7 @@ fn run_plaintext_migration(
         return Err(StorageError::MigrationNotCompleted);
     }
 
-    if verify_encrypted_file(path, key).is_err() {
+    if verify_encrypted_database(path, key).is_err() {
         let _ = remove_regular_file(path);
         for suffix in SIDECAR_SUFFIXES {
             let _ = remove_regular_file(&sidecar_path(path, suffix));
@@ -792,7 +849,7 @@ fn recover_interrupted_swap(path: &Path) -> Result<MigrationOutcome, StorageErro
 
 fn recover_cleanup(path: &Path, key: &DatabaseKey) -> Result<MigrationOutcome, StorageError> {
     let old = old_artifact(path);
-    if verify_encrypted_file(path, key).is_err() {
+    if verify_encrypted_database(path, key).is_err() {
         remove_artifact(path, StorageError::MigrationNotCompleted)?;
         if fs::rename(&old, path).is_err() {
             return Err(StorageError::MigrationRecoveryRequired);
@@ -821,4 +878,178 @@ fn flush_file(path: &Path) -> Result<(), StorageError> {
         .open(path)
         .map_err(|_| StorageError::IoFailed)?;
     file.sync_all().map_err(|_| StorageError::IoFailed)
+}
+
+/// Rotate an encrypted database and keep the old file until cleanup.
+///
+/// The caller must hold the exclusive storage lock. The active database is
+/// copied to a temporary file with the new key, verified and swapped into
+/// place. The old database stays at the rotation-old path for recovery until
+/// [`finish_key_rotation`] removes it.
+pub fn begin_key_rotation(
+    path: &Path,
+    old_key: &DatabaseKey,
+    new_key: &DatabaseKey,
+) -> Result<MigrationOutcome, StorageError> {
+    if inspect_migration_state(path)? != MigrationState::Encrypted {
+        return Err(StorageError::MigrationNotNeeded);
+    }
+    let temp = rotation_temp_artifact(path);
+    create_private_new_file(&temp)?;
+
+    let export_result = (|| -> Result<(), StorageError> {
+        let connection = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(from_sqlite)?;
+        setup_keyed_connection(&connection, old_key)?;
+        let new_literal = crate::database::key_literal(new_key);
+        let new_literal_str =
+            std::str::from_utf8(new_literal.as_slice()).map_err(|_| StorageError::Unreadable)?;
+        let temp_text = temp.to_string_lossy().replace('\'', "''");
+        connection
+            .execute_batch(&format!(
+                "ATTACH DATABASE '{temp_text}' AS rotated KEY \"{new_literal_str}\";"
+            ))
+            .map_err(from_sqlite)?;
+        connection
+            .query_row("SELECT sqlcipher_export('rotated');", [], |_| Ok(()))
+            .map_err(from_sqlite)?;
+        let source_schema = schema_version(&connection)?;
+        connection
+            .execute_batch(&format!("PRAGMA rotated.user_version = {source_schema};"))
+            .map_err(from_sqlite)?;
+        connection
+            .execute_batch("DETACH DATABASE rotated;")
+            .map_err(from_sqlite)?;
+        connection
+            .close()
+            .map_err(|(_, error)| from_sqlite(error))?;
+        Ok(())
+    })();
+
+    if let Err(error) = export_result {
+        cleanup_path(&temp);
+        return Err(error);
+    }
+
+    if verify_encrypted_database(&temp, new_key).is_err() {
+        cleanup_path(&temp);
+        return Err(StorageError::Unreadable);
+    }
+    if flush_file(&temp).is_err() {
+        cleanup_path(&temp);
+        return Err(StorageError::IoFailed);
+    }
+    sync_dir(parent_dir(path));
+
+    let old = rotation_old_artifact(path);
+    for suffix in SIDECAR_SUFFIXES {
+        if remove_regular_file(&sidecar_path(path, suffix)).is_err() {
+            cleanup_path(&temp);
+            return Err(StorageError::RotationRecoveryRequired);
+        }
+    }
+    if inspect_rotation_artifact(&old)? {
+        cleanup_path(&temp);
+        return Err(StorageError::RotationRecoveryRequired);
+    }
+    if fs::rename(path, &old).is_err() {
+        cleanup_path(&temp);
+        return Err(StorageError::IoFailed);
+    }
+    if fs::rename(&temp, path).is_err() {
+        let _ = fs::rename(&old, path);
+        cleanup_path(&temp);
+        sync_dir(parent_dir(path));
+        return Err(StorageError::MigrationNotCompleted);
+    }
+    if verify_encrypted_database(path, new_key).is_err() {
+        let _ = remove_regular_file(path);
+        for suffix in SIDECAR_SUFFIXES {
+            let _ = remove_regular_file(&sidecar_path(path, suffix));
+        }
+        let _ = fs::rename(&old, path);
+        sync_dir(parent_dir(path));
+        return Err(StorageError::MigrationNotCompleted);
+    }
+    sync_dir(parent_dir(path));
+
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(from_sqlite)?;
+    setup_keyed_connection(&connection, new_key)?;
+    let schema = schema_version(&connection)?;
+    let counts = counts_from_connection(&connection, schema)?;
+    Ok(MigrationOutcome {
+        schema_version: schema,
+        counts,
+        recovered: false,
+    })
+}
+
+/// Remove rotation artifacts after the new key is stored.
+///
+/// The caller must hold the exclusive storage lock.
+pub fn finish_key_rotation(path: &Path) -> Result<(), StorageError> {
+    let old = rotation_old_artifact(path);
+    let temp = rotation_temp_artifact(path);
+    for suffix in SIDECAR_SUFFIXES {
+        remove_regular_file(&sidecar_path(path, suffix))
+            .map_err(|_| StorageError::RotationCleanupFailed)?;
+        remove_regular_file(&sidecar_path(&old, suffix))
+            .map_err(|_| StorageError::RotationCleanupFailed)?;
+        remove_regular_file(&sidecar_path(&temp, suffix))
+            .map_err(|_| StorageError::RotationCleanupFailed)?;
+    }
+    remove_regular_file(&old).map_err(|_| StorageError::RotationCleanupFailed)?;
+    remove_regular_file(&temp).map_err(|_| StorageError::RotationCleanupFailed)?;
+    sync_dir(parent_dir(path));
+    Ok(())
+}
+
+/// Roll back a rotation by restoring the old database or removing its temp file.
+///
+/// The caller must hold the exclusive storage lock.
+pub fn rollback_key_rotation(path: &Path) -> Result<(), StorageError> {
+    let old = rotation_old_artifact(path);
+    let temp = rotation_temp_artifact(path);
+    if inspect_rotation_artifact(&old)? {
+        remove_artifact(path, StorageError::RotationRecoveryRequired)?;
+        for suffix in SIDECAR_SUFFIXES {
+            remove_regular_file(&sidecar_path(&old, suffix))
+                .map_err(|_| StorageError::RotationRecoveryRequired)?;
+        }
+        for target in artifact_paths(&temp) {
+            remove_regular_file(&target).map_err(|_| StorageError::RotationRecoveryRequired)?;
+        }
+        if fs::rename(&old, path).is_err() {
+            return Err(StorageError::RotationRecoveryRequired);
+        }
+    } else {
+        for target in artifact_paths(&temp) {
+            remove_regular_file(&target).map_err(|_| StorageError::RotationRecoveryRequired)?;
+        }
+    }
+    sync_dir(parent_dir(path));
+    Ok(())
+}
+
+/// Rotate an encrypted database and finish cleanup in one call.
+///
+/// The active database must be encrypted. A temporary copy is built with the
+/// new key, verified, and swapped into place. The old file is removed only
+/// after the new file is verified.
+pub fn rotate_encrypted_database(
+    path: &Path,
+    old_key: &DatabaseKey,
+    new_key: &DatabaseKey,
+) -> Result<MigrationOutcome, StorageError> {
+    let _lock = acquire_exclusive(parent_dir(path))?;
+    let outcome = begin_key_rotation(path, old_key, new_key)?;
+    finish_key_rotation(path)?;
+    Ok(outcome)
 }

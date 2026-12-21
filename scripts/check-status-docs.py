@@ -15,9 +15,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHECKED_DOCS = (
+    "README.md",
     "ROADMAP.md",
     "SECURITY.md",
     "CHANGELOG.md",
+    "docs/roadmap.md",
+    "docs/threat-model.md",
     "docs/review-status.md",
     "docs/security/controls.md",
 )
@@ -31,7 +34,7 @@ FEATURES = (
             ("crates/app/Cargo.toml", "ratatui"),
             ("crates/app/src/tui.rs", "CrosstermBackend"),
         ),
-        r"\b(?:terminal\s+(?:ui|interface|application)|tui)\b",
+        r"\b(?:terminal\s+(?:ui|interface|application|client)|tui)\b",
         (
             r"\bdoes not contain\b[^.;]*\b(?:tui|terminal ui)\b",
             r"\bno\b[^.;]*\b(?:tui|terminal ui)\b[^.;]*\b(?:exists?|code)\b",
@@ -50,6 +53,21 @@ FEATURES = (
             r"\bencryption (?:remains|is|stays) (?:roadmap|future) work\b",
             r"\bmarks?\b[^.]*\bsqlite (?:store|storage) as unencrypted\b",
             r"\bmarks?\b[^.]*\bencrypted (?:local )?storage as roadmap\b",
+        ),
+    ),
+    (
+        "key backup and rotation",
+        (
+            ("crates/security/src/backup.rs", "export_backup_file"),
+            ("crates/core/src/lib.rs", "backup_storage_key_file"),
+            ("crates/core/src/lib.rs", "rotate_storage_key"),
+        ),
+        r"\b(?:key backup|key rotation|recovery phrase|backup file)\b",
+        (
+            r"\bkey backup\b[^.;]*\bdo(?:es)? not exist\b",
+            r"\bkey backup\b[^.;]*\b(?:is|are) not done\b",
+            r"\bkey rotation, key backup or recovery\b",
+            r"\bno key backup or rotation\b",
         ),
     ),
     (

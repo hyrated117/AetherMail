@@ -7,8 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use aethermail_security::DatabaseKey;
 use aethermail_storage::{
-    Database, MigrationState, StorageError, inspect_migration_state, migrate_plaintext_database,
-    preview_plaintext_migration,
+    Database, KeyRotationState, MigrationState, StorageError, acquire_exclusive,
+    begin_key_rotation, finish_key_rotation, inspect_key_rotation, inspect_migration_state,
+    migrate_plaintext_database, preview_plaintext_migration, rollback_key_rotation,
+    rotate_encrypted_database, verify_encrypted_database, verify_rotated_old_database,
 };
 
 const SCHEMA_V1: &str = include_str!("../migrations/0001_create_messages.sql");
@@ -448,4 +450,58 @@ fn encrypted_active_with_old_plaintext_is_verified_and_cleaned_up() {
         .expect("get message")
         .expect("message");
     assert_eq!(stored.subject, "Encrypted subject");
+}
+
+#[test]
+fn rotates_encrypted_database_key() {
+    let dir = TestDir::new("rotate");
+    let path = dir.path().join("mail.db");
+    let old_key = test_key();
+    let database = Database::open_encrypted(&path, &old_key).expect("create encrypted db");
+    drop(database);
+
+    let new_key = DatabaseKey::from_fixed_bytes_for_tests([0x9c; 32]);
+    let outcome = rotate_encrypted_database(&path, &old_key, &new_key).expect("rotate");
+    assert!(outcome.schema_version >= 1);
+
+    assert!(Database::open_encrypted(&path, &old_key).is_err());
+    let database = Database::open_encrypted(&path, &new_key).expect("open with new key");
+    drop(database);
+}
+
+#[test]
+fn rotation_keeps_old_database_until_finish_and_can_roll_back() {
+    let dir = TestDir::new("rotate-split");
+    let path = dir.path().join("mail.db");
+    let old_key = test_key();
+    let database = Database::open_encrypted(&path, &old_key).expect("create encrypted db");
+    drop(database);
+    let new_key = DatabaseKey::from_fixed_bytes_for_tests([0x9d; 32]);
+
+    let lock = acquire_exclusive(dir.path()).expect("exclusive lock");
+    begin_key_rotation(&path, &old_key, &new_key).expect("begin rotation");
+    assert_eq!(
+        inspect_key_rotation(&path).expect("rotation state"),
+        KeyRotationState::ActiveWithOld
+    );
+    verify_encrypted_database(&path, &new_key).expect("active uses new key");
+    verify_rotated_old_database(&path, &old_key).expect("old copy uses old key");
+
+    rollback_key_rotation(&path).expect("rollback");
+    assert_eq!(
+        inspect_key_rotation(&path).expect("rotation state"),
+        KeyRotationState::None
+    );
+    verify_encrypted_database(&path, &old_key).expect("rollback restores old key");
+    assert!(verify_encrypted_database(&path, &new_key).is_err());
+
+    begin_key_rotation(&path, &old_key, &new_key).expect("begin rotation again");
+    finish_key_rotation(&path).expect("finish rotation");
+    assert_eq!(
+        inspect_key_rotation(&path).expect("rotation state"),
+        KeyRotationState::None
+    );
+    verify_encrypted_database(&path, &new_key).expect("finished rotation keeps new key");
+    assert!(verify_rotated_old_database(&path, &old_key).is_err());
+    drop(lock);
 }

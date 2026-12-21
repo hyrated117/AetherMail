@@ -11,15 +11,16 @@
 //! - the secret-store interface and operating-system credential store backend;
 //! - foundational prompt firewall and attachment policy interfaces;
 //! - redaction wrappers for private diagnostic values;
-//! - the database key contract and key identifier metadata.
+//! - the database key contract, key identifier metadata and backup helpers.
 //!
 //! It does not open SQLite files. It does not provide an attachment sandbox,
-//! OAuth, token rotation, key rotation or key backup.
+//! OAuth or token rotation.
 
 #![forbid(unsafe_code)]
 
 pub mod attachment;
 pub mod audit;
+pub mod backup;
 pub mod capability;
 pub mod key;
 pub mod permission;
@@ -33,6 +34,9 @@ pub use attachment::{
     DefaultAttachmentPolicy, MAX_ATTACHMENT_BYTES,
 };
 pub use audit::{AuditAction, AuditError, AuditEvent, AuditLog, AuditService};
+pub use backup::{
+    BackupError, export_backup_file, import_backup_file, recover_from_phrase, recovery_phrase,
+};
 pub use capability::Capability;
 pub use key::{
     DatabaseKey, KeyError, STORAGE_KEY_ID_FILE_NAME, StorageKeyId, create_storage_key_id,

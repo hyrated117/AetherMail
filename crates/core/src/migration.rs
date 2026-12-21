@@ -8,16 +8,23 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use aethermail_security::{
-    AuditAction, AuditError, AuditLog, Capability, Decision, PolicyEngine, RuntimeMode, SecretStore,
+    AuditAction, AuditError, AuditLog, BackupError, Capability, DatabaseKey, Decision,
+    PolicyEngine, RuntimeMode, STORAGE_KEY_ID_FILE_NAME, SecretStore, SecretStoreError,
+    export_backup_file, import_backup_file, read_storage_key_id, recover_from_phrase,
+    recovery_phrase,
 };
 use aethermail_storage::{
-    MigrationOutcome, MigrationPreview, MigrationState, StorageError, inspect_migration_state,
+    KeyRotationState, MigrationOutcome, MigrationPreview, MigrationState, StorageError,
+    begin_key_rotation, finish_key_rotation, inspect_key_rotation, inspect_migration_state,
     migrate_plaintext_database, preview_plaintext_migration as preview_storage_migration,
+    rollback_key_rotation, verify_encrypted_database,
 };
 
+use crate::rotation::{recover_interrupted_rotation_with_store, rotation_recovery_pending};
 use crate::storage::DATABASE_FILE_NAME;
 use crate::{
-    AppConfig, StartupError, VERSION, default_data_dir, resolve_database_key, validate_config,
+    AppConfig, StartupError, VERSION, default_data_dir, open_secret_store_slot,
+    resolve_database_key, validate_config,
 };
 
 /// Errors from previewing or running plaintext migration.
@@ -32,6 +39,12 @@ pub enum MigrationError {
         /// Capability that was denied.
         capability: Capability,
     },
+    /// A checked recovery phrase or backup file holds a different key.
+    KeyMismatch,
+    /// A recovered key does not open the active database.
+    RecoveryMismatch,
+    /// A checked recovery phrase or backup file input is invalid.
+    Backup(BackupError),
     /// The storage layer could not preview or migrate the database.
     Storage(StorageError),
 }
@@ -47,6 +60,13 @@ impl fmt::Display for MigrationError {
                 formatter,
                 "storage access denied by policy: operation={operation}; capability={capability}"
             ),
+            Self::KeyMismatch => {
+                formatter.write_str("backup key does not match the active database key")
+            }
+            Self::RecoveryMismatch => {
+                formatter.write_str("recovered key does not match the active database")
+            }
+            Self::Backup(error) => write!(formatter, "{error}"),
             Self::Storage(error) => write!(formatter, "{error}"),
         }
     }
@@ -57,6 +77,9 @@ impl Error for MigrationError {
         match self {
             Self::Startup(error) => Some(error),
             Self::Denied { .. } => None,
+            Self::KeyMismatch => None,
+            Self::RecoveryMismatch => None,
+            Self::Backup(error) => Some(error),
             Self::Storage(error) => Some(error),
         }
     }
@@ -70,6 +93,22 @@ impl From<StartupError> for MigrationError {
 
 fn audit_error(error: AuditError) -> MigrationError {
     MigrationError::Startup(StartupError::Audit(error))
+}
+
+fn store_error(error: SecretStoreError) -> StartupError {
+    match error {
+        SecretStoreError::Unavailable(_) => StartupError::KeyStoreUnavailable,
+        SecretStoreError::Denied(_) => StartupError::KeyStoreDenied,
+        _ => StartupError::KeyStoreFailed,
+    }
+}
+
+fn store_reason(error: &SecretStoreError) -> &'static str {
+    match error {
+        SecretStoreError::Unavailable(_) => "unavailable",
+        SecretStoreError::Denied(_) => "denied",
+        _ => "failed",
+    }
 }
 
 fn prepare_context(
@@ -129,15 +168,23 @@ fn authorize_migration(
     Ok(())
 }
 
+fn open_authorized(
+    config: &AppConfig,
+    policy: &PolicyEngine,
+) -> Result<(PathBuf, RuntimeMode, AuditLog), MigrationError> {
+    let (data_dir, mode) = prepare_context(config, policy)?;
+    let audit = open_audit(&data_dir, mode)?;
+    authorize_migration(&audit, policy, mode)?;
+    Ok((data_dir, mode, audit))
+}
+
 /// Preview a pending plaintext migration without reading the key or changing
 /// any data file. Safe mode denies this before file inspection.
 pub fn preview_plaintext_migration(
     config: AppConfig,
     policy: PolicyEngine,
 ) -> Result<MigrationPreview, MigrationError> {
-    let (data_dir, mode) = prepare_context(&config, &policy)?;
-    let audit = open_audit(&data_dir, mode)?;
-    authorize_migration(&audit, &policy, mode)?;
+    let (data_dir, _, _) = open_authorized(&config, &policy)?;
     let database_path = data_dir.join(DATABASE_FILE_NAME);
     preview_storage_migration(&database_path).map_err(MigrationError::Storage)
 }
@@ -167,11 +214,18 @@ fn run_migration(
     policy: PolicyEngine,
     provided_store: Option<&dyn SecretStore>,
 ) -> Result<MigrationOutcome, MigrationError> {
-    let (data_dir, mode) = prepare_context(&config, &policy)?;
-    let audit = open_audit(&data_dir, mode)?;
-    authorize_migration(&audit, &policy, mode)?;
+    let (data_dir, _, audit) = open_authorized(&config, &policy)?;
     let database_path = data_dir.join(DATABASE_FILE_NAME);
-    let state = inspect_migration_state(&database_path).map_err(MigrationError::Storage)?;
+    let state = match inspect_migration_state(&database_path) {
+        Ok(state) => state,
+        Err(StorageError::RotationRecoveryRequired) => {
+            let slot = open_secret_store_slot(provided_store)
+                .map_err(|error| MigrationError::Startup(store_error(error)))?;
+            recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+            inspect_migration_state(&database_path).map_err(MigrationError::Storage)?
+        }
+        Err(error) => return Err(MigrationError::Storage(error)),
+    };
     let (encrypted, stage) = match state {
         MigrationState::Plaintext => (false, "migrate"),
         MigrationState::PlaintextWithTemp | MigrationState::InterruptedSwap => (false, "recovery"),
@@ -191,7 +245,16 @@ fn run_migration(
             return Err(MigrationError::Storage(StorageError::MigrationNotNeeded));
         }
     };
-    let key = resolve_database_key(&data_dir, encrypted, &audit, provided_store, "migration")?;
+    let slot = open_secret_store_slot(provided_store)
+        .map_err(|error| MigrationError::Startup(store_error(error)))?;
+    recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+    let key = resolve_database_key(
+        &data_dir,
+        encrypted,
+        &audit,
+        Some(slot.store()),
+        "migration",
+    )?;
     audit
         .append(
             AuditAction::MigrationStarted,
@@ -231,6 +294,17 @@ fn run_migration(
     }
 }
 
+fn record_rotation_failure(audit: &AuditLog, reason: &str) {
+    let _ = audit.append(
+        AuditAction::MigrationFailed,
+        &format!("stage=rotation; reason={reason}"),
+    );
+}
+
+fn record_rotation_store_failure(audit: &AuditLog, error: &SecretStoreError) {
+    record_rotation_failure(audit, &format!("credential_store_{}", store_reason(error)));
+}
+
 fn migration_reason(error: StorageError) -> &'static str {
     match error {
         StorageError::Unreadable => "storage_unreadable",
@@ -247,7 +321,349 @@ fn migration_reason(error: StorageError) -> &'static str {
         StorageError::MigrationRecoveryRequired => "migration_recovery_required",
         StorageError::MigrationNotCompleted => "migration_not_completed",
         StorageError::MigrationCleanupFailed => "migration_cleanup_failed",
+        StorageError::RotationRecoveryRequired => "rotation_recovery_required",
+        StorageError::RotationCleanupFailed => "rotation_cleanup_failed",
     }
+}
+
+/// Read the current database key as a recovery phrase.
+pub fn read_storage_recovery_phrase(
+    config: AppConfig,
+    policy: PolicyEngine,
+) -> Result<String, MigrationError> {
+    read_storage_recovery_phrase_with_secret_store(config, policy, None)
+}
+
+/// Read the current database key as a recovery phrase with an injected store.
+pub fn read_storage_recovery_phrase_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<String, MigrationError> {
+    let (data_dir, _, audit) = open_authorized(&config, &policy)?;
+    let slot = open_secret_store_slot(provided_store)
+        .map_err(|error| MigrationError::Startup(store_error(error)))?;
+    recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+    let key = resolve_database_key(&data_dir, true, &audit, Some(slot.store()), "backup")?;
+    Ok(recovery_phrase(&key))
+}
+
+/// Restore a database key from a recovery phrase.
+pub fn recover_storage_key_from_phrase(
+    config: AppConfig,
+    policy: PolicyEngine,
+    phrase: &str,
+) -> Result<(), MigrationError> {
+    recover_storage_key_from_phrase_with_secret_store(config, policy, phrase, None)
+}
+
+/// Restore a database key from a recovery phrase with an injected store.
+pub fn recover_storage_key_from_phrase_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    phrase: &str,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let key = recover_from_phrase(phrase)
+        .map_err(|_| MigrationError::Storage(StorageError::Unreadable))?;
+    store_recovered_key(config, policy, key, provided_store)
+}
+
+/// Write a passphrase-encrypted backup file for the current database key.
+pub fn backup_storage_key_file(
+    config: AppConfig,
+    policy: PolicyEngine,
+    passphrase: &str,
+    path: &std::path::Path,
+) -> Result<(), MigrationError> {
+    backup_storage_key_file_with_secret_store(config, policy, passphrase, path, None)
+}
+
+/// Write a passphrase-encrypted backup file with an injected store.
+pub fn backup_storage_key_file_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    passphrase: &str,
+    path: &std::path::Path,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let (data_dir, _, audit) = open_authorized(&config, &policy)?;
+    let slot = open_secret_store_slot(provided_store)
+        .map_err(|error| MigrationError::Startup(store_error(error)))?;
+    recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+    let key = resolve_database_key(&data_dir, true, &audit, Some(slot.store()), "backup")?;
+    export_backup_file(&key, passphrase, path)
+        .map_err(|_| MigrationError::Storage(StorageError::IoFailed))?;
+    Ok(())
+}
+
+/// Restore a database key from a passphrase-encrypted backup file.
+pub fn recover_storage_key_from_file(
+    config: AppConfig,
+    policy: PolicyEngine,
+    path: &std::path::Path,
+    passphrase: &str,
+) -> Result<(), MigrationError> {
+    recover_storage_key_from_file_with_secret_store(config, policy, path, passphrase, None)
+}
+
+/// Restore a database key from a backup file with an injected store.
+pub fn recover_storage_key_from_file_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    path: &std::path::Path,
+    passphrase: &str,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let key = import_backup_file(path, passphrase)
+        .map_err(|_| MigrationError::Storage(StorageError::Unreadable))?;
+    store_recovered_key(config, policy, key, provided_store)
+}
+
+fn store_recovered_key(
+    config: AppConfig,
+    policy: PolicyEngine,
+    key: DatabaseKey,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let (data_dir, mode) = prepare_context(&config, &policy)?;
+    let audit = open_audit(&data_dir, mode)?;
+    let key_id_path = data_dir.join(STORAGE_KEY_ID_FILE_NAME);
+    let key_id = read_storage_key_id(&key_id_path)
+        .map_err(|_| MigrationError::Startup(StartupError::KeyIdentifierInvalid))?
+        .ok_or(MigrationError::Startup(StartupError::KeyIdentifierMissing))?;
+    let slot = open_secret_store_slot(provided_store)
+        .map_err(|error| MigrationError::Startup(store_error(error)))?;
+    recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+    audit
+        .append(
+            AuditAction::MigrationStarted,
+            &format!("stage=recovery; mode={}", mode.as_str()),
+        )
+        .map_err(audit_error)?;
+
+    let database_path = data_dir.join(DATABASE_FILE_NAME);
+    if verify_encrypted_database(&database_path, &key).is_err() {
+        audit
+            .append(
+                AuditAction::MigrationFailed,
+                &format!(
+                    "stage=recovery; mode={}; reason=key_mismatch",
+                    mode.as_str()
+                ),
+            )
+            .map_err(audit_error)?;
+        return Err(MigrationError::RecoveryMismatch);
+    }
+
+    slot.store()
+        .set(&key_id.secret_id(), &key.encode())
+        .map_err(|error| MigrationError::Startup(store_error(error)))?;
+    audit
+        .append(
+            AuditAction::MigrationCompleted,
+            &format!("stage=recovery; mode={}", mode.as_str()),
+        )
+        .map_err(audit_error)?;
+    Ok(())
+}
+
+/// Check that key rotation is allowed in this mode without touching the
+/// database or credential store.
+pub fn authorize_storage_key_rotation(
+    config: AppConfig,
+    policy: PolicyEngine,
+) -> Result<(), MigrationError> {
+    open_authorized(&config, &policy).map(|_| ())
+}
+
+/// Check a recovery phrase against the active database key without changing
+/// the database, key identifier or credential store.
+pub fn check_storage_key_phrase(
+    config: AppConfig,
+    policy: PolicyEngine,
+    phrase: &str,
+) -> Result<(), MigrationError> {
+    check_storage_key_phrase_with_secret_store(config, policy, phrase, None)
+}
+
+/// Check a recovery phrase against the active database key with an injected store.
+pub fn check_storage_key_phrase_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    phrase: &str,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let (data_dir, mode, audit) = open_authorized(&config, &policy)?;
+    let key = recover_from_phrase(phrase).map_err(MigrationError::Backup)?;
+    verify_key_against_active(&data_dir, mode, &audit, key, provided_store)
+}
+
+/// Check a passphrase-encrypted backup file against the active database key
+/// without changing the database, key identifier or credential store.
+pub fn check_storage_key_file(
+    config: AppConfig,
+    policy: PolicyEngine,
+    path: &std::path::Path,
+    passphrase: &str,
+) -> Result<(), MigrationError> {
+    check_storage_key_file_with_secret_store(config, policy, path, passphrase, None)
+}
+
+/// Check a backup file against the active database key with an injected store.
+pub fn check_storage_key_file_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    path: &std::path::Path,
+    passphrase: &str,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let (data_dir, mode, audit) = open_authorized(&config, &policy)?;
+    let key = import_backup_file(path, passphrase).map_err(MigrationError::Backup)?;
+    verify_key_against_active(&data_dir, mode, &audit, key, provided_store)
+}
+
+fn verify_key_against_active(
+    data_dir: &Path,
+    mode: RuntimeMode,
+    audit: &AuditLog,
+    key: DatabaseKey,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let key_id_path = data_dir.join(STORAGE_KEY_ID_FILE_NAME);
+    let key_id = read_storage_key_id(&key_id_path)
+        .map_err(|_| MigrationError::Startup(StartupError::KeyIdentifierInvalid))?
+        .ok_or(MigrationError::Startup(StartupError::KeyIdentifierMissing))?;
+    let slot = open_secret_store_slot(provided_store)
+        .map_err(|error| MigrationError::Startup(store_error(error)))?;
+    if rotation_recovery_pending(data_dir, &key_id, slot.store())? {
+        return Err(MigrationError::Storage(
+            StorageError::RotationRecoveryRequired,
+        ));
+    }
+    let active = resolve_database_key(data_dir, true, audit, Some(slot.store()), "verify")?;
+    if active.encode() == key.encode() {
+        audit
+            .append(
+                AuditAction::MigrationCompleted,
+                &format!("stage=verify; mode={}; result=match", mode.as_str()),
+            )
+            .map_err(audit_error)?;
+        Ok(())
+    } else {
+        audit
+            .append(
+                AuditAction::MigrationFailed,
+                &format!("stage=verify; mode={}; reason=key_mismatch", mode.as_str()),
+            )
+            .map_err(audit_error)?;
+        Err(MigrationError::KeyMismatch)
+    }
+}
+
+/// Rotate the database key with a verified temp-file swap.
+pub fn rotate_storage_key(
+    config: AppConfig,
+    policy: PolicyEngine,
+) -> Result<MigrationOutcome, MigrationError> {
+    rotate_storage_key_with_secret_store(config, policy, None)
+}
+
+/// Rotate the database key with an injected secret store.
+pub fn rotate_storage_key_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<MigrationOutcome, MigrationError> {
+    let (data_dir, _, audit) = open_authorized(&config, &policy)?;
+    let database_path = data_dir.join(DATABASE_FILE_NAME);
+    let key_id_path = data_dir.join(STORAGE_KEY_ID_FILE_NAME);
+    let key_id = read_storage_key_id(&key_id_path)
+        .map_err(|_| MigrationError::Startup(StartupError::KeyIdentifierInvalid))?
+        .ok_or(MigrationError::Startup(StartupError::KeyIdentifierMissing))?;
+    let slot = match open_secret_store_slot(provided_store) {
+        Ok(slot) => slot,
+        Err(error) => {
+            record_rotation_store_failure(&audit, &error);
+            return Err(MigrationError::Startup(store_error(error)));
+        }
+    };
+    let secret_store = slot.store();
+    recover_interrupted_rotation_with_store(&data_dir, secret_store, &audit)?;
+    let _lock = match aethermail_storage::acquire_exclusive(&data_dir) {
+        Ok(lock) => lock,
+        Err(error) => {
+            record_rotation_failure(&audit, migration_reason(error));
+            return Err(MigrationError::Storage(error));
+        }
+    };
+
+    let key = resolve_database_key(&data_dir, true, &audit, Some(secret_store), "rotation")?;
+    let new_key = DatabaseKey::generate()
+        .map_err(|_| MigrationError::Startup(StartupError::KeyGeneration))?;
+
+    audit
+        .append(
+            AuditAction::MigrationStarted,
+            "stage=rotation; format_version=1",
+        )
+        .map_err(audit_error)?;
+    let pending_id = key_id.rotation_pending_secret_id();
+    if let Err(error) = secret_store.set(&pending_id, &new_key.encode()) {
+        record_rotation_store_failure(&audit, &error);
+        return Err(MigrationError::Startup(store_error(error)));
+    }
+
+    let outcome = match begin_key_rotation(&database_path, &key, &new_key) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            if inspect_key_rotation(&database_path).ok() == Some(KeyRotationState::None) {
+                let _ = secret_store.delete(&pending_id);
+            }
+            record_rotation_failure(&audit, migration_reason(error));
+            return Err(MigrationError::Storage(error));
+        }
+    };
+
+    if let Err(error) = secret_store.set(&key_id.secret_id(), &new_key.encode()) {
+        let reverted = rollback_key_rotation(&database_path).is_ok();
+        if reverted {
+            let _ = secret_store.delete(&pending_id);
+        }
+        record_rotation_store_failure(&audit, &error);
+        if !reverted {
+            return Err(MigrationError::Storage(
+                StorageError::RotationRecoveryRequired,
+            ));
+        }
+        return Err(MigrationError::Startup(store_error(error)));
+    }
+
+    if let Err(error) = finish_key_rotation(&database_path) {
+        record_rotation_failure(&audit, migration_reason(error));
+        return Err(MigrationError::Storage(error));
+    }
+    if let Err(error) = secret_store.delete(&pending_id) {
+        record_rotation_store_failure(&audit, &error);
+        return Err(MigrationError::Startup(store_error(error)));
+    }
+
+    audit
+        .append(
+            AuditAction::MigrationCompleted,
+            &format!(
+                "format_version=1; schema={}; messages={}; accounts={}; folders={}; drafts={}; preferences={}; attachments={}",
+                outcome.schema_version,
+                outcome.counts.messages,
+                outcome.counts.accounts,
+                outcome.counts.folders,
+                outcome.counts.drafts,
+                outcome.counts.preferences,
+                outcome.counts.attachments
+            ),
+        )
+        .map_err(audit_error)?;
+    Ok(outcome)
 }
 
 #[cfg(test)]
@@ -660,5 +1076,1018 @@ mod tests {
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("reason=credential_store_unavailable"));
         assert!(!audit.contains("test detail"));
+    }
+
+    #[test]
+    fn recovery_phrase_round_trips_key() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::read_storage_recovery_phrase_with_secret_store;
+        use super::recover_storage_key_from_phrase_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("phrase");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("read phrase");
+        assert_eq!(phrase.split_whitespace().count(), 24);
+
+        let second_store = MemorySecretStore::new();
+        recover_storage_key_from_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &phrase,
+            Some(&second_store),
+        )
+        .expect("recover");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let original = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let restored = second_store
+            .get(&key_id.secret_id())
+            .expect("get")
+            .expect("key");
+        assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn backup_file_round_trips_key() {
+        use super::backup_storage_key_file_with_secret_store;
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::recover_storage_key_from_file_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("backup-file");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let backup_path = dir.path().join("backup.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("backup");
+        assert!(backup_path.exists());
+
+        let second_store = MemorySecretStore::new();
+        recover_storage_key_from_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &backup_path,
+            "passphrase",
+            Some(&second_store),
+        )
+        .expect("recover");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let original = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let restored = second_store
+            .get(&key_id.secret_id())
+            .expect("get")
+            .expect("key");
+        assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn safe_mode_recovery_phrase_restores_key() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::read_storage_recovery_phrase_with_secret_store;
+        use super::recover_storage_key_from_phrase_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("safe-phrase");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("read phrase");
+
+        let second_store = MemorySecretStore::new();
+        recover_storage_key_from_phrase_with_secret_store(
+            AppConfig {
+                safe_mode: true,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            PolicyEngine::builtin(RuntimeMode::Safe),
+            &phrase,
+            Some(&second_store),
+        )
+        .expect("recover in safe mode");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let original = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let restored = second_store
+            .get(&key_id.secret_id())
+            .expect("get")
+            .expect("key");
+        assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn safe_mode_recovery_file_restores_key() {
+        use super::backup_storage_key_file_with_secret_store;
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::recover_storage_key_from_file_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("safe-file");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let backup_path = dir.path().join("backup.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("backup");
+
+        let second_store = MemorySecretStore::new();
+        recover_storage_key_from_file_with_secret_store(
+            AppConfig {
+                safe_mode: true,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            PolicyEngine::builtin(RuntimeMode::Safe),
+            &backup_path,
+            "passphrase",
+            Some(&second_store),
+        )
+        .expect("recover in safe mode");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let original = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let restored = second_store
+            .get(&key_id.secret_id())
+            .expect("get")
+            .expect("key");
+        assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn rotation_updates_key_and_database() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::rotate_storage_key_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::Database;
+
+        let dir = TestDir::new("rotation");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let old_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let old_key = aethermail_security::DatabaseKey::decode(&old_secret).expect("key");
+
+        rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("rotate");
+
+        let new_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let new_key = aethermail_security::DatabaseKey::decode(&new_secret).expect("key");
+        assert_ne!(old_secret, new_secret);
+
+        assert!(Database::open_encrypted(&path, &old_key).is_err());
+        let db = Database::open_encrypted(&path, &new_key).expect("open rotated");
+        drop(db);
+    }
+
+    #[test]
+    fn startup_completes_rotation_when_active_key_save_and_rollback_are_blocked() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::rotate_storage_key_with_secret_store;
+        use crate::App;
+        use aethermail_security::{MemorySecretStore, SecretStore, SecretStoreError};
+        use aethermail_storage::Database;
+        use std::os::unix::fs::PermissionsExt;
+
+        struct FailingActiveSetStore<'a> {
+            inner: &'a MemorySecretStore,
+            path: std::path::PathBuf,
+        }
+        impl SecretStore for FailingActiveSetStore<'_> {
+            fn get(
+                &self,
+                id: &aethermail_security::SecretId,
+            ) -> Result<Option<aethermail_security::SecretValue>, SecretStoreError> {
+                self.inner.get(id)
+            }
+            fn set(
+                &self,
+                id: &aethermail_security::SecretId,
+                value: &aethermail_security::SecretValue,
+            ) -> Result<(), SecretStoreError> {
+                if id.as_str().ends_with(".pending-key") {
+                    return self.inner.set(id, value);
+                }
+                let _ = std::fs::set_permissions(
+                    self.path.parent().unwrap(),
+                    std::fs::Permissions::from_mode(0o555),
+                );
+                Err(SecretStoreError::Denied("denied".to_string()))
+            }
+            fn delete(&self, id: &aethermail_security::SecretId) -> Result<(), SecretStoreError> {
+                self.inner.delete(id)
+            }
+        }
+
+        let dir = TestDir::new("rotation-revert-fail");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let key = aethermail_security::DatabaseKey::decode(&secret).expect("key");
+
+        let failing = FailingActiveSetStore {
+            inner: &store,
+            path: path.clone(),
+        };
+        let error = rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&failing),
+        )
+        .expect_err("rollback failure");
+        assert!(matches!(
+            error,
+            MigrationError::Storage(aethermail_storage::StorageError::RotationRecoveryRequired)
+        ));
+        let _ = std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755));
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_some()
+        );
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes interrupted rotation");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_none()
+        );
+        let new_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let new_key = aethermail_security::DatabaseKey::decode(&new_secret).expect("key");
+        assert_ne!(new_secret, secret);
+        assert!(Database::open_encrypted(&path, &key).is_err());
+        let db = Database::open_encrypted(&path, &new_key).expect("new key works after recovery");
+        drop(db);
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("stage=rotation-recovery; result=completed"));
+    }
+
+    #[test]
+    fn startup_rolls_back_rotation_when_active_database_is_missing() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use crate::App;
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::{
+            KeyRotationState, acquire_exclusive, begin_key_rotation, inspect_key_rotation,
+        };
+
+        let dir = TestDir::new("rotation-crash-rollback");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let old_key = aethermail_security::DatabaseKey::decode(&secret).expect("key");
+        let new_key = aethermail_security::DatabaseKey::from_fixed_bytes_for_tests([0x4d; 32]);
+
+        let lock = acquire_exclusive(dir.path()).expect("exclusive lock");
+        store
+            .set(&key_id.rotation_pending_secret_id(), &new_key.encode())
+            .expect("store pending key");
+        begin_key_rotation(&path, &old_key, &new_key).expect("begin rotation");
+        drop(lock);
+        fs::remove_file(&path).expect("simulate crash between renames");
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::OldWithoutActive
+        );
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup rolls back rotation");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get").expect("key"),
+            secret
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_none()
+        );
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::None
+        );
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("stage=rotation-recovery; result=rolled_back"));
+    }
+
+    #[test]
+    fn rotation_returns_store_error_when_active_key_save_fails_and_rolls_back() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::rotate_storage_key_with_secret_store;
+        use aethermail_security::{MemorySecretStore, SecretStore, SecretStoreError};
+        use aethermail_storage::Database;
+
+        struct FailingActiveSetStore<'a> {
+            inner: &'a MemorySecretStore,
+        }
+        impl SecretStore for FailingActiveSetStore<'_> {
+            fn get(
+                &self,
+                id: &aethermail_security::SecretId,
+            ) -> Result<Option<aethermail_security::SecretValue>, SecretStoreError> {
+                self.inner.get(id)
+            }
+            fn set(
+                &self,
+                id: &aethermail_security::SecretId,
+                value: &aethermail_security::SecretValue,
+            ) -> Result<(), SecretStoreError> {
+                if id.as_str().ends_with(".pending-key") {
+                    return self.inner.set(id, value);
+                }
+                Err(SecretStoreError::Denied("denied".to_string()))
+            }
+            fn delete(&self, id: &aethermail_security::SecretId) -> Result<(), SecretStoreError> {
+                self.inner.delete(id)
+            }
+        }
+
+        let dir = TestDir::new("rotation-active-save-fail");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let key = aethermail_security::DatabaseKey::decode(&secret).expect("key");
+
+        let failing = FailingActiveSetStore { inner: &store };
+        let error = rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&failing),
+        )
+        .expect_err("active key save failure");
+        assert!(matches!(
+            error,
+            MigrationError::Startup(StartupError::KeyStoreDenied)
+        ));
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_none()
+        );
+        let db = Database::open_encrypted(&path, &key).expect("original key still works");
+        drop(db);
+    }
+
+    #[test]
+    fn startup_completes_rotation_from_pending_key_after_crash() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use crate::App;
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::{
+            Database, KeyRotationState, acquire_exclusive, begin_key_rotation, inspect_key_rotation,
+        };
+
+        let dir = TestDir::new("rotation-crash-complete");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let old_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let old_key = aethermail_security::DatabaseKey::decode(&old_secret).expect("key");
+        let new_key = aethermail_security::DatabaseKey::from_fixed_bytes_for_tests([0x4c; 32]);
+
+        let lock = acquire_exclusive(dir.path()).expect("exclusive lock");
+        store
+            .set(&key_id.rotation_pending_secret_id(), &new_key.encode())
+            .expect("store pending key");
+        begin_key_rotation(&path, &old_key, &new_key).expect("begin rotation");
+        drop(lock);
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::ActiveWithOld
+        );
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes rotation");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get").expect("key"),
+            new_key.encode()
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_none()
+        );
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::None
+        );
+        assert!(Database::open_encrypted(&path, &old_key).is_err());
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("stage=rotation-recovery; result=completed"));
+    }
+
+    #[test]
+    fn recovery_rejects_key_that_does_not_open_active_database() {
+        use super::backup_storage_key_file_with_secret_store;
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::recover_storage_key_from_file_with_secret_store;
+        use super::recover_storage_key_from_phrase_with_secret_store;
+        use aethermail_security::{DatabaseKey, MemorySecretStore, recovery_phrase};
+
+        let dir = TestDir::new("recovery-mismatch");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let secret_before = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let wrong_key = DatabaseKey::from_fixed_bytes_for_tests([0x5a; 32]);
+        let wrong_phrase = recovery_phrase(&wrong_key);
+
+        let error = recover_storage_key_from_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &wrong_phrase,
+            Some(&store),
+        )
+        .expect_err("wrong phrase must not replace active key");
+        assert!(matches!(error, MigrationError::RecoveryMismatch));
+        assert_eq!(
+            error.to_string(),
+            "recovered key does not match the active database"
+        );
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get").expect("key"),
+            secret_before
+        );
+
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("stage=recovery"));
+        assert!(audit.contains("reason=key_mismatch"));
+        assert!(!audit.contains(&wrong_phrase));
+
+        let other = TestDir::new("recovery-backup-source");
+        fs::create_dir_all(other.path()).expect("create other dir");
+        let other_db = other.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&other_db);
+        let other_store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&other),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &other_store,
+        )
+        .expect("migrate other");
+        let other_path = other.path().join("other.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&other),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &other_path,
+            Some(&other_store),
+        )
+        .expect("backup other key");
+        let error = recover_storage_key_from_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &other_path,
+            "passphrase",
+            Some(&store),
+        )
+        .expect_err("other database backup must not replace key");
+        assert!(matches!(error, MigrationError::RecoveryMismatch));
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get").expect("key"),
+            secret_before
+        );
+    }
+
+    #[test]
+    fn rotation_recovers_when_key_store_fails() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::rotate_storage_key_with_secret_store;
+        use aethermail_security::{MemorySecretStore, SecretStore, SecretStoreError};
+        use aethermail_storage::Database;
+
+        struct FailingStore {
+            inner: MemorySecretStore,
+        }
+        impl SecretStore for FailingStore {
+            fn get(
+                &self,
+                id: &aethermail_security::SecretId,
+            ) -> Result<Option<aethermail_security::SecretValue>, SecretStoreError> {
+                self.inner.get(id)
+            }
+            fn set(
+                &self,
+                _id: &aethermail_security::SecretId,
+                _value: &aethermail_security::SecretValue,
+            ) -> Result<(), SecretStoreError> {
+                Err(SecretStoreError::Denied("denied".to_string()))
+            }
+            fn delete(&self, id: &aethermail_security::SecretId) -> Result<(), SecretStoreError> {
+                self.inner.delete(id)
+            }
+        }
+
+        let dir = TestDir::new("rotation-fail");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let key = aethermail_security::DatabaseKey::decode(&secret).expect("key");
+
+        let failing = FailingStore { inner: store };
+        let error = rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&failing),
+        )
+        .expect_err("store failure");
+        assert!(matches!(
+            error,
+            MigrationError::Startup(StartupError::KeyStoreDenied)
+        ));
+
+        // Database must still open with the original key.
+        let db = Database::open_encrypted(&path, &key).expect("original key still works");
+        drop(db);
+    }
+
+    #[test]
+    fn check_phrase_and_file_match_active_key_without_changes() {
+        use super::backup_storage_key_file_with_secret_store;
+        use super::check_storage_key_file_with_secret_store;
+        use super::check_storage_key_phrase_with_secret_store;
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::read_storage_recovery_phrase_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("check");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("read phrase");
+        let backup_path = dir.path().join("backup.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("backup");
+
+        let key_id_path = dir.path().join(STORAGE_KEY_ID_FILE_NAME);
+        let key_id_before = fs::read(&key_id_path).expect("read key id");
+        let database_before = fs::read(&path).expect("read database");
+        let key_id = read_storage_key_id(&key_id_path)
+            .expect("read key id")
+            .expect("key id");
+        let secret_before = store.get(&key_id.secret_id()).expect("get").expect("key");
+
+        check_storage_key_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &phrase,
+            Some(&store),
+        )
+        .expect("phrase matches");
+        check_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &backup_path,
+            "passphrase",
+            Some(&store),
+        )
+        .expect("file matches");
+
+        assert_eq!(fs::read(&key_id_path).expect("read key id"), key_id_before);
+        assert_eq!(fs::read(&path).expect("read database"), database_before);
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get").expect("key"),
+            secret_before
+        );
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("stage=verify"));
+        assert!(audit.contains("result=match"));
+        assert!(!audit.contains(&phrase));
+    }
+
+    #[test]
+    fn check_rejects_stale_backup_after_rotation() {
+        use super::backup_storage_key_file_with_secret_store;
+        use super::check_storage_key_file_with_secret_store;
+        use super::check_storage_key_phrase_with_secret_store;
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::read_storage_recovery_phrase_with_secret_store;
+        use super::rotate_storage_key_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("check-stale");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("read phrase");
+        let backup_path = dir.path().join("backup.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("backup");
+        rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("rotate");
+
+        let phrase_error = check_storage_key_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &phrase,
+            Some(&store),
+        )
+        .expect_err("old phrase must not match");
+        assert!(matches!(phrase_error, MigrationError::KeyMismatch));
+        assert_eq!(
+            phrase_error.to_string(),
+            "backup key does not match the active database key"
+        );
+        let file_error = check_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &backup_path,
+            "passphrase",
+            Some(&store),
+        )
+        .expect_err("old file must not match");
+        assert!(matches!(file_error, MigrationError::KeyMismatch));
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("stage=verify"));
+        assert!(audit.contains("reason=key_mismatch"));
+        assert!(!audit.contains(&phrase));
+    }
+
+    #[test]
+    fn safe_mode_denies_key_check_without_key_or_file_access() {
+        use super::check_storage_key_file_with_secret_store;
+        use super::check_storage_key_phrase_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("safe-check");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let store = MemorySecretStore::new();
+        let config = AppConfig {
+            safe_mode: true,
+            data_dir: Some(dir.path().to_path_buf()),
+        };
+        let error = check_storage_key_phrase_with_secret_store(
+            config,
+            PolicyEngine::builtin(RuntimeMode::Safe),
+            "not a valid phrase",
+            Some(&store),
+        )
+        .expect_err("safe mode denies phrase check");
+        assert!(matches!(error, MigrationError::Denied { .. }));
+
+        let error = check_storage_key_file_with_secret_store(
+            AppConfig {
+                safe_mode: true,
+                data_dir: Some(dir.path().to_path_buf()),
+            },
+            PolicyEngine::builtin(RuntimeMode::Safe),
+            &dir.path().join("missing.bin"),
+            "passphrase",
+            Some(&store),
+        )
+        .expect_err("safe mode denies file check");
+        assert!(matches!(error, MigrationError::Denied { .. }));
+        assert!(!dir.path().join(STORAGE_KEY_ID_FILE_NAME).exists());
+        assert!(!dir.path().join("aethermail.sqlite").exists());
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("storage_denied"));
+        assert!(audit.contains("mode=safe_mode"));
+    }
+
+    #[test]
+    fn check_rejects_pending_rotation_without_changes() {
+        use super::check_storage_key_phrase_with_secret_store;
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::read_storage_recovery_phrase_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("check-pending-rotation");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("read phrase");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let pending_key = aethermail_security::DatabaseKey::from_fixed_bytes_for_tests([0x6b; 32]);
+        store
+            .set(&key_id.rotation_pending_secret_id(), &pending_key.encode())
+            .expect("store pending key");
+        let database_before = fs::read(&path).expect("read database");
+        let secret_before = store.get(&key_id.secret_id()).expect("get").expect("key");
+
+        let error = check_storage_key_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &phrase,
+            Some(&store),
+        )
+        .expect_err("pending rotation blocks check");
+        assert!(matches!(
+            error,
+            MigrationError::Storage(aethermail_storage::StorageError::RotationRecoveryRequired)
+        ));
+        assert_eq!(error.to_string(), "key rotation needs recovery");
+        assert_eq!(fs::read(&path).expect("read database"), database_before);
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get").expect("key"),
+            secret_before
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn check_rejects_invalid_inputs_with_fixed_errors() {
+        use super::backup_storage_key_file_with_secret_store;
+        use super::check_storage_key_file_with_secret_store;
+        use super::check_storage_key_phrase_with_secret_store;
+        use super::migrate_plaintext_storage_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("check-invalid");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let backup_path = dir.path().join("backup.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("backup");
+
+        let phrase_error = check_storage_key_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "not a valid phrase",
+            Some(&store),
+        )
+        .expect_err("invalid phrase must fail");
+        assert_eq!(phrase_error.to_string(), "recovery phrase is invalid");
+        assert!(matches!(phrase_error, MigrationError::Backup(_)));
+
+        let passphrase_error = check_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &backup_path,
+            "wrong-passphrase",
+            Some(&store),
+        )
+        .expect_err("wrong passphrase must fail");
+        assert_eq!(passphrase_error.to_string(), "backup passphrase is invalid");
+        assert!(matches!(passphrase_error, MigrationError::Backup(_)));
+
+        let invalid_path = dir.path().join("invalid.bin");
+        fs::write(&invalid_path, b"not a backup file").expect("write invalid backup");
+        let file_error = check_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &invalid_path,
+            "passphrase",
+            Some(&store),
+        )
+        .expect_err("invalid file must fail");
+        assert_eq!(file_error.to_string(), "backup file is invalid");
+        assert!(matches!(file_error, MigrationError::Backup(_)));
+
+        let missing_error = check_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &dir.path().join("missing.bin"),
+            "passphrase",
+            Some(&store),
+        )
+        .expect_err("missing file must fail");
+        assert_eq!(missing_error.to_string(), "backup file operation failed");
+        assert!(matches!(missing_error, MigrationError::Backup(_)));
     }
 }
