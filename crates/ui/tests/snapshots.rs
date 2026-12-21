@@ -175,7 +175,11 @@ fn assert_snapshot(name: &str, actual: &str) {
             path.display()
         )
     });
-    assert_eq!(actual, expected, "snapshot mismatch: {name}");
+    assert_eq!(
+        actual,
+        expected.replace("\r\n", "\n"),
+        "snapshot mismatch: {name}"
+    );
 }
 
 #[test]

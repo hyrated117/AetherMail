@@ -67,6 +67,12 @@ struct Session {
 /// and the alternate screen on normal exit and on recoverable errors.
 pub async fn run(started: Started, demo: bool) -> Result<(), Box<dyn Error>> {
     let mut session = Session::new(started, demo).await;
+    let result = run_loop(&mut session).await;
+    session.app.close_async().await;
+    result
+}
+
+async fn run_loop(session: &mut Session) -> Result<(), Box<dyn Error>> {
     let _guard = TerminalGuard::enter()?;
     let backend = CrosstermBackend::new(stdout());
     // Alternate screen starts blank. Do not call Terminal::clear here: it
@@ -1245,6 +1251,7 @@ mod tests {
         // Quit saves preferences. Reopen and confirm restore.
         press(&mut session, TermKeyCode::Char('q'), KeyModifiers::NONE).await;
         assert!(session.state.quit_requested);
+        session.app.close_async().await;
         drop(session);
 
         let mut reopened = new_session(&dir, false, false).await;
@@ -1255,6 +1262,7 @@ mod tests {
         press(&mut reopened, TermKeyCode::Char('i'), KeyModifiers::NONE).await;
         assert_eq!(reopened.state.current_folder, "INBOX");
         assert_eq!(reopened.state.messages.len(), 5);
+        reopened.app.close_async().await;
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1298,6 +1306,7 @@ mod tests {
         press(&mut session, TermKeyCode::Char('q'), KeyModifiers::NONE).await;
         assert!(session.state.quit_requested);
         assert!(!dir.join("aethermail.sqlite").exists());
+        session.app.close_async().await;
         let _ = fs::remove_dir_all(&dir);
     }
 

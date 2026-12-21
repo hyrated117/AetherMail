@@ -1,0 +1,10 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# The vendored OpenSSL static library does not ship ossl_static.pdb.
+# Ignore LNK4099 so MSVC does not fail the build on that missing PDB warning.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/IGNORE:4099"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "link-arg=/IGNORE:4099"]

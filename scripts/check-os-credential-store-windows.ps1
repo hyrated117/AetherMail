@@ -20,6 +20,18 @@ function Assert-MessageOutput {
   Assert-True ($text.Contains("Keyring check body")) "$Label did not return the body"
 }
 
+function Assert-StartupFailure {
+  param([object[]]$Output, [string[]]$Allowed, [string]$Label)
+  $text = ($Output | Out-String).Trim()
+  $lines = @($text -split '\r?\n' | Where-Object { $_.Trim().Length -gt 0 })
+  Assert-True ($lines.Count -ge 1) "${Label}: no error output"
+  $startupLog = '^\d{4}-\d{2}-\d{2}T[0-9:.]+Z\s+INFO application started event="app_started" mode="standard" locale="en" messages=5$'
+  for ($index = 0; $index -lt ($lines.Count - 1); $index++) {
+    Assert-True ($lines[$index] -match $startupLog) "${Label}: unexpected error output: $text"
+  }
+  Assert-True ($Allowed -contains $lines[-1]) "${Label}: unexpected error: $($lines[-1])"
+}
+
 Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
@@ -176,8 +188,7 @@ try {
   for ($attempt = 1; $attempt -le 2; $attempt++) {
     $output = & $binary status 2>&1
     Assert-True ($LASTEXITCODE -ne 0) "missing key attempt ${attempt}: startup succeeded"
-    $text = ($output | Out-String).Trim()
-    Assert-True ($text -eq "aethermail: database key is missing; restore the key or a backup") "missing key attempt ${attempt}: unexpected error: $text"
+    Assert-StartupFailure $output @("aethermail: database key is missing; restore the key or a backup") "missing key attempt ${attempt}"
   }
 } finally {
   $ErrorActionPreference = "Stop"
@@ -206,12 +217,11 @@ try {
     for ($attempt = 1; $attempt -le 2; $attempt++) {
       $output = & $binary status 2>&1
       Assert-True ($LASTEXITCODE -ne 0) "unusable key attempt ${attempt}: startup succeeded"
-      $text = ($output | Out-String).Trim()
       $allowed = @(
         "aethermail: operating system denied access to the credential store",
         "aethermail: operating system credential store failed"
       )
-      Assert-True ($allowed -contains $text) "unusable key attempt ${attempt}: unexpected error: $text"
+      Assert-StartupFailure $output $allowed "unusable key attempt ${attempt}"
     }
   } finally {
     $ErrorActionPreference = "Stop"
