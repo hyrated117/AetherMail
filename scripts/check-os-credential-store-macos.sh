@@ -17,12 +17,24 @@ run_expect_failure() {
   local target_dir="$2"
   local output
   local expected
+  local body
+  local last_line
+  local startup_log_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z[[:space:]]+INFO[[:space:]]application[[:space:]]started[[:space:]]event="app_started"[[:space:]]mode="standard"[[:space:]]locale="en"[[:space:]]messages=5$'
   shift 2
   if output="$(AETHERMAIL_DATA_DIR="$target_dir" "$binary" status 2>&1)"; then
     fail "$label: startup succeeded"
   fi
+  body="${output%$'\n'}"
+  last_line="${body##*$'\n'}"
+  if [[ "$body" == *$'\n'* ]]; then
+    local prefix="${body%$'\n'*}"
+    local line
+    while IFS= read -r line; do
+      [[ "$line" =~ $startup_log_re ]] || fail "$label: unexpected error output: $output"
+    done <<< "$prefix"
+  fi
   for expected in "$@"; do
-    if [[ "$output" == "$expected" ]]; then
+    if [[ "$last_line" == "$expected" ]]; then
       return 0
     fi
   done
