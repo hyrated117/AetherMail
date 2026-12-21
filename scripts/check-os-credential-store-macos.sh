@@ -115,14 +115,15 @@ done
 assert_no_state_change "missing key" "$missing_dir" "$missing_key_id" "$baseline_db"
 
 # An unusable default Keychain must stop startup and must not replace the
-# existing key. A corrupt Keychain can map to NoStorageAccess (fixed denied
-# error) or PlatformFailure (fixed failure error), so accept either fixed
-# credential-store error.
+# existing key. A corrupt Keychain can surface as a missing entry, as
+# NoStorageAccess (fixed denied error) or as PlatformFailure (fixed failure
+# error), so accept any of these fixed startup errors.
 unusable_keychain="$workdir/unusable.keychain-db"
 security create-keychain -p "aethermail-check" "$unusable_keychain" >/dev/null || fail "could not create temporary Keychain"
 security default-keychain -d user -s "$unusable_keychain" >/dev/null || fail "could not select temporary Keychain"
 printf 'invalid' > "$unusable_keychain"
 run_expect_failure "unusable Keychain" "$data_dir" \
+  "$missing_error" \
   'aethermail: operating system denied access to the credential store' \
   'aethermail: operating system credential store failed'
 security default-keychain -d user -s "$original_default" >/dev/null || fail "could not restore the default macOS Keychain"

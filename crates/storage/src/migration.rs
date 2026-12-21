@@ -8,7 +8,7 @@
 //! verification or migration. Normal storage paths always require a key.
 
 use std::collections::BTreeSet;
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -531,7 +531,7 @@ fn cleanup_old_files(path: &Path) -> Result<(), StorageError> {
 fn sync_dir(path: &Path) {
     #[cfg(unix)]
     {
-        if let Ok(directory) = File::open(path) {
+        if let Ok(directory) = fs::File::open(path) {
             let _ = directory.sync_all();
         }
     }
@@ -816,6 +816,9 @@ fn recover_cleanup(path: &Path, key: &DatabaseKey) -> Result<MigrationOutcome, S
 }
 
 fn flush_file(path: &Path) -> Result<(), StorageError> {
-    let file = File::open(path).map_err(|_| StorageError::IoFailed)?;
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .map_err(|_| StorageError::IoFailed)?;
     file.sync_all().map_err(|_| StorageError::IoFailed)
 }
