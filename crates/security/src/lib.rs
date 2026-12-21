@@ -1,0 +1,51 @@
+// Copyright © 2026 AetherMail Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Security boundaries for AetherMail AI.
+//!
+//! This crate provides:
+//!
+//! - capability identifiers and built-in policy decisions;
+//! - explicit permission checks and deny-by-default permission errors;
+//! - an append-only local audit log and audit service interface;
+//! - the secret-store interface and operating-system credential store backend;
+//! - foundational prompt firewall and attachment policy interfaces;
+//! - redaction wrappers for private diagnostic values;
+//! - the database key contract and key identifier metadata.
+//!
+//! It does not open SQLite files. It does not provide an attachment sandbox,
+//! OAuth, token rotation, key rotation or key backup.
+
+#![forbid(unsafe_code)]
+
+pub mod attachment;
+pub mod audit;
+pub mod capability;
+pub mod key;
+pub mod permission;
+pub mod policy;
+pub mod prompt;
+pub mod redaction;
+pub mod secret;
+
+pub use attachment::{
+    AttachmentDecision, AttachmentDescriptor, AttachmentPolicy, AttachmentPolicyError,
+    DefaultAttachmentPolicy, MAX_ATTACHMENT_BYTES,
+};
+pub use audit::{AuditAction, AuditError, AuditEvent, AuditLog, AuditService};
+pub use capability::Capability;
+pub use key::{
+    DatabaseKey, KeyError, STORAGE_KEY_ID_FILE_NAME, StorageKeyId, create_storage_key_id,
+    read_storage_key_id,
+};
+pub use permission::{Permission, PermissionDenied, PermissionService, SecuritySettings};
+pub use policy::{Decision, PolicyEngine, RuntimeMode};
+pub use prompt::{BaselinePromptFirewall, FirewallDecision, FirewallError, PromptFirewall};
+pub use redaction::Redacted;
+#[cfg(any(test, feature = "test-keys"))]
+pub use secret::MemorySecretStore;
+#[cfg(feature = "test-keys")]
+pub use secret::{FileSecretStore, TEST_SECRET_STORE_ENV};
+pub use secret::{
+    OsSecretStore, SecretId, SecretStore, SecretStoreError, SecretValue, open_default_secret_store,
+};

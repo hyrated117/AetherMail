@@ -1,0 +1,57 @@
+// Copyright © 2026 AetherMail Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Terminal colour themes. Focus and status never rely on colour alone.
+
+use ratatui::style::Color;
+
+/// Colours used by the terminal renderer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Theme {
+    /// Main text colour.
+    pub text: Color,
+    /// Muted helper text.
+    pub muted: Color,
+    /// Border colour.
+    pub border: Color,
+    /// Focus and selection accent.
+    pub focus: Color,
+    /// Success accent.
+    pub success: Color,
+    /// Error accent.
+    pub error: Color,
+    /// Informational accent.
+    pub info: Color,
+}
+
+impl Theme {
+    /// Select a theme by validated preference name.
+    pub fn for_name(name: &str) -> Self {
+        match name {
+            "high-contrast" => Self {
+                text: Color::White,
+                muted: Color::White,
+                border: Color::White,
+                focus: Color::Yellow,
+                success: Color::Green,
+                error: Color::LightRed,
+                info: Color::Cyan,
+            },
+            _ => Self {
+                text: Color::Reset,
+                muted: Color::DarkGray,
+                border: Color::DarkGray,
+                focus: Color::Cyan,
+                success: Color::Green,
+                error: Color::Red,
+                info: Color::Yellow,
+            },
+        }
+    }
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::for_name("default")
+    }
+}

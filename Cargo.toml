@@ -1,0 +1,53 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/ai",
+    "crates/app",
+    "crates/core",
+    "crates/keymap",
+    "crates/localization",
+    "crates/mail",
+    "crates/security",
+    "crates/storage",
+    "crates/ui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+authors = ["AetherMail Contributors"]
+license = "Apache-2.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.dependencies]
+aethermail-core = { path = "crates/core", version = "0.1.0" }
+aethermail-keymap = { path = "crates/keymap", version = "0.1.0" }
+aethermail-localization = { path = "crates/localization", version = "0.1.0" }
+aethermail-mail = { path = "crates/mail", version = "0.1.0" }
+aethermail-security = { path = "crates/security", version = "0.1.0" }
+aethermail-storage = { path = "crates/storage", version = "0.1.0" }
+aethermail-ui = { path = "crates/ui", version = "0.1.0" }
+apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
+clap = { version = "4.5", features = ["derive"] }
+crossterm = "0.29"
+getrandom = "0.4"
+keyring-core = "1.1"
+ratatui = "0.30"
+rusqlite = { version = "0.43", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+time = { version = "0.3", features = ["formatting"] }
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+windows-native-keyring-store = { version = "1.1", default-features = false }
+zbus-secret-service-keyring-store = { version = "1.0", features = ["crypto-rust"] }
+zeroize = { version = "1.9", default-features = false, features = ["alloc"] }

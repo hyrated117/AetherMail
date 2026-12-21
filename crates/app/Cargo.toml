@@ -1,0 +1,39 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "aethermail-app"
+description = "Application bootstrap and command-line interface for AetherMail AI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aethermail"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+aethermail-core = { workspace = true }
+aethermail-keymap = { workspace = true }
+aethermail-localization = { workspace = true }
+aethermail-mail = { workspace = true }
+aethermail-security = { workspace = true }
+aethermail-ui = { workspace = true }
+clap = { workspace = true }
+crossterm = { workspace = true }
+ratatui = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+aethermail-security = { workspace = true, features = ["test-keys"] }
+rusqlite = { workspace = true }

@@ -1,0 +1,63 @@
+# Threat Model
+
+Status: Phase 2 threat model. It records current boundaries and gaps. It claims no certification or complete protection.
+
+## Assets
+
+- Email content, subjects, recipients and attachment metadata.
+- Account credentials, OAuth tokens, refresh tokens and API keys.
+- AI prompts and selected context.
+- Local SQLite data, drafts, preferences and audit events.
+- Policy, keybinding and configuration integrity.
+- User safety and terminal integrity.
+
+## Actors and entry points
+
+- A local user running `aethermail`.
+- Malicious or compromised email content (currently local demo/mock data, future mail access).
+- Malicious attachment metadata.
+- Untrusted configuration or keybinding files.
+- Bad or corrupted local preferences.
+- Untrusted repositories, dependencies and CI workflows.
+- A future plugin, AI provider or attachment.
+- A local process or administrator with file access.
+
+## Threats and current controls
+
+| Threat | Phase 2 control | Status and gap |
+| --- | --- | --- |
+| Permission bypass in the terminal client | Core async storage guard checks policy and appends audit before every SQLx call; UI never runs SQL | Implemented and tested for Phase 2 operations |
+| Unsafe feature defaults | AI, plugins, telemetry, remote images, HTML email and attachment auto-open default off; palette shows disabled reasons | Implemented and tested; optional features have no implementation |
+| Recovery blocked by bad config, preferences or storage | Safe mode forces factory defaults, ignores custom config/keybindings/preferences, disables storage and shows an empty state | Implemented and tested |
+| Keybinding conflict or reserved-key override | Parsed key sequences, trie validation, duplicate/prefix/inheritance checks and reserved keys; TUI text modes handle input directly | Implemented and tested |
+| Terminal escape injection from mail or search results | UI safe-text renderer escapes ESC, C0/C1 controls, DEL and bidi controls; HTML, remote images and scripts are never rendered | Implemented and tested in snapshot/security tests |
+| Oversized message or terminal overflow | Body bound of 64,000 chars, wrapped rendering, attachment row cap and small terminal size tests | Implemented and tested |
+| Terminal left unusable after exit or error | Drop guard restores raw mode, leaves alternate screen and shows cursor; `Ctrl+C` handled; no cursor-position query in startup | Implemented; tested with Linux PTY run. macOS/Windows not verified |
+| Unsafe attachment metadata | Filename, declared type and size are escaped before display; attachments never opened or executed | Implemented for metadata display; no sandbox or malware scan exists |
+| Sensitive values in logs or audit details | Audit details hold operation, account/message/draft id, folder and limit; queries, content, subjects, recipients, preference values and drafts are excluded | Implemented and tested |
+| SQL injection in storage or search | Parameterised SQL everywhere; search terms quoted and joined with `AND`; account filter bound | Implemented and tested including injection attempts |
+| FTS5 malformed syntax or runaway results | Query builder treats input as literal terms; lists and search clamped to 100 rows; TUI requests at most 50 search results | Implemented and tested |
+| Foreign key or partial write corruption | `PRAGMA foreign_keys=ON`; related writes use transactions; schema version checked before use | Implemented and tested including rollback |
+| Database replaced or destroyed automatically | Missing file is created; corrupt, invalid, locked or mismatched schema returns explicit error; no automatic deletion | Implemented; recovery steps documented |
+| Draft loss on accidental exit | Dirty compose asks before discarding; drafts save with explicit `Ctrl+S` and transactional upsert | Implemented and tested; no autosave |
+| Local data at rest | SQLCipher page encryption for database, FTS5 index and sidecars; key in OS credential store; key identifier file; Unix permissions; policy/audit guard | **Implemented on Linux; native macOS/Windows runs not verified.** Explicit confirmed migration from known plaintext schemas verifies copies before cleanup. No key backup or rotation. Loss of the key means loss of the data. Live-session, swap and core-dump exposure remains |
+| Plaintext migration | Explicit preview and `--confirm`; exclusive `storage.lock`; known table inventory; integrity, FTS5, schema and row verification; encrypted active check; old plaintext cleanup | **Implemented on Linux; native macOS/Windows runs not verified.** Automatic migration never runs. Unknown schemas fail closed. Deletion does not guarantee physical erasure from backups, snapshots or free space |
+| Audit log tampering | Append-only convention and restricted Unix permissions | Not tamper-evident against a local administrator |
+| Credential exposure | `SecretStore` contract, redacted values, OS credential backend | Wired into encrypted storage startup. The key is passed to SQLCipher without SQL, logs or audit details. OS credential store compromise is out of scope |
+| Supply-chain compromise | Committed lockfile, pinned workflow actions, Dependabot, cargo-deny and cargo-audit workflow configuration | Workflows include Phase 2 test steps locally; GitHub runs are not verified in this workspace |
+| Prompt injection | Conservative baseline prompt firewall interface | Interface only; not a complete defence; no AI provider exists |
+
+## Out of scope or not implemented in Phase 2
+
+- Real account access, OAuth/PKCE, IMAP/SMTP, mail sync and sending.
+- Attachment sandboxing, malware scanning and HTML sanitisation.
+- End-to-end encryption, PGP, custom cryptography, automatic migration, unknown-schema migration and key backup or rotation.
+- Plugin loading and permissions.
+- AI provider calls and telemetry.
+- Full RTL layout, translations beyond English and accessibility verification.
+- macOS and Windows terminal verification.
+- Compliance claims for GDPR, CCPA or other regimes.
+
+## Security reporting
+
+Follow [SECURITY.md](../SECURITY.md). Do not include real mailbox data or secrets in reports.

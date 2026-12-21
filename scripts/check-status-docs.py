@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Keep status documents aligned with features in the code.
+
+Code markers detect each feature. docs/security/controls.md remains the source
+of truth for control status and detail. This check fails when a feature exists
+in the code but a status document does not mention it, or repeats an old claim
+that the feature does not exist.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CHECKED_DOCS = (
+    "ROADMAP.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "docs/review-status.md",
+    "docs/security/controls.md",
+)
+
+# Each entry has a feature name, code markers, a description pattern and old
+# claims that must not return while the feature exists.
+FEATURES = (
+    (
+        "terminal UI",
+        (
+            ("crates/app/Cargo.toml", "ratatui"),
+            ("crates/app/src/tui.rs", "CrosstermBackend"),
+        ),
+        r"\b(?:terminal\s+(?:ui|interface|application)|tui)\b",
+        (
+            r"\bdoes not contain\b[^.;]*\b(?:tui|terminal ui)\b",
+            r"\bno\b[^.;]*\b(?:tui|terminal ui)\b[^.;]*\b(?:exists?|code)\b",
+        ),
+    ),
+    (
+        "encrypted storage",
+        (
+            ("Cargo.toml", "bundled-sqlcipher-vendored-openssl"),
+            ("crates/storage/src/database.rs", "open_encrypted"),
+        ),
+        r"\bsqlcipher\b",
+        (
+            r"(?:^|[.!?]\s+|[-*+]\s+)(?:the )?(?:local )?(?:sqlite )?(?:store|storage) is unencrypted\b",
+            r"\ban unencrypted local sqlite storage layer\b",
+            r"\bencryption (?:remains|is|stays) (?:roadmap|future) work\b",
+            r"\bmarks?\b[^.]*\bsqlite (?:store|storage) as unencrypted\b",
+            r"\bmarks?\b[^.]*\bencrypted (?:local )?storage as roadmap\b",
+        ),
+    ),
+    (
+        "wired OS credential store",
+        (("crates/core/src/lib.rs", "open_default_secret_store()"),),
+        r"\b(?:credential store|secret store|keychain|credential manager)\b",
+        (
+            r"\bnot(?: yet)? wired into\b[^.;]*\b(?:core|cli|startup)\b",
+            r"\bno command or startup flow uses\b",
+        ),
+    ),
+)
+
+
+def read(relative: str) -> str:
+    path = ROOT / relative
+    if not path.exists():
+        return ""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def normalize(text: str) -> str:
+    return " ".join(text.split())
+
+
+def feature_exists(markers: tuple[tuple[str, str], ...]) -> bool:
+    return all(marker in read(path) for path, marker in markers)
+
+
+def check() -> list[str]:
+    errors: list[str] = []
+    active = [feature for feature in FEATURES if feature_exists(feature[1])]
+
+    for relative in CHECKED_DOCS:
+        if not (ROOT / relative).exists():
+            errors.append(f"{relative}: file is missing")
+            continue
+        text = normalize(read(relative))
+        for name, _, described_by, stale_claims in active:
+            if not re.search(described_by, text, re.IGNORECASE):
+                errors.append(
+                    f"{relative}: code has {name}, but the document does not describe it"
+                )
+            for pattern in stale_claims:
+                match = re.search(pattern, text, re.IGNORECASE)
+                if match:
+                    errors.append(
+                        f"{relative}: code has {name}, but the document repeats a "
+                        f"stale claim: {match.group(0).strip(' .')!r}"
+                    )
+    return errors
+
+
+def main() -> int:
+    errors = check()
+    if errors:
+        for error in errors:
+            print(error, file=sys.stderr)
+        print(
+            f"Status document check failed: {len(errors)} problem(s).",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"Status documents match code features in {len(CHECKED_DOCS)} files.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
