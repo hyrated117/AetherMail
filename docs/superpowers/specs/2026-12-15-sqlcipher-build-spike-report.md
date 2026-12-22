@@ -1,7 +1,8 @@
 # SQLCipher Build Spike Decision Report
 
-Status: Spike run complete on Linux. Stop conditions are open. Do not approve
-slice 3 yet.
+Status: Linux spike complete. macOS (ARM64) and Windows (x86_64) native runs
+recorded in CI run 50961513229. Native x86_64 macOS run and SBOM still open.
+Do not approve slice 3 yet.
 
 Date: 2026-12-15
 
@@ -18,9 +19,10 @@ is unverified:
    and `WTFPL` are outside the identifiers named in plan Step 2. They need
    explicit licence review before `deny.toml`, `NOTICE` and the dependency
    change are approved.
-2. **Native macOS and Windows verification:** native runs were not available
-   in this environment. The plan says to stop and mark the spike unverified
-   when native macOS or Windows results are missing.
+2. **Native macOS and Windows verification:** native CI runs are now recorded
+   for macOS (ARM64, run 50961513229) and Windows (x86_64, run 50961513229),
+   including OS credential-store key lifecycle checks. A native x86_64 macOS
+   run is still not recorded. The SBOM check remains unverified.
 3. **SBOM check:** Syft is not installed here. The SPDX spot check is
    unverified and must be added to the slice 3 release and CI gate.
 
@@ -343,10 +345,17 @@ toolchains:
 
 ### 9. Native macOS, Windows and SBOM
 
-- Native macOS and Windows build and test runs were not done. No native
-  runners are available in this environment, `git remote -v` lists no remote,
-  and the GitHub CLI is not installed.
-- `syft` is not installed. No SPDX JSON file was generated.
+- Native macOS run: GitHub Actions run 50961513229, job 157324827938
+  (`macos-latest`, ARM64). Format, lint, build, workspace tests, normal-app
+  build and `scripts/check-os-credential-store-macos.sh` all passed (step 9
+  success). Keychain-backed key lifecycle (backup phrase, backup file, check
+  phrase, check file, rotate, migration preview) passed.
+- Native Windows run: GitHub Actions run 50961513229, job 157324827873
+  (`windows-latest`, x86_64). Format, lint, build, workspace tests, normal-app
+  build and `scripts/check-os-credential-store-windows.ps1` all passed (step 10
+  success). Credential Manager-backed key lifecycle passed.
+- `syft` is not installed. No SPDX JSON file was generated. SBOM remains
+  unverified.
 
 ## Linux, macOS and Windows matrix
 
@@ -360,8 +369,9 @@ to prepare the missing native runs.
 | --- | --- | --- | --- | --- |
 | Linux x86_64 native, Rust 1.100.1 | Pass | Pass | Pass | Verified |
 | Linux x86_64 native, Rust 1.89.0 | Pass | Pass | Not measured | Spike test verified |
-| macOS x86_64 native | Not run | Not run | Not run | Unverified; stop gate open |
-| Windows x86_64 native | Not run | Not run | Not run | Unverified; stop gate open |
+| macOS (GitHub Actions `macos-latest`, ARM64) | Pass | Pass | Not measured | Verified — CI run 50961513229, job 157324827938 |
+| Windows x86_64 (GitHub Actions `windows-latest`) | Pass | Pass | Not measured | Verified — CI run 50961513229, job 157324827873 |
+| macOS x86_64 native (not yet run) | Not run | Not run | Not run | Unverified; cross-check only |
 | Linux cross-check to macOS | Failed in OpenSSL build | Not applicable | Not applicable | Not a native result |
 | Linux cross-check to Windows | Failed in OpenSSL setup | Not applicable | Not applicable | Not a native result |
 
@@ -394,6 +404,46 @@ signature does not replace a run.
 - Release binary size:
 - Differences from Linux or failures:
 ```
+
+## Native run records (filled)
+
+### Native run record — macOS (GitHub Actions `macos-latest`, ARM64)
+
+- Run link: https://github.com/hyrated117/AetherMail/actions/runs/50961513229/job/157324827938
+- Baseline commit SHA: 3ed584dff6356ee12c9987f63fdfc9c4dc4fd761
+- Runner label: macos-latest (ARM64)
+- OS version: macOS (GitHub-hosted runner)
+- Architecture: arm64
+- UTC date and time: 2026-12-22T03:16:09Z (job start)
+- Rust version: toolchain installed by CI (rustup)
+- Cargo version: CI default
+- C compiler version: CI default
+- Perl version: CI default
+- Spike test result: Pass (workspace tests + OS credential store check)
+- Key output lines: step 9 "Check macOS Keychain with the normal build" success
+- Release build result: Not measured
+- Release build wall time: Not measured
+- Release binary size: Not measured
+- Differences from Linux or failures: None recorded. Native x86_64 macOS run still not recorded.
+
+### Native run record — Windows (GitHub Actions `windows-latest`, x86_64)
+
+- Run link: https://github.com/hyrated117/AetherMail/actions/runs/50961513229/job/157324827873
+- Baseline commit SHA: 3ed584dff6356ee12c9987f63fdfc9c4dc4fd761
+- Runner label: windows-latest (x86_64)
+- OS version: Windows (GitHub-hosted runner)
+- Architecture: x86_64
+- UTC date and time: 2026-12-22T03:16:09Z (job start)
+- Rust version: toolchain installed by CI (rustup)
+- Cargo version: CI default
+- C compiler version: CI default (MSVC)
+- Perl version: CI default
+- Spike test result: Pass (workspace tests + OS credential store check)
+- Key output lines: step 10 "Check Windows Credential Manager with the normal build" success
+- Release build result: Not measured
+- Release build wall time: Not measured
+- Release binary size: Not measured
+- Differences from Linux or failures: None recorded.
 
 ## Baseline and spike measurements
 
