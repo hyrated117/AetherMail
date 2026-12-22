@@ -650,7 +650,8 @@ release workflow has not run, and no SBOM has been published yet.
 ## Cleanup
 
 The scratch workspace tree under `target/sqlcipher-spike/` is removed after
-recording these results. The real workspace keeps only this report as a new
-file. The report is committed locally with a DCO sign-off and is not pushed.
-The design note, `ROADMAP.md`, `README.md` and security controls page still
-describe the store as unencrypted.
+recording these results. The spike added only this report to the real
+workspace. The report is committed with a DCO sign-off and pushed to pull
+request #3; pull request #3 is open and not merged. `ROADMAP.md`, `README.md`
+and the security controls page now describe the SQLCipher-encrypted store,
+explicit plaintext migration and their limits.
