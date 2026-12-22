@@ -228,7 +228,9 @@ fn run_migration(
     };
     let (encrypted, stage) = match state {
         MigrationState::Plaintext => (false, "migrate"),
-        MigrationState::PlaintextWithTemp | MigrationState::InterruptedSwap => (false, "recovery"),
+        MigrationState::PlaintextWithTemp
+        | MigrationState::InterruptedSwap
+        | MigrationState::OldWithoutActive => (false, "recovery"),
         MigrationState::EncryptedWithOld => (true, "recovery"),
         MigrationState::RecoveryRequired => {
             audit
@@ -1015,6 +1017,53 @@ mod tests {
                 .expect("message")
                 .subject,
             "Encrypted subject"
+        );
+    }
+
+    #[test]
+    fn old_plaintext_without_active_is_restored_before_retry() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use crate::App;
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::StorageError;
+
+        let dir = TestDir::new("old-only");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let old = dir.path().join("aethermail.sqlite.plaintext-old");
+        create_plaintext_fixture(&old);
+        let store = MemorySecretStore::new();
+
+        let error = migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect_err("old plaintext must be restored first");
+        assert!(matches!(
+            error,
+            MigrationError::Storage(StorageError::MigrationNotCompleted)
+        ));
+        let path = dir.path().join("aethermail.sqlite");
+        assert!(path.is_file());
+        assert!(!old.exists());
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("stage=recovery"));
+        assert!(audit.contains("reason=migration_not_completed"));
+
+        let outcome = migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("retry migration");
+        assert_eq!(outcome.counts.messages, 1);
+        let app = App::start_with_secret_store(standard_config(&dir), &store).expect("start app");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
         );
     }
 

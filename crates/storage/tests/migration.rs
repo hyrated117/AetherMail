@@ -399,6 +399,43 @@ fn interrupted_swap_restores_plaintext_and_reports_incomplete() {
 }
 
 #[test]
+fn old_plaintext_without_active_is_restored_and_previewed() {
+    let dir = TestDir::new("old-only");
+    let path = dir.path().join("aethermail.sqlite");
+    let old = dir.path().join("aethermail.sqlite.plaintext-old");
+    {
+        create_plaintext(&old, 1);
+        let connection = rusqlite::Connection::open(&old).expect("open plaintext");
+        seed_v1(&connection);
+    }
+    let stale_sidecar = dir.path().join("aethermail.sqlite-wal");
+    fs::write(&stale_sidecar, b"stale sidecar").expect("write stale sidecar");
+    assert_eq!(
+        inspect_migration_state(&path).expect("state"),
+        MigrationState::OldWithoutActive
+    );
+    let preview = preview_plaintext_migration(&path).expect("preview");
+    assert!(preview.restore_plaintext);
+    assert!(!preview.pending_cleanup);
+    assert_eq!(preview.counts.messages, 3);
+
+    assert_eq!(
+        migrate_plaintext_database(&path, &test_key()).expect_err("restore first"),
+        StorageError::MigrationNotCompleted
+    );
+    assert!(path.is_file());
+    assert!(!old.exists());
+    assert!(!stale_sidecar.exists());
+    assert_eq!(
+        inspect_migration_state(&path).expect("state after restore"),
+        MigrationState::Plaintext
+    );
+    let outcome = migrate_plaintext_database(&path, &test_key()).expect("retry migration");
+    assert_eq!(outcome.counts.messages, 3);
+    assert!(Database::open_encrypted(&path, &test_key()).is_ok());
+}
+
+#[test]
 fn encrypted_active_with_old_plaintext_is_verified_and_cleaned_up() {
     let dir = TestDir::new("finish-cleanup");
     let path = dir.path().join("aethermail.sqlite");

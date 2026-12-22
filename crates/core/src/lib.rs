@@ -336,6 +336,7 @@ fn open_encrypted_storage(
         MigrationState::PlaintextWithTemp
         | MigrationState::EncryptedWithOld
         | MigrationState::InterruptedSwap
+        | MigrationState::OldWithoutActive
         | MigrationState::RecoveryRequired => return Err(StartupError::MigrationIncomplete),
     }
     let opened = match slot {

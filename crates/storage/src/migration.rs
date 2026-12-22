@@ -94,6 +94,49 @@ const DRAFT_COLUMNS: [&str; 7] = [
 const PREFERENCE_COLUMNS: [&str; 3] = ["key", "value", "updated_at"];
 const ATTACHMENT_COLUMNS: [&str; 5] = ["id", "message_id", "filename", "media_type", "size_bytes"];
 
+// Test-only stop points bypass cleanup to model an abrupt process stop.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InterruptPoint {
+    BeforeTempCreate,
+    AfterTempCreate,
+    AfterBuild,
+    AfterTempFlush,
+    AfterRenameToOld,
+    AfterRenameTempToActive,
+    DuringOldCleanup,
+    AfterOldCleanup,
+    RecoveryBeforeRestore,
+}
+
+#[cfg(test)]
+thread_local! {
+    static INTERRUPT_POINT: std::cell::Cell<Option<InterruptPoint>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn set_interrupt_point(point: Option<InterruptPoint>) {
+    INTERRUPT_POINT.with(|slot| slot.set(point));
+}
+
+#[cfg(test)]
+fn interrupt_at(point: InterruptPoint) {
+    INTERRUPT_POINT.with(|slot| {
+        if slot.get() == Some(point) {
+            slot.set(None);
+            panic!("migration interrupted at {point:?}");
+        }
+    });
+}
+
+macro_rules! interrupt_point {
+    ($point:ident) => {{
+        #[cfg(test)]
+        interrupt_at(InterruptPoint::$point);
+    }};
+}
+
 /// File state found before a migration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MigrationState {
@@ -110,6 +153,9 @@ pub enum MigrationState {
     /// The old plaintext database and temporary encrypted copy exist without
     /// an active database.
     InterruptedSwap,
+    /// The old plaintext database exists without an active database or a
+    /// temporary encrypted copy.
+    OldWithoutActive,
     /// An unknown file mix or a symlinked artifact exists.
     RecoveryRequired,
 }
@@ -297,6 +343,7 @@ pub fn inspect_migration_state(path: &Path) -> Result<MigrationState, StorageErr
         (ActiveKind::Encrypted, false, false) => MigrationState::Encrypted,
         (ActiveKind::Encrypted, true, false) => MigrationState::EncryptedWithOld,
         (ActiveKind::Missing, true, true) => MigrationState::InterruptedSwap,
+        (ActiveKind::Missing, true, false) => MigrationState::OldWithoutActive,
         _ => MigrationState::RecoveryRequired,
     })
 }
@@ -526,7 +573,7 @@ pub fn preview_plaintext_migration(path: &Path) -> Result<MigrationPreview, Stor
             preview.pending_cleanup = true;
             Ok(preview)
         }
-        MigrationState::InterruptedSwap => {
+        MigrationState::InterruptedSwap | MigrationState::OldWithoutActive => {
             let mut preview = preview_plaintext(&old_artifact(path))?;
             preview.restore_plaintext = true;
             Ok(preview)
@@ -552,10 +599,8 @@ fn remove_regular_file(path: &Path) -> Result<(), StorageError> {
 }
 
 fn remove_artifact(path: &Path, error: StorageError) -> Result<(), StorageError> {
-    let paths = artifact_paths(path);
-    for path in paths {
-        remove_regular_file(&path).map_err(|_| error)?;
-    }
+    remove_sidecars(path, error)?;
+    remove_regular_file(path).map_err(|_| error)?;
     Ok(())
 }
 
@@ -567,15 +612,22 @@ fn artifact_paths(path: &Path) -> Vec<PathBuf> {
     paths
 }
 
+fn remove_sidecars(path: &Path, error: StorageError) -> Result<(), StorageError> {
+    for suffix in SIDECAR_SUFFIXES {
+        remove_regular_file(&sidecar_path(path, suffix)).map_err(|_| error)?;
+    }
+    Ok(())
+}
+
 fn cleanup_old_files(path: &Path) -> Result<(), StorageError> {
     let old = old_artifact(path);
-    for target in artifact_paths(&old) {
-        remove_regular_file(&target).map_err(|_| StorageError::MigrationCleanupFailed)?;
-    }
-    for suffix in SIDECAR_SUFFIXES {
-        let target = sidecar_path(path, suffix);
-        remove_regular_file(&target).map_err(|_| StorageError::MigrationCleanupFailed)?;
-    }
+    let temp = temp_artifact(path);
+    remove_sidecars(&old, StorageError::MigrationCleanupFailed)?;
+    remove_sidecars(&temp, StorageError::MigrationCleanupFailed)?;
+    remove_sidecars(path, StorageError::MigrationCleanupFailed)?;
+    interrupt_point!(DuringOldCleanup);
+    remove_regular_file(&old).map_err(|_| StorageError::MigrationCleanupFailed)?;
+    interrupt_point!(AfterOldCleanup);
     Ok(())
 }
 
@@ -697,11 +749,13 @@ fn run_plaintext_migration(
         }
         counts = counts_from_connection(&connection, schema)?;
     }
+    interrupt_point!(BeforeTempCreate);
 
     if fs::symlink_metadata(&temp).is_ok() {
         return Err(StorageError::MigrationRecoveryRequired);
     }
     create_private_new_file(&temp)?;
+    interrupt_point!(AfterTempCreate);
     let build_result = (|| -> Result<(), StorageError> {
         let source = open_plaintext(path, true)?;
         let mut target = Connection::open_with_flags(
@@ -730,6 +784,7 @@ fn run_plaintext_migration(
         cleanup_path(&temp);
         return Err(error);
     }
+    interrupt_point!(AfterBuild);
 
     let verify_result = (|| -> Result<(), StorageError> {
         let source = open_plaintext(path, true)?;
@@ -763,35 +818,38 @@ fn run_plaintext_migration(
         return Err(StorageError::IoFailed);
     }
     sync_dir(parent_dir(path));
+    interrupt_point!(AfterTempFlush);
 
     if fs::symlink_metadata(&old).is_ok() {
         cleanup_path(&temp);
         return Err(StorageError::MigrationRecoveryRequired);
     }
-    for suffix in SIDECAR_SUFFIXES {
-        if remove_regular_file(&sidecar_path(path, suffix)).is_err() {
-            cleanup_path(&temp);
-            return Err(StorageError::MigrationRecoveryRequired);
-        }
+    if remove_sidecars(path, StorageError::MigrationRecoveryRequired).is_err() {
+        cleanup_path(&temp);
+        return Err(StorageError::MigrationRecoveryRequired);
     }
 
     if fs::rename(path, &old).is_err() {
         cleanup_path(&temp);
         return Err(StorageError::IoFailed);
     }
+    sync_dir(parent_dir(path));
+    interrupt_point!(AfterRenameToOld);
+
     if fs::rename(&temp, path).is_err() {
-        let _ = fs::rename(&old, path);
-        cleanup_path(&temp);
-        return Err(StorageError::MigrationNotCompleted);
+        if fs::rename(&old, path).is_ok() {
+            cleanup_path(&temp);
+            sync_dir(parent_dir(path));
+            return Err(StorageError::MigrationNotCompleted);
+        }
+        return Err(StorageError::MigrationRecoveryRequired);
     }
+    sync_dir(parent_dir(path));
+    interrupt_point!(AfterRenameTempToActive);
 
     if verify_encrypted_database(path, key).is_err() {
-        let _ = remove_regular_file(path);
-        for suffix in SIDECAR_SUFFIXES {
-            let _ = remove_regular_file(&sidecar_path(path, suffix));
-        }
-        let _ = fs::rename(&old, path);
-        return Err(StorageError::MigrationNotCompleted);
+        remove_artifact(path, StorageError::MigrationRecoveryRequired)?;
+        return restore_interrupted_plaintext(path);
     }
     cleanup_old_files(path)?;
     sync_dir(parent_dir(path));
@@ -828,33 +886,31 @@ pub fn migrate_plaintext_database(
             run_plaintext_migration(path, key)
         }
         MigrationState::Plaintext => run_plaintext_migration(path, key),
-        MigrationState::InterruptedSwap => recover_interrupted_swap(path),
+        MigrationState::InterruptedSwap | MigrationState::OldWithoutActive => {
+            restore_interrupted_plaintext(path)
+        }
         MigrationState::EncryptedWithOld => recover_cleanup(path, key),
     }
 }
 
-fn recover_interrupted_swap(path: &Path) -> Result<MigrationOutcome, StorageError> {
+fn restore_interrupted_plaintext(path: &Path) -> Result<MigrationOutcome, StorageError> {
     let temp = temp_artifact(path);
     let old = old_artifact(path);
     remove_artifact(&temp, StorageError::MigrationRecoveryRequired)?;
-    for suffix in SIDECAR_SUFFIXES {
-        remove_regular_file(&sidecar_path(&old, suffix))
-            .map_err(|_| StorageError::MigrationRecoveryRequired)?;
-    }
+    remove_sidecars(path, StorageError::MigrationRecoveryRequired)?;
+    remove_sidecars(&old, StorageError::MigrationRecoveryRequired)?;
+    interrupt_point!(RecoveryBeforeRestore);
     if fs::rename(&old, path).is_err() {
         return Err(StorageError::MigrationRecoveryRequired);
     }
+    sync_dir(parent_dir(path));
     Err(StorageError::MigrationNotCompleted)
 }
 
 fn recover_cleanup(path: &Path, key: &DatabaseKey) -> Result<MigrationOutcome, StorageError> {
-    let old = old_artifact(path);
     if verify_encrypted_database(path, key).is_err() {
-        remove_artifact(path, StorageError::MigrationNotCompleted)?;
-        if fs::rename(&old, path).is_err() {
-            return Err(StorageError::MigrationRecoveryRequired);
-        }
-        return Err(StorageError::MigrationNotCompleted);
+        remove_artifact(path, StorageError::MigrationRecoveryRequired)?;
+        return restore_interrupted_plaintext(path);
     }
     cleanup_old_files(path)?;
     let connection = Connection::open_with_flags(
@@ -1052,4 +1108,276 @@ pub fn rotate_encrypted_database(
     let outcome = begin_key_rotation(path, old_key, new_key)?;
     finish_key_rotation(path)?;
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Database;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const SCHEMA_V1: &str = include_str!("../migrations/0001_create_messages.sql");
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(label: &str) -> Self {
+            let unique = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("system clock")
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "aethermail-migration-unit-{label}-{}-{unique}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).expect("create test directory");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn test_key() -> DatabaseKey {
+        DatabaseKey::from_fixed_bytes_for_tests([0x6b; 32])
+    }
+
+    fn create_plaintext(path: &Path) {
+        let connection = Connection::open(path).expect("open plaintext");
+        connection
+            .pragma_update(None, "journal_mode", "WAL")
+            .expect("set WAL");
+        connection
+            .execute_batch(SCHEMA_V1)
+            .expect("apply schema v1");
+        connection
+            .pragma_update(None, "user_version", 1)
+            .expect("set schema version");
+        connection
+            .execute_batch(
+                "INSERT INTO messages
+                 (id, account_id, folder, remote_uid, subject, sender, recipients, body, received_at, is_read, created_at)
+                 VALUES
+                 ('m1', 'account-1', 'INBOX', 'uid-1', 'Migration subject', 'sender@example.com', 'to@example.com', 'Migration body.', '2026-12-01T10:00:00Z', 0, '2026-12-01T10:00:01.000Z');",
+            )
+            .expect("seed message");
+    }
+
+    struct Fixture {
+        _dir: TestDir,
+        path: PathBuf,
+        key: DatabaseKey,
+    }
+
+    impl Fixture {
+        fn new(label: &str) -> Self {
+            let dir = TestDir::new(label);
+            let path = dir.path().join("aethermail.sqlite");
+            create_plaintext(&path);
+            Self {
+                _dir: dir,
+                path,
+                key: test_key(),
+            }
+        }
+
+        fn temp(&self) -> PathBuf {
+            temp_artifact(&self.path)
+        }
+
+        fn old(&self) -> PathBuf {
+            old_artifact(&self.path)
+        }
+
+        fn state(&self) -> MigrationState {
+            inspect_migration_state(&self.path).expect("inspect state")
+        }
+
+        fn migrate(&self) -> Result<MigrationOutcome, StorageError> {
+            migrate_plaintext_database(&self.path, &self.key)
+        }
+
+        fn interrupt_at(&self, point: InterruptPoint) {
+            set_interrupt_point(Some(point));
+            let result = catch_unwind(AssertUnwindSafe(|| self.migrate()));
+            set_interrupt_point(None);
+            assert!(result.is_err(), "migration must stop at {point:?}");
+        }
+
+        fn assert_plaintext_data(&self) {
+            assert_eq!(self.state(), MigrationState::Plaintext);
+            let connection = open_plaintext(&self.path, true).expect("open plaintext");
+            let subject: String = connection
+                .query_row("SELECT subject FROM messages WHERE id = 'm1'", [], |row| {
+                    row.get(0)
+                })
+                .expect("read restored message");
+            assert_eq!(subject, "Migration subject");
+        }
+
+        fn assert_encrypted_data(&self) {
+            assert_eq!(self.state(), MigrationState::Encrypted);
+            assert!(!self.old().exists());
+            assert!(!self.temp().exists());
+            {
+                let database =
+                    Database::open_encrypted(&self.path, &self.key).expect("open encrypted");
+                assert_eq!(database.schema_version().expect("schema"), latest_version());
+                let stored = database
+                    .messages()
+                    .get("account-1", "m1")
+                    .expect("get message")
+                    .expect("message");
+                assert_eq!(stored.subject, "Migration subject");
+                assert_eq!(stored.body, "Migration body.");
+            }
+        }
+    }
+
+    #[test]
+    fn interruptions_at_every_migration_step_recover_or_complete_on_next_run() {
+        let cases = [
+            (InterruptPoint::BeforeTempCreate, MigrationState::Plaintext),
+            (
+                InterruptPoint::AfterTempCreate,
+                MigrationState::PlaintextWithTemp,
+            ),
+            (
+                InterruptPoint::AfterBuild,
+                MigrationState::PlaintextWithTemp,
+            ),
+            (
+                InterruptPoint::AfterTempFlush,
+                MigrationState::PlaintextWithTemp,
+            ),
+            (
+                InterruptPoint::AfterRenameToOld,
+                MigrationState::InterruptedSwap,
+            ),
+            (
+                InterruptPoint::AfterRenameTempToActive,
+                MigrationState::EncryptedWithOld,
+            ),
+            (
+                InterruptPoint::DuringOldCleanup,
+                MigrationState::EncryptedWithOld,
+            ),
+            (InterruptPoint::AfterOldCleanup, MigrationState::Encrypted),
+        ];
+        for (point, expected_state) in cases {
+            let fixture = Fixture::new(&format!("step-{point:?}"));
+            fixture.interrupt_at(point);
+            assert_eq!(
+                fixture.state(),
+                expected_state,
+                "state after interruption at {point:?}"
+            );
+            match expected_state {
+                MigrationState::Plaintext | MigrationState::PlaintextWithTemp => {
+                    let outcome = fixture.migrate().expect("next run migrates");
+                    assert!(!outcome.recovered, "fresh migration after {point:?}");
+                    assert_eq!(outcome.counts.messages, 1);
+                }
+                MigrationState::InterruptedSwap => {
+                    assert_eq!(
+                        fixture.migrate().expect_err("next run restores plaintext"),
+                        StorageError::MigrationNotCompleted
+                    );
+                    fixture.assert_plaintext_data();
+                    let outcome = fixture.migrate().expect("retry after restore");
+                    assert!(!outcome.recovered);
+                    assert_eq!(outcome.counts.messages, 1);
+                }
+                MigrationState::EncryptedWithOld => {
+                    let outcome = fixture.migrate().expect("next run finishes cleanup");
+                    assert!(outcome.recovered);
+                    assert_eq!(outcome.counts.messages, 1);
+                }
+                MigrationState::Encrypted => {
+                    assert_eq!(
+                        fixture.migrate().expect_err("already encrypted"),
+                        StorageError::MigrationNotNeeded
+                    );
+                }
+                _ => panic!("unexpected expected state for {point:?}"),
+            }
+            fixture.assert_encrypted_data();
+        }
+    }
+
+    #[test]
+    fn interrupted_swap_recovery_resumes_after_old_plaintext_only_interruption() {
+        let fixture = Fixture::new("swap-recovery");
+        fixture.interrupt_at(InterruptPoint::AfterRenameToOld);
+        assert_eq!(fixture.state(), MigrationState::InterruptedSwap);
+
+        fixture.interrupt_at(InterruptPoint::RecoveryBeforeRestore);
+        assert_eq!(fixture.state(), MigrationState::OldWithoutActive);
+        let preview = preview_plaintext_migration(&fixture.path).expect("preview old plaintext");
+        assert!(preview.restore_plaintext);
+        assert!(!preview.pending_cleanup);
+        assert_eq!(preview.counts.messages, 1);
+
+        assert_eq!(
+            fixture.migrate().expect_err("restore old plaintext"),
+            StorageError::MigrationNotCompleted
+        );
+        fixture.assert_plaintext_data();
+        fixture.migrate().expect("retry migration");
+        fixture.assert_encrypted_data();
+    }
+
+    #[test]
+    fn failed_old_cleanup_keeps_old_database_and_retries_on_next_run() {
+        let fixture = Fixture::new("cleanup-retry");
+        fixture.migrate().expect("initial migration");
+        let old = fixture.old();
+        create_plaintext(&old);
+        let blocker = sidecar_path(&old, "-wal");
+        fs::create_dir(&blocker).expect("create blocking directory");
+        assert_eq!(fixture.state(), MigrationState::EncryptedWithOld);
+
+        assert_eq!(
+            fixture.migrate().expect_err("cleanup fails"),
+            StorageError::MigrationCleanupFailed
+        );
+        assert_eq!(fixture.state(), MigrationState::EncryptedWithOld);
+        assert!(old.is_file());
+
+        fs::remove_dir(&blocker).expect("remove blocking directory");
+        let outcome = fixture.migrate().expect("cleanup retries");
+        assert!(outcome.recovered);
+        assert_eq!(outcome.counts.messages, 1);
+        fixture.assert_encrypted_data();
+    }
+
+    #[test]
+    fn failed_active_verification_restores_plaintext_before_retry() {
+        let fixture = Fixture::new("verify-fail");
+        let old = fixture.old();
+        fs::rename(&fixture.path, &old).expect("keep old plaintext");
+        let wrong_key = DatabaseKey::from_fixed_bytes_for_tests([0x77; 32]);
+        {
+            let database = Database::open_encrypted(&fixture.path, &wrong_key)
+                .expect("create wrong-key active database");
+            assert_eq!(database.schema_version().expect("schema"), latest_version());
+        }
+        assert_eq!(fixture.state(), MigrationState::EncryptedWithOld);
+
+        assert_eq!(
+            fixture.migrate().expect_err("active does not verify"),
+            StorageError::MigrationNotCompleted
+        );
+        fixture.assert_plaintext_data();
+        fixture.migrate().expect("retry migration");
+        fixture.assert_encrypted_data();
+    }
 }
