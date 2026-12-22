@@ -130,6 +130,29 @@ security default-keychain -d user -s "$original_default" >/dev/null || fail "cou
 original_default=""
 assert_no_state_change "unusable Keychain" "$data_dir" "$original_key_id" "$baseline_db"
 
+# Exercise key backup, check and rotation against the real Keychain.
+phrase_output="$("$binary" storage key backup-phrase)" || fail "backup-phrase failed"
+phrase="$(printf '%s\n' "$phrase_output" | awk 'NF==24 {print; exit}')"
+[[ -n "$phrase" ]] || fail "backup-phrase did not print 24 words"
+printf '%s\n' "$phrase" > "$workdir/recovery-phrase.txt"
+
+check_phrase_output="$(printf '%s\n' "$phrase" | "$binary" storage key check-phrase)" || fail "check-phrase failed"
+[[ "$check_phrase_output" == *'Recovery phrase matches the active database key.'* ]] || fail "check-phrase did not report a match"
+
+printf 'native-check-passphrase\n' | "$binary" storage key backup-file --output "$workdir/backup.aeb" >/dev/null || fail "backup-file failed"
+[[ -f "$workdir/backup.aeb" ]] || fail "backup-file did not create the file"
+
+check_file_output="$(printf 'native-check-passphrase\n' | "$binary" storage key check-file --input "$workdir/backup.aeb")" || fail "check-file failed"
+[[ "$check_file_output" == *'Backup file matches the active database key.'* ]] || fail "check-file did not report a match"
+
+"$binary" storage key rotate --confirm >/dev/null || fail "rotate failed"
+rotated_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage after rotation failed"
+assert_message_output "$rotated_output" "rotated reopen"
+
+# Migration preview must report no plaintext database for an encrypted store.
+migration_output="$("$binary" storage migrate 2>&1)" || true
+[[ "$migration_output" == *'no plaintext database needs migration'* ]] || fail "migration preview on encrypted store was unexpected: $migration_output"
+
 # The original key and encrypted message must still work after the failures.
 final_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage after fail-closed checks failed"
 assert_message_output "$final_output" "final reopen"

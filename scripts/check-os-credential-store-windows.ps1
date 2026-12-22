@@ -237,6 +237,37 @@ try {
   [AetherMailCredentialCheck]::DeleteGeneric($unusableTarget)
 }
 
+# Exercise key backup, check and rotation against real Credential Manager.
+$phraseOutput = & $binary storage key backup-phrase
+Assert-True ($LASTEXITCODE -eq 0) "backup-phrase failed"
+$phraseLine = ($phraseOutput -join "`n") -split "`r?`n" | Where-Object { ($_ -split '\s+').Count -eq 24 } | Select-Object -First 1
+Assert-True ($null -ne $phraseLine -and $phraseLine.Trim().Length -gt 0) "backup-phrase did not print 24 words"
+[System.IO.File]::WriteAllText((Join-Path $workdir "recovery-phrase.txt"), $phraseLine)
+
+$checkPhraseOutput = $phraseLine | & $binary storage key check-phrase
+Assert-True ($LASTEXITCODE -eq 0) "check-phrase failed"
+$checkPhraseText = ($checkPhraseOutput -join "`n")
+Assert-True ($checkPhraseText.Contains("Recovery phrase matches the active database key.")) "check-phrase did not report a match"
+
+"native-check-passphrase" | & $binary storage key backup-file --output (Join-Path $workdir "backup.aeb") | Out-Null
+Assert-True ($LASTEXITCODE -eq 0) "backup-file failed"
+Assert-True (Test-Path -LiteralPath (Join-Path $workdir "backup.aeb")) "backup-file did not create the file"
+
+$checkFileOutput = "native-check-passphrase" | & $binary storage key check-file --input (Join-Path $workdir "backup.aeb")
+Assert-True ($LASTEXITCODE -eq 0) "check-file failed"
+$checkFileText = ($checkFileOutput -join "`n")
+Assert-True ($checkFileText.Contains("Backup file matches the active database key.")) "check-file did not report a match"
+
+& $binary storage key rotate --confirm | Out-Null
+Assert-True ($LASTEXITCODE -eq 0) "rotate failed"
+$rotatedOutput = & $binary storage show account-1 m1
+Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after rotation failed"
+Assert-MessageOutput $rotatedOutput "rotated reopen"
+
+$migrationOutput = & $binary storage migrate 2>&1
+$migrationText = ($migrationOutput -join "`n")
+Assert-True ($migrationText.Contains("no plaintext database needs migration")) "migration preview on encrypted store was unexpected: $migrationText"
+
 # The original key and encrypted message must still work after the failure.
 $finalOutput = & $binary storage show account-1 m1
 Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after fail-closed check failed"
