@@ -1,14 +1,15 @@
 # CI and Repository Settings Checklist
 
-Status: **Draft checklist. Every item is not verified. No approval or gate status
-is recorded here.**
+Status: **Draft checklist. Repository settings are not verified. The DCO
+workflow run below is recorded. No approval or gate status is recorded here.**
 
 Date: 2026-12-17
 
 This checklist gathers the pending CI checks and repository settings from
 [docs/security/controls.md](security/controls.md),
 [ROADMAP.md](../ROADMAP.md), [SECURITY.md](../SECURITY.md) and the workflows in
-`.github/workflows/`. No workflow has run yet and no release has been made.
+`.github/workflows/`. DCO workflow run 51071762424 is recorded. No release has
+been made.
 
 Use GitHub repository settings or a real workflow run to confirm an item.
 Record the date and a link to the evidence. Do not mark an item verified
@@ -43,7 +44,7 @@ checks.
 | Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. | Not verified |
 | Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. | Not verified |
 | Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. | Not verified |
-| Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. | Not verified |
+| Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. | Passed in run 51071762424 (pull request #3); not configured as a required check |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. | Not verified |
 | Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves. | Not verified |
 
@@ -53,7 +54,7 @@ checks.
 | --- | --- | --- | --- |
 | [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `platform-tests`, `cross-platform`, `supply-chain`, `audit`, `docs-links` and `sbom`. | Not verified. No run is recorded. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | `analyze` for Rust. | Not verified. No run is recorded. |
-| [DCO](../.github/workflows/dco.yml) | Every pull request. | `signoff`. | Not verified. No run is recorded. |
+| [DCO](../.github/workflows/dco.yml) | Every pull request. | `signoff`. | Passed in run 51071762424 on pull request #3. Not configured as a required check. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | SBOM, tests, dependency policy, release build, SHA-256 checksums, cosign signing and GitHub release publish. | Not verified. No run is recorded and no release has been made. |
 
 ## Release requirements
@@ -62,5 +63,6 @@ Release requirements are tracked in one place only: the
 [pre-release verification checklist](pre-release-verification-checklist.md).
 Every item there is not verified. Do not duplicate those rows here.
 
-No workflow has been verified, no public release exists and no item in this
-checklist approves a gate.
+The DCO workflow passed in run 51071762424. The other workflow checks are not
+verified, no public release exists and no item in this checklist approves a
+gate.

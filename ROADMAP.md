@@ -30,7 +30,7 @@ What exists now:
 - Structured logging with redaction for private values.
 - `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. Core startup and confirmed migration use it to store and read the database key. Missing, denied or unavailable entries stop startup with fixed errors. Safe mode does not call it.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
-- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, CodeQL and documentation checks. CI run 51053316458 passed on Linux, macOS and Windows, including release app builds; other workflows and repository settings still need verification.
+- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, CodeQL and documentation checks. CI run 51053316458 passed on Linux, macOS and Windows, including release app builds; the DCO workflow passed in run 51071762424. CodeQL and release workflows and repository settings still need verification.
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
 - Release workflow prepared with checksums, Sigstore signing and an SPDX JSON SBOM. No release has been made.
 
@@ -180,9 +180,9 @@ pinned RustSec `audit-check` action, and a `docs-links` job. That job runs
 `python3 scripts/check-docs-links.py` to check relative Markdown links and
 heading anchors, and `python3 scripts/check-status-docs.py` to keep this page,
 `SECURITY.md` and the review status index aligned with code features.
-`.github/workflows/codeql.yml` runs CodeQL. CI run 51053316458 passed on Linux,
-macOS and Windows, including release app builds; CodeQL, DCO and release
-workflows have not run. Branch protection, required checks and other
+`.github/workflows/codeql.yml` runs CodeQL. CI run 51053316458 passed on Linux, macOS and Windows, including release app
+builds; the DCO workflow passed in run 51071762424 on pull request #3; CodeQL
+and release workflows have not run. Branch protection, required checks and other
 repository settings still need setup. Do not claim these checks are required
 and passing on every pull request until they are configured and pass.
 
