@@ -2,9 +2,9 @@
 
 Status: Linux spike complete. Native macOS (ARM64 and x86_64) and Windows
 (x86_64) runs recorded in CI runs 51017968280 and 51053316458, including
-release builds. Clean-tree Syft SBOM check passed locally. CI and release
-workflows now run the SPDX validation check. SBOM is not published yet. Do not
-approve slice 3 yet.
+release builds. Clean-tree Syft SBOM check passed locally. The new CI `sbom`
+job passed in run 51068294248. The release workflow now runs the same check but
+has not run. SBOM is not published yet. Do not approve slice 3 yet.
 
 Date: 2026-12-15
 
@@ -13,8 +13,8 @@ Plan: `docs/superpowers/plans/2026-12-15-encrypted-local-storage-slice-1-plan.md
 ## Recommendation
 
 Run more checks before slice 3 starts. The technical spike passed on Linux,
-including Rust 1.89.0, but one plan stop condition is open and the SBOM check
-is unverified:
+including Rust 1.89.0, but one plan stop condition is open and the release
+SBOM check is unverified:
 
 1. **Licence review:** `sqlcipher-src` declares
    `MIT AND BSD-3-Clause AND blessing AND WTFPL`. The identifiers `blessing`
@@ -25,11 +25,12 @@ is unverified:
    for macOS (ARM64 and x86_64) and Windows (x86_64) in runs 51017968280 and
    51053316458, including OS credential-store key lifecycle checks, key
    recovery, confirmed plaintext migration, process-crash recovery and release
-   builds. The SBOM check remains unverified.
+   builds. The release SBOM check has not run.
 3. **SBOM check:** A clean-tree Syft v1.57.2 run generated
    `dist/aethermail-linux-x86_64.spdx.json` with 400 packages. The SPDX
-   validation script passed for `sqlcipher-src` and `openssl-src`. CI and
-   release now run the same check. No SBOM has been published yet.
+   validation script passed for `sqlcipher-src` and `openssl-src`. The new CI
+   `sbom` job passed in run 51068294248 (job 157682001737). The release workflow
+   now runs the same check but has not run. No SBOM has been published yet.
 
 The SQLCipher approach itself is viable on Linux. No technical blocker was
 found. No workspace dependency, code or storage file was changed. Only this
@@ -380,8 +381,11 @@ toolchains:
   870 KiB, SHA-256 `9d4898c637a261c50f7528d60a1ee3d5de64e407ba86c2070d87ba806a8f985e`).
   `scripts/check-spdx-sbom.py` passed: `sqlcipher-src=420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2`,
   `openssl-src=300.6.1+3.6.3`. The generated file was removed after the check.
-  CI and release workflows now run the same generation and validation steps.
-  No SBOM has been published yet.
+  The new CI `sbom` job passed in run 51068294248 (job 157682001737) on commit
+  `708ac5ce8d841b06f9719871769079346debab22`: steps 2 to 6 passed and validation
+  printed the same `sqlcipher-src` and `openssl-src` versions. CI and release
+  workflows now run the same generation and validation steps. The release
+  workflow has not run. No SBOM has been published yet.
 
 ## Linux, macOS and Windows matrix
 
@@ -613,8 +617,8 @@ Syft v1.57.2 is available for this check. A clean tree with no `target/`
 directory produced `dist/aethermail-linux-x86_64.spdx.json` with 400 packages.
 The SPDX validation script passed for `sqlcipher-src` and `openssl-src`, with
 versions matching `Cargo.lock`. The CI and release workflows now generate and
-validate the same file. The check is local evidence only; no CI or release run
-has published an SBOM yet.
+validate the same file. The new CI `sbom` job passed in run 51068294248. The
+release workflow has not run, and no SBOM has been published yet.
 
 ## Risks and follow-up gates
 
@@ -635,7 +639,7 @@ has published an SBOM yet.
 - **Platform support:** native macOS (ARM64 and x86_64) and Windows x86_64
   builds, workspace tests, OS credential-store checks and release builds
   passed in CI runs 51017968280 and 51053316458. The current release workflow
-  is Linux-only; slice 3 still needs the Syft SBOM check and the other open
+  is Linux-only; slice 3 still needs the release SBOM check and the other open
   gates before approval.
 - **Rust 1.89:** the spike test passed on Rust 1.89.0. Release time and size
   were only measured on Rust 1.100.1.

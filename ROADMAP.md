@@ -17,7 +17,7 @@ Phase 1 design and status links: [Architecture](docs/architecture.md), [Threat m
 
 ## Current status
 
-The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks passed for those key paths, including recovery, crash rotation recovery, confirmed plaintext migration and crash migration recovery (run 51017968280), and run 51053316458 passed the native x86_64 macOS check and release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2; CI and release workflows now run the SPDX validation check; no SBOM has been published yet. The slice 3 plan is not approved, and its entry gates remain open.
+The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks passed for those key paths, including recovery, crash rotation recovery, confirmed plaintext migration and crash migration recovery (run 51017968280), and run 51053316458 passed the native x86_64 macOS check and release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2. The new CI `sbom` job passed in run 51068294248. The release workflow has not run and no SBOM has been published yet. The slice 3 plan is not approved, and its entry gates remain open.
 
 What exists now:
 
@@ -48,8 +48,9 @@ below are not optional.
   exists and is verified on Linux and by native macOS (ARM64 and x86_64) and
   Windows (x86_64) CI checks for key backup, key recovery, key rotation,
   confirmed plaintext migration and crash recovery, including native release
-  app builds in run 51053316458. SBOM generation now has a passing clean-tree Syft check and a CI/release
-  validation check, but no SBOM is published yet. The open entry gates
+  app builds in run 51053316458. SBOM generation now has a passing clean-tree Syft check and a passing CI
+  `sbom` job (run 51068294248); the release validation check is added but not
+  run, and no SBOM is published yet. The open entry gates
   must close before any real mailbox account, token or message is accessed or
   stored. Until then, mail work uses fixed test data only. The slice 3 plan
   and its open entry gates still govern further work. This roadmap does not
@@ -79,8 +80,9 @@ below are not optional.
 - Encryption hardening: extend encrypted data scope. Native x86_64 macOS and
   release app builds for key backup, key recovery and key rotation passed in
   CI run 51053316458. These key controls exist in the CLI and were verified on
-  Linux and by native macOS and Windows CI checks. SBOM generation now has a passing clean-tree Syft check and a CI/release
-  validation check, but no SBOM is published yet. The remaining slice 3
+  Linux and by native macOS and Windows CI checks. SBOM generation now has a passing clean-tree Syft check and a passing CI
+  `sbom` job (run 51068294248); the release validation check is added but not
+  run, and no SBOM is published yet. The remaining slice 3
   gates must pass before real mail access.
 
 ### v0.4 — Mobile app, notifications and translation
