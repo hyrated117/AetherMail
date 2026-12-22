@@ -1,15 +1,15 @@
 # CI and Repository Settings Checklist
 
-Status: **Draft checklist. Repository settings are not verified. The DCO
-workflow run below is recorded. No approval or gate status is recorded here.**
+Status: **Draft checklist. Repository settings are not verified. The DCO and CI
+workflow runs below are recorded. No approval or gate status is recorded here.**
 
 Date: 2026-12-17
 
 This checklist gathers the pending CI checks and repository settings from
 [docs/security/controls.md](security/controls.md),
 [ROADMAP.md](../ROADMAP.md), [SECURITY.md](../SECURITY.md) and the workflows in
-`.github/workflows/`. DCO workflow run 51071762424 is recorded. No release has
-been made.
+`.github/workflows/`. DCO workflow run 51071762424 and CI runs 51017968280,
+51053316458 and 51068999847 are recorded. No release has been made.
 
 Use GitHub repository settings or a real workflow run to confirm an item.
 Record the date and a link to the evidence. Do not mark an item verified
@@ -52,7 +52,7 @@ checks.
 
 | Workflow | Trigger | Jobs or checks | Status |
 | --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `platform-tests`, `cross-platform`, `supply-chain`, `audit`, `docs-links` and `sbom`. | Not verified. No run is recorded. |
+| [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `platform-tests`, `cross-platform`, `supply-chain`, `audit`, `docs-links` and `sbom`. | Runs 51017968280, 51053316458 and 51068999847 passed. The new `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657; runs 51068294248, 51071762335 and 51072366657 are still in progress. Not configured as a required check. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | `analyze` for Rust. | Not verified. No run is recorded. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | `signoff`. | Passed in run 51071762424 on pull request #3. Not configured as a required check. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | SBOM, tests, dependency policy, release build, SHA-256 checksums, cosign signing and GitHub release publish. | Not verified. No run is recorded and no release has been made. |
@@ -63,6 +63,7 @@ Release requirements are tracked in one place only: the
 [pre-release verification checklist](pre-release-verification-checklist.md).
 Every item there is not verified. Do not duplicate those rows here.
 
-The DCO workflow passed in run 51071762424. The other workflow checks are not
-verified, no public release exists and no item in this checklist approves a
-gate.
+The DCO workflow passed in run 51071762424. CI runs 51017968280, 51053316458
+and 51068999847 passed, and the `sbom` job passed in the runs listed above.
+CodeQL and release workflow runs are not recorded, no public release exists and
+no item in this checklist approves a gate.
