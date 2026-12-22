@@ -4,8 +4,9 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::{Child, Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 struct TestDir(PathBuf);
 
@@ -90,6 +91,87 @@ fn migrated_dir(label: &str) -> TestDir {
     let migrate = run(dir.path(), &["storage", "migrate", "--confirm"]);
     assert_success(&migrate);
     dir
+}
+
+fn crash_marker(data_dir: &Path) -> PathBuf {
+    data_dir.join(".crash-marker")
+}
+
+fn wait_for_crash_marker(path: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !path.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the crashing process did not reach its crash point"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn spawn_crashing_command(data_dir: &Path, args: &[&str], crash_point: &str) -> (Child, PathBuf) {
+    let marker = crash_marker(data_dir);
+    let _ = fs::remove_file(&marker);
+    let child = Command::new(env!("CARGO_BIN_EXE_aethermail"))
+        .env("AETHERMAIL_DATA_DIR", data_dir)
+        .env("AETHERMAIL_TEST_KEY_FILE", test_key_file(data_dir))
+        .env("AETHERMAIL_CRASH_POINT", crash_point)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn crashing aethermail");
+    (child, marker)
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn process_crash_during_plaintext_migration_recovers_on_next_run() {
+    let dir = TestDir::new("process-crash-migrate");
+    create_plaintext_database(dir.path());
+
+    let (mut child, marker) = spawn_crashing_command(
+        dir.path(),
+        &["storage", "migrate", "--confirm"],
+        "AfterRenameToOld",
+    );
+    wait_for_crash_marker(&marker);
+    child.kill().expect("kill crashing migration");
+    let _ = child.wait();
+
+    let status = run(dir.path(), &["status"]);
+    assert!(!status.status.success());
+    assert!(stderr(&status).contains("incomplete migration"));
+
+    let first = run(dir.path(), &["storage", "migrate", "--confirm"]);
+    assert!(!first.status.success());
+    assert!(stderr(&first).contains("storage migration did not complete"));
+
+    let second = run(dir.path(), &["storage", "migrate", "--confirm"]);
+    assert_success(&second);
+    let status = run(dir.path(), &["status"]);
+    assert_success(&status);
+    assert!(!dir.path().join("aethermail.sqlite.plaintext-old").exists());
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn process_crash_during_key_rotation_recovers_on_next_run() {
+    let dir = migrated_dir("process-crash-rotate");
+
+    let (mut child, marker) = spawn_crashing_command(
+        dir.path(),
+        &["storage", "key", "rotate", "--confirm"],
+        "AfterRenameTempToActive",
+    );
+    wait_for_crash_marker(&marker);
+    child.kill().expect("kill crashing rotation");
+    let _ = child.wait();
+
+    let status = run(dir.path(), &["status"]);
+    assert_success(&status);
+    assert!(!dir.path().join("aethermail.sqlite.rotation-old").exists());
+    assert!(!dir.path().join("aethermail.sqlite.rotation-tmp").exists());
 }
 
 fn recovery_phrase(dir: &Path) -> String {

@@ -137,6 +137,25 @@ macro_rules! interrupt_point {
     }};
 }
 
+// Test-only blocking hook for real process-crash tests. It is active only in
+// debug builds and only when AETHERMAIL_CRASH_POINT names this point. In
+// release builds it is a no-op so call sites stay unconditional.
+#[cfg(debug_assertions)]
+fn crash_test_block(path: &Path, point: &str) {
+    if std::env::var("AETHERMAIL_CRASH_POINT").as_deref() != Ok(point) {
+        return;
+    }
+    let _ = std::fs::write(parent_dir(path).join(".crash-marker"), b"ready");
+    // Block until the test process kills us. A fixed sleep risks either
+    // finishing the migration before the kill or hanging the suite.
+    loop {
+        std::thread::park();
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn crash_test_block(_path: &Path, _point: &str) {}
+
 /// File state found before a migration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MigrationState {
@@ -835,6 +854,7 @@ fn run_plaintext_migration(
     }
     sync_dir(parent_dir(path));
     interrupt_point!(AfterRenameToOld);
+    crash_test_block(path, "AfterRenameToOld");
 
     if fs::rename(&temp, path).is_err() {
         if fs::rename(&old, path).is_ok() {
@@ -1021,6 +1041,7 @@ pub fn begin_key_rotation(
         sync_dir(parent_dir(path));
         return Err(StorageError::MigrationNotCompleted);
     }
+    crash_test_block(path, "AfterRenameTempToActive");
     if verify_encrypted_database(path, new_key).is_err() {
         let _ = remove_regular_file(path);
         for suffix in SIDECAR_SUFFIXES {
