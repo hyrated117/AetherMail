@@ -146,8 +146,86 @@ public static class AetherMailCredentialCheck
             }
         }
     }
+
+    public static bool HasGeneric(string targetName)
+    {
+        IntPtr credentialPointer;
+        if (CredRead(targetName, CredTypeGeneric, 0, out credentialPointer))
+        {
+            CredFree(credentialPointer);
+            return true;
+        }
+        int error = Marshal.GetLastWin32Error();
+        if (error == ErrorNotFound)
+        {
+            return false;
+        }
+        throw new Win32Exception(error);
+    }
 }
 '@
+
+function Start-CrashingCommand {
+  param([string]$Dir, [string[]]$Arguments, [string]$CrashPoint)
+  $marker = Join-Path $Dir ".crash-marker"
+  Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+  $previousDir = $env:AETHERMAIL_DATA_DIR
+  $previousCrash = $env:AETHERMAIL_CRASH_POINT
+  try {
+    $env:AETHERMAIL_DATA_DIR = $Dir
+    $env:AETHERMAIL_CRASH_POINT = $CrashPoint
+    $process = Start-Process -FilePath (Resolve-Path -LiteralPath $binary).Path -ArgumentList $Arguments -PassThru -WindowStyle Hidden
+  } finally {
+    $env:AETHERMAIL_DATA_DIR = $previousDir
+    $env:AETHERMAIL_CRASH_POINT = $previousCrash
+  }
+  return [pscustomobject]@{ Process = $process; Marker = $marker }
+}
+
+function Wait-CrashMarker {
+  param([string]$Marker, [int]$TimeoutSeconds = 60)
+  $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+  while (-not (Test-Path -LiteralPath $Marker)) {
+    Assert-True ([DateTime]::UtcNow -lt $deadline) "the crashing process did not reach its crash point"
+    Start-Sleep -Milliseconds 100
+  }
+}
+
+function Stop-CrashingCommand {
+  param([object]$Crash)
+  $process = $Crash.Process
+  try {
+    if (-not $process.HasExited) {
+      $process.Kill()
+    }
+    $process.WaitForExit()
+    Assert-True ($process.HasExited) "the crashing process did not exit"
+  } finally {
+    Remove-Item -LiteralPath ($Crash.Marker) -Force -ErrorAction SilentlyContinue
+  }
+}
+
+function Get-KeySecretPrefix {
+  param([string]$Dir)
+  $keyId = [System.IO.File]::ReadAllText((Join-Path $Dir "storage.key-id"))
+  Assert-True ($keyId.StartsWith("v1:")) "unexpected key identifier format in $Dir"
+  return "storage.sqlite." + $keyId.Substring(3)
+}
+
+function Remove-TestKeyEntries {
+  param([string]$Dir)
+  $keyIdPath = Join-Path $Dir "storage.key-id"
+  if (-not (Test-Path -LiteralPath $keyIdPath -PathType Leaf)) { return }
+  $keyId = [System.IO.File]::ReadAllText($keyIdPath)
+  if (-not $keyId.StartsWith("v1:")) { return }
+  $prefix = "storage.sqlite." + $keyId.Substring(3)
+  foreach ($suffix in @("key", "pending-key")) {
+    try {
+      [AetherMailCredentialCheck]::DeleteGeneric("$prefix.$suffix.AetherMail AI")
+    } catch {
+    }
+  }
+}
 
 Assert-True ($env:OS -eq "Windows_NT") "this check must run on Windows"
 
@@ -264,15 +342,187 @@ $rotatedOutput = & $binary storage show account-1 m1
 Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after rotation failed"
 Assert-MessageOutput $rotatedOutput "rotated reopen"
 
+# Old backups must stop matching after rotation.
+$ErrorActionPreference = "Continue"
+try {
+  $oldPhraseCheck = $phraseLine | & $binary storage key check-phrase 2>&1
+  Assert-True ($LASTEXITCODE -ne 0) "old recovery phrase still matched after rotation"
+  Assert-StartupFailure $oldPhraseCheck @("aethermail: backup key does not match the active database key") "old recovery phrase after rotation"
+  $oldFileCheck = "native-check-passphrase" | & $binary storage key check-file --input (Join-Path $workdir "backup.aeb") 2>&1
+  Assert-True ($LASTEXITCODE -ne 0) "old backup file still matched after rotation"
+  Assert-StartupFailure $oldFileCheck @("aethermail: backup key does not match the active database key") "old backup file after rotation"
+} finally {
+  $ErrorActionPreference = "Stop"
+}
+
+# Make fresh backups for the real recovery checks against Credential Manager.
+$rotatedPhraseOutput = & $binary storage key backup-phrase
+Assert-True ($LASTEXITCODE -eq 0) "backup-phrase after rotation failed"
+$rotatedPhraseLine = ($rotatedPhraseOutput -join "`n") -split "`r?`n" | Where-Object { ($_ -split '\s+').Count -eq 24 } | Select-Object -First 1
+Assert-True ($null -ne $rotatedPhraseLine -and $rotatedPhraseLine.Trim().Length -gt 0) "backup-phrase after rotation did not print 24 words"
+"native-recovery-passphrase" | & $binary storage key backup-file --output (Join-Path $workdir "recovery-backup.aeb") | Out-Null
+Assert-True ($LASTEXITCODE -eq 0) "backup-file after rotation failed"
+Assert-True (Test-Path -LiteralPath (Join-Path $workdir "recovery-backup.aeb")) "backup-file after rotation did not create the file"
+
+# Real key recovery: delete the active credential, restore from the phrase,
+# then delete it again and restore from the file in safe mode.
+$activePrefix = Get-KeySecretPrefix $dataDir
+$activeTarget = "$activePrefix.key.AetherMail AI"
+Assert-True ([AetherMailCredentialCheck]::HasGeneric($activeTarget)) "active credential entry is missing before recovery test"
+[AetherMailCredentialCheck]::DeleteGeneric($activeTarget)
+$ErrorActionPreference = "Continue"
+try {
+  $missingOutput = & $binary status 2>&1
+  Assert-True ($LASTEXITCODE -ne 0) "missing key before phrase recovery: startup succeeded"
+  Assert-StartupFailure $missingOutput @("aethermail: database key is missing; restore the key or a backup") "missing key before phrase recovery"
+} finally {
+  $ErrorActionPreference = "Stop"
+}
+$recoverPhraseOutput = $rotatedPhraseLine | & $binary storage key recover-phrase
+Assert-True ($LASTEXITCODE -eq 0) "recover-phrase failed: $($recoverPhraseOutput -join ' ')"
+Assert-True ((($recoverPhraseOutput -join "`n").Contains("Restored database key from recovery phrase."))) "recover-phrase did not report success"
+$phraseRecoveredOutput = & $binary storage show account-1 m1
+Assert-True ($LASTEXITCODE -eq 0) "reopening storage after phrase recovery failed"
+Assert-MessageOutput $phraseRecoveredOutput "phrase recovery reopen"
+
+Assert-True ([AetherMailCredentialCheck]::HasGeneric($activeTarget)) "recover-phrase did not restore the credential entry"
+[AetherMailCredentialCheck]::DeleteGeneric($activeTarget)
+$ErrorActionPreference = "Continue"
+try {
+  $missingOutput = & $binary status 2>&1
+  Assert-True ($LASTEXITCODE -ne 0) "missing key before file recovery: startup succeeded"
+  Assert-StartupFailure $missingOutput @("aethermail: database key is missing; restore the key or a backup") "missing key before file recovery"
+} finally {
+  $ErrorActionPreference = "Stop"
+}
+$recoverFileOutput = "native-recovery-passphrase" | & $binary --safe-mode storage key recover-file --input (Join-Path $workdir "recovery-backup.aeb")
+Assert-True ($LASTEXITCODE -eq 0) "safe-mode recover-file failed: $($recoverFileOutput -join ' ')"
+Assert-True ((($recoverFileOutput -join "`n").Contains("Restored database key from backup file."))) "recover-file did not report success"
+$fileRecoveredOutput = & $binary storage show account-1 m1
+Assert-True ($LASTEXITCODE -eq 0) "reopening storage after file recovery failed"
+Assert-MessageOutput $fileRecoveredOutput "file recovery reopen"
+
+# Crash recovery for key rotation on the real Credential Manager. The debug
+# normal build contains the test-only crash hook, and the production feature
+# test-keys stays off.
+$pendingTarget = "$activePrefix.pending-key.AetherMail AI"
+$rotationCrash = Start-CrashingCommand -Dir $dataDir -Arguments @("storage", "key", "rotate", "--confirm") -CrashPoint "AfterRenameTempToActive"
+Wait-CrashMarker ($rotationCrash.Marker)
+Stop-CrashingCommand $rotationCrash
+Assert-True (Test-Path -LiteralPath (Join-Path $dataDir "aethermail.sqlite") -PathType Leaf) "crash rotation left no active database"
+Assert-True (Test-Path -LiteralPath (Join-Path $dataDir "aethermail.sqlite.rotation-old") -PathType Leaf) "crash rotation did not leave the old database"
+Assert-True (-not (Test-Path -LiteralPath (Join-Path $dataDir "aethermail.sqlite.rotation-tmp"))) "crash rotation left the temporary database"
+Assert-True ([AetherMailCredentialCheck]::HasGeneric($pendingTarget)) "crash rotation left no pending credential entry"
+$statusAfterCrashRotation = & $binary status 2>&1
+Assert-True ($LASTEXITCODE -eq 0) "status after crash rotation did not recover: $($statusAfterCrashRotation -join ' ')"
+Assert-True (-not (Test-Path -LiteralPath (Join-Path $dataDir "aethermail.sqlite.rotation-old"))) "rotation recovery did not remove the old database"
+Assert-True (-not (Test-Path -LiteralPath (Join-Path $dataDir "aethermail.sqlite.rotation-tmp"))) "rotation recovery left the temporary database"
+Assert-True (-not ([AetherMailCredentialCheck]::HasGeneric($pendingTarget))) "rotation recovery did not remove the pending credential entry"
+$crashRotatedOutput = & $binary storage show account-1 m1
+Assert-True ($LASTEXITCODE -eq 0) "reopening storage after rotation crash recovery failed"
+Assert-MessageOutput $crashRotatedOutput "rotation crash recovery reopen"
+$crashRotatedPhraseOutput = & $binary storage key backup-phrase
+Assert-True ($LASTEXITCODE -eq 0) "backup-phrase after crash rotation failed"
+$crashRotatedPhraseLine = ($crashRotatedPhraseOutput -join "`n") -split "`r?`n" | Where-Object { ($_ -split '\s+').Count -eq 24 } | Select-Object -First 1
+Assert-True ($null -ne $crashRotatedPhraseLine -and $crashRotatedPhraseLine.Trim().Length -gt 0) "backup-phrase after crash rotation did not print 24 words"
+$checkCrashPhrase = $crashRotatedPhraseLine | & $binary storage key check-phrase
+Assert-True ($LASTEXITCODE -eq 0) "new phrase after crash rotation does not match"
+Assert-True ((($checkCrashPhrase -join "`n").Contains("Recovery phrase matches the active database key."))) "new phrase after crash rotation did not report a match"
+$ErrorActionPreference = "Continue"
+try {
+  $oldRuntimeCheck = $rotatedPhraseLine | & $binary storage key check-phrase 2>&1
+  Assert-True ($LASTEXITCODE -ne 0) "recovery phrase from before crash rotation still matches"
+  Assert-StartupFailure $oldRuntimeCheck @("aethermail: backup key does not match the active database key") "pre-crash phrase after crash rotation"
+} finally {
+  $ErrorActionPreference = "Stop"
+}
+
 $migrationOutput = & $binary storage migrate 2>&1
 $migrationText = ($migrationOutput -join "`n")
 Assert-True ($migrationText.Contains("no plaintext database needs migration")) "migration preview on encrypted store was unexpected: $migrationText"
 
-# The original key and encrypted message must still work after the failure.
+# Confirmed plaintext migration against the real Credential Manager using the
+# fixed schema version 1 fixture.
+$fixture = "scripts\fixtures\plaintext-v1.sqlite"
+Assert-True (Test-Path -LiteralPath $fixture -PathType Leaf) "plaintext migration fixture not found: $fixture"
+$migrationDir = Join-Path $workdir "migrate"
+New-Item -ItemType Directory -Force -Path $migrationDir | Out-Null
+Copy-Item -LiteralPath $fixture -Destination (Join-Path $migrationDir "aethermail.sqlite")
+$env:AETHERMAIL_DATA_DIR = $migrationDir
+try {
+  $previewOutput = & $binary storage migrate 2>&1
+  Assert-True ($LASTEXITCODE -eq 0) "plaintext migration preview failed: $($previewOutput -join ' ')"
+  $previewText = ($previewOutput -join "`n")
+  Assert-True ($previewText.Contains("Plaintext database migration preview")) "migration preview did not show the preview"
+  Assert-True ($previewText.Contains("Schema version: 1")) "migration preview did not show schema version 1"
+  Assert-True ($previewText.Contains("Messages: 2")) "migration preview did not show two messages"
+  Assert-True ($previewText.Contains("No changes made.")) "migration preview did not say no changes were made"
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $migrationDir "storage.key-id"))) "migration preview created a key identifier"
+  $confirmOutput = & $binary storage migrate --confirm 2>&1
+  Assert-True ($LASTEXITCODE -eq 0) "confirmed plaintext migration failed: $($confirmOutput -join ' ')"
+  $confirmText = ($confirmOutput -join "`n")
+  Assert-True ($confirmText.Contains("Migration complete.")) "confirmed migration did not report success"
+  Assert-True ($confirmText.Contains("Schema version: 2")) "confirmed migration did not reach schema version 2"
+  Assert-True ($confirmText.Contains("Messages: 2")) "confirmed migration did not report two messages"
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $migrationDir "aethermail.sqlite.plaintext-old"))) "confirmed migration left the old plaintext database"
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $migrationDir "aethermail.sqlite.encrypt-tmp"))) "confirmed migration left the temporary encrypted database"
+  Assert-True (Test-Path -LiteralPath (Join-Path $migrationDir "storage.key-id") -PathType Leaf) "confirmed migration did not create a key identifier"
+  $migratedText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes((Join-Path $migrationDir "aethermail.sqlite")))
+  Assert-True (-not $migratedText.Contains("SQLite format 3")) "migrated database still contains SQLite magic text"
+  Assert-True (-not $migratedText.Contains("Keyring check subject")) "migrated database still contains plaintext message text"
+  $migratedShow = & $binary storage show account-1 m1
+  Assert-True ($LASTEXITCODE -eq 0) "reading migrated storage failed"
+  Assert-MessageOutput $migratedShow "migrated storage"
+} finally {
+  $env:AETHERMAIL_DATA_DIR = $dataDir
+}
+
+# Crash recovery for plaintext migration on the real Credential Manager.
+$crashMigrateDir = Join-Path $workdir "crash-migrate"
+New-Item -ItemType Directory -Force -Path $crashMigrateDir | Out-Null
+Copy-Item -LiteralPath $fixture -Destination (Join-Path $crashMigrateDir "aethermail.sqlite")
+$env:AETHERMAIL_DATA_DIR = $crashMigrateDir
+try {
+  $migrationCrash = Start-CrashingCommand -Dir $crashMigrateDir -Arguments @("storage", "migrate", "--confirm") -CrashPoint "AfterRenameToOld"
+  Wait-CrashMarker ($migrationCrash.Marker)
+  Stop-CrashingCommand $migrationCrash
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $crashMigrateDir "aethermail.sqlite"))) "crash migration left an active database"
+  Assert-True (Test-Path -LiteralPath (Join-Path $crashMigrateDir "aethermail.sqlite.plaintext-old") -PathType Leaf) "crash migration did not leave the old plaintext database"
+  Assert-True (Test-Path -LiteralPath (Join-Path $crashMigrateDir "aethermail.sqlite.encrypt-tmp") -PathType Leaf) "crash migration did not leave the temporary encrypted database"
+  $ErrorActionPreference = "Continue"
+  try {
+    $statusOutput = & $binary status 2>&1
+    Assert-True ($LASTEXITCODE -ne 0) "crash migration status succeeded"
+    Assert-StartupFailure $statusOutput @("aethermail: local storage has an incomplete migration or extra database file") "crash migration status"
+    $firstRetry = & $binary storage migrate --confirm 2>&1
+    Assert-True ($LASTEXITCODE -ne 0) "crash migration first retry succeeded unexpectedly"
+    Assert-StartupFailure $firstRetry @("aethermail: storage migration did not complete; plaintext storage is still active") "crash migration first retry"
+  } finally {
+    $ErrorActionPreference = "Stop"
+  }
+  $secondRetry = & $binary storage migrate --confirm 2>&1
+  Assert-True ($LASTEXITCODE -eq 0) "crash migration second retry failed: $($secondRetry -join ' ')"
+  $secondRetryText = ($secondRetry -join "`n")
+  Assert-True ($secondRetryText.Contains("Migration complete.")) "crash migration second retry did not report success"
+  Assert-True ($secondRetryText.Contains("Messages: 2")) "crash migration second retry did not report two messages"
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $crashMigrateDir "aethermail.sqlite.plaintext-old"))) "crash migration retry left the old plaintext database"
+  Assert-True (-not (Test-Path -LiteralPath (Join-Path $crashMigrateDir "aethermail.sqlite.encrypt-tmp"))) "crash migration retry left the temporary encrypted database"
+  Assert-True (Test-Path -LiteralPath (Join-Path $crashMigrateDir "storage.key-id") -PathType Leaf) "crash migration retry did not create a key identifier"
+  $crashMigratedShow = & $binary storage show account-1 m1
+  Assert-True ($LASTEXITCODE -eq 0) "reading crash-migrated storage failed"
+  Assert-MessageOutput $crashMigratedShow "crash-migrated storage"
+} finally {
+  $env:AETHERMAIL_DATA_DIR = $dataDir
+}
+
+# The final key and encrypted message must still work after all checks.
 $finalOutput = & $binary storage show account-1 m1
 Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after fail-closed check failed"
 Assert-MessageOutput $finalOutput "final reopen"
 Assert-True (-not (Test-Path -LiteralPath $testKeyFile)) "the normal build created the test key file"
 
+Remove-TestKeyEntries $dataDir
+Remove-TestKeyEntries $migrationDir
+Remove-TestKeyEntries $crashMigrateDir
 Remove-Item -LiteralPath $workdir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Windows Credential Manager check passed with the normal build."
