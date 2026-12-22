@@ -51,7 +51,7 @@ checks.
 
 | Workflow | Trigger | Jobs or checks | Status |
 | --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `cross-platform`, `supply-chain`, `audit` and `docs-links`. | Not verified. No run is recorded. |
+| [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `platform-tests`, `cross-platform`, `supply-chain`, `audit`, `docs-links` and `sbom`. | Not verified. No run is recorded. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | `analyze` for Rust. | Not verified. No run is recorded. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | `signoff`. | Not verified. No run is recorded. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | SBOM, tests, dependency policy, release build, SHA-256 checksums, cosign signing and GitHub release publish. | Not verified. No run is recorded and no release has been made. |

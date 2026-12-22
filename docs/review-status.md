@@ -2,7 +2,7 @@
 
 This index links the open gates, review records and draft notes in this
 repository. It records no decision and closes or approves no gate. Checked on
-2026-12-19.
+2026-12-22.
 
 The source records still control. Use
 [docs/security/controls.md](security/controls.md) for control status and the
@@ -23,7 +23,7 @@ real review. Neither records a decision or approval.
 | Whole-binary notice set and placement D4–D5 | Open. The 143 release components, four lockfile-only packages and Perl build helper are undecided. | [Closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md), [licence and notice packet](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/README.md), [D1–D5 decision note](superpowers/reviews/2026-12-16-slice-3-licence-notice-decisions.md), [placement draft](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/notice-drafts/placement.draft.md) |
 | OpenSSL provider review | Draft. Awaiting maintainer review. No approval recorded. | [OpenSSL provider review](superpowers/reviews/2026-12-15-openssl-provider-review.md), [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 | `cipher_memory_security` decision | Open. Recommendation only. No decision recorded. | [`cipher_memory_security` decision note](superpowers/reviews/2026-12-16-cipher-memory-security-decision.md), [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
-| Native macOS and Windows spike runs | Partially recorded. macOS (ARM64) and Windows (x86_64) CI runs with OS credential-store key lifecycle checks passed (run 50961513229). Native x86_64 macOS run and release builds still not recorded; SBOM unverified. | [Native spike runbook](superpowers/reviews/2026-12-16-native-macos-windows-spike-runbook.md), [SQLCipher build spike report](superpowers/specs/2026-12-15-sqlcipher-build-spike-report.md), [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
+| Native macOS and Windows spike runs | Recorded. macOS (ARM64), macOS (x86_64) and Windows (x86_64) native CI runs passed in run 51053316458, including release builds; run 51017968280 recorded the extended OS credential-store checks. Clean-tree Syft SBOM check passed locally with Syft v1.57.2; CI and release workflows now run the same check; no SBOM published yet. No reviewer sign-off recorded; checklist boxes stay open. | [Native spike runbook](superpowers/reviews/2026-12-16-native-macos-windows-spike-runbook.md), [SQLCipher build spike report](superpowers/specs/2026-12-15-sqlcipher-build-spike-report.md), [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 | Slice 2 key contract merge | Open checklist items. Local merge commit `528cd3a` is recorded, and the checklist boxes stay unchecked. | [Closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md), [slice 2 plan](superpowers/plans/2026-12-15-encrypted-local-storage-slice-2-plan.md) |
 | Project Owner approval of the revised slice 3 plan | Open. Plan status is not approved. This is not an entry gate. | [Slice 3 plan](superpowers/plans/2026-12-15-encrypted-local-storage-slice-3-plan.md), [reviewer checklist](superpowers/reviews/2026-12-17-slice-3-reviewer-checklist.md), [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 
@@ -48,13 +48,13 @@ answer, decision or approval. No reviewer is named in the records yet.
 
 | Open item | Status | Records |
 | --- | --- | --- |
-| Encryption before real mail access | Open. Encrypted SQLCipher storage, explicit plaintext migration, and CLI key backup, recovery and rotation are in the code and verified on Linux. Native macOS (ARM64) and Windows (x86_64) OS credential-store key lifecycle checks passed in CI run 50961513229. Native x86_64 macOS run and release builds still not recorded; SBOM unverified. Real mailbox accounts, tokens and messages stay blocked. | [Proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md), [security controls](security/controls.md), [slice 3 closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
+| Encryption before real mail access | Open. Encrypted SQLCipher storage, explicit plaintext migration, and CLI key backup, recovery and rotation are in the code and verified on Linux. Native macOS (ARM64 and x86_64) and Windows (x86_64) OS credential-store checks passed in CI runs 51017968280 and 51053316458, including key lifecycle, recovery, rotation crash recovery, confirmed plaintext migration and crash migration recovery; run 51053316458 also passed native release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2; CI and release workflows now run the same check; no SBOM published yet. Real mailbox accounts, tokens and messages stay blocked. | [Proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md), [security controls](security/controls.md), [slice 3 closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md) |
 | Sync layer design and architecture change | Open. Draft note not approved. No `sync/` folder, crate or code exists. Review request not published. | [Sync design note](superpowers/specs/2026-12-17-sync-layer-design.md), [sync review request](superpowers/reviews/2026-12-17-sync-layer-public-review-request.md), [architecture overview](architecture/overview.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | AI safety gates | Open. Only AI interfaces exist and the provider stays disabled. Prompt firewall, output validation, consent, policy checks and audit events are not complete. AI stays denied by default. | [Security controls](security/controls.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Localisation timing | Open. English localisation code exists for the terminal interface. Translations beyond English, full RTL layout and accessibility verification are not done. | [Localization README](../crates/localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Open-source component decisions | Open. All seven components are undecided. None is closed or paid-only. Review request not published. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md), [open-source review request](superpowers/reviews/2026-12-17-open-source-component-public-review-request.md), [roadmap](../ROADMAP.md), [proposed constitution](../CONSTITUTION.md) |
 | Proposed constitution adoption | Open. Proposed draft, not adopted. Architecture, security, open-source, legal, accessibility, localisation, platform and maintainability reviews are not recorded. | [Proposed constitution](../CONSTITUTION.md), [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
-| Release checks and repository settings | Open. No release has been made. Workflows have not run. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md) |
+| Release checks and repository settings | Open. No release has been made. CI run 51053316458 passed on Linux, macOS (ARM64 and x86_64) and Windows, including release app builds. CodeQL, DCO and release workflows are not verified. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md) |
 | Proposed roadmap | Open. Proposed roadmap for v0.1–v1.0. It approves no gate. | [Roadmap](../ROADMAP.md) |
 
 ## Decisions needed and where to record them
@@ -69,10 +69,10 @@ Where a role is not named, the item stays open.
 | Whole-binary notice set and placement D4–D5 | Legal reviewer and maintainer reviewer, together. | Same packet approval block and D1–D5 decision note. |
 | OpenSSL provider review | Maintainer reviewer. | Section 8 approval block in the OpenSSL provider review. Update the status only after the block is signed. |
 | `cipher_memory_security` decision | Maintainer reviewer. | Decision record in the decision note, or the entry-gate record linked from the provider review. |
-| Native macOS and Windows spike runs | No reviewer decision. Real native runs recorded for macOS (ARM64) and Windows (x86_64) in CI run 50961513229. Native x86_64 macOS run, release builds and SBOM still required. | Native run record and both native rows in the spike report. A reviewer signature does not replace a run. |
+| Native macOS and Windows spike runs | No reviewer decision recorded. Real native runs recorded for macOS (ARM64 and x86_64) and Windows (x86_64) in CI runs 51017968280 and 51053316458, including recovery, migration, crash recovery and release builds. Clean-tree Syft SBOM check passed locally; CI and release check added; no SBOM published yet. | Native run records and native rows in the spike report. A reviewer signature does not replace a run. |
 | Slice 2 key contract merge | No deciding role is named in the records. | Closure checklist section 6. Local merge commit `528cd3a` is recorded, and the items stay open. |
 | Project Owner approval of the revised slice 3 plan | Project Owner. This is not an entry gate. | Slice 3 plan status or an approval record linked from it. Change the status only after all gate records exist. |
-| Encryption before real mail access | No deciding role is named in the records. | Constitution, roadmap, security controls and closure checklist. The SQLCipher store is encrypted with a key in the OS credential store. CLI key backup, recovery and rotation exist and were verified on Linux only. Native verification is not done, and real mail stays blocked. |
+| Encryption before real mail access | No deciding role is named in the records. | Constitution, roadmap, security controls and closure checklist. The SQLCipher store is encrypted with a key in the OS credential store. CLI key backup, recovery and rotation exist and were verified on Linux and in native macOS and Windows CI runs (runs 51017968280 and 51053316458), including native x86_64 macOS and release app builds. Clean-tree Syft SBOM check passed locally and the CI/release check is added, but no SBOM is published yet; real mail stays blocked. |
 | Sync layer design and architecture change | Project Owner final decision under GOVERNANCE.md after public review. | Public review record, then a dated Project Owner decision record linked to the evidence. If approved, a separate approved change updates the architecture overview. |
 | AI safety gates | GOVERNANCE.md gives the Project Owner the final decision on security changes. No gate decision is recorded. | No outcome record is named. Security controls, constitution and roadmap state that AI stays denied by default until a recorded policy decision allows it. |
 | Localisation timing | No deciding role is named in the records. | Constitution, roadmap and the localization README. |
@@ -103,15 +103,16 @@ no gate status.
 
 - The code contains encrypted local storage and explicit plaintext migration.
   [Security controls](security/controls.md) mark both as implemented and
-  verified on Linux, with native macOS and Windows runs unverified. No signed
+  verified on Linux and by native macOS (ARM64 and x86_64) and Windows
+  (x86_64) CI checks (runs 51017968280 and 51053316458). Native release app
+  builds passed in run 51053316458. Clean-tree Syft SBOM check passed locally; CI and release check added; no SBOM published yet. No signed
   gate record closes the gate, and the slice 3 entry gate boxes stay unchecked.
 - No real mailbox flow exists. Real mailbox accounts, tokens and messages stay
   blocked.
 - The slice 3 entry gate records lack real reviewer names, dates and decisions:
   D1–D5 licence and notice approvals, OpenSSL provider approval, the
-  `cipher_memory_security` decision, native macOS and Windows spike runs with
-  run links, and slice 2 merge sign-off. The design amendment is the one closed
-  gate.
+  `cipher_memory_security` decision, SBOM verification, and slice 2 merge
+  sign-off. The design amendment is the one closed gate.
 - The revised slice 3 plan is not approved. The
   [closure checklist](superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
   still says slice 3 must not start until the entry gates close and the Project
@@ -143,9 +144,10 @@ no gate status.
   scanning, push protection, private vulnerability reporting, CodeQL code
   scanning, and release tag or release environment approval. No evidence from
   GitHub repository settings is recorded.
-- No workflow run is recorded for CI, CodeQL, DCO or Release. Every workflow
-  check is not verified, and the exact required check names that GitHub shows
-  are not confirmed. The `docs-links` job has no recorded run.
+- CI runs 51017968280 and 51053316458 are recorded for the CI workflow. No
+  workflow run is recorded for CodeQL, DCO or Release. Every workflow check is
+  not verified, and the exact required check names that GitHub shows are not
+  confirmed.
 - Every item in the
   [pre-release verification checklist](pre-release-verification-checklist.md)
   is not verified: signed artifacts, checksums, SBOM, release notes, notices,
@@ -176,7 +178,7 @@ no gate status.
 | OpenSSL provider review record | Draft. Awaiting maintainer review. Not approved. | [OpenSSL provider review](superpowers/reviews/2026-12-15-openssl-provider-review.md) |
 | `cipher_memory_security` decision note | Open. Recommendation only. No decision recorded. | [`cipher_memory_security` decision note](superpowers/reviews/2026-12-16-cipher-memory-security-decision.md) |
 | Native macOS and Windows spike runbook | Draft procedure. No gate approved by it. | [Native spike runbook](superpowers/reviews/2026-12-16-native-macos-windows-spike-runbook.md) |
-| SQLCipher build spike report | Linux spike complete. macOS (ARM64) and Windows (x86_64) native runs recorded in CI run 50961513229. Native x86_64 macOS run and SBOM still unverified. | [SQLCipher build spike report](superpowers/specs/2026-12-15-sqlcipher-build-spike-report.md) |
+| SQLCipher build spike report | Linux spike complete. Native macOS (ARM64 and x86_64) and Windows (x86_64) runs recorded in CI runs 51017968280 and 51053316458, including release builds. Clean-tree Syft SBOM check passed locally with Syft v1.57.2; CI and release workflows now run the same check; no SBOM published yet. | [SQLCipher build spike report](superpowers/specs/2026-12-15-sqlcipher-build-spike-report.md) |
 | Sync layer design note | Proposed draft for public review. Not approved. | [Sync design note](superpowers/specs/2026-12-17-sync-layer-design.md) |
 | Sync layer public review request | Prepared. Not yet published. No approval recorded. | [Sync review request](superpowers/reviews/2026-12-17-sync-layer-public-review-request.md) |
 | Open-source component decision note | Open discussion draft. No decision recorded. Seven components undecided. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md) |

@@ -29,6 +29,14 @@ jobs:
         with:
           cache: "false"
 
+      - name: Ensure clean tree has no target directory
+        run: |
+          set -euo pipefail
+          if [ -d target ]; then
+            echo "::error::target directory present during SBOM scan" >&2
+            exit 1
+          fi
+
       - name: Prepare output directory
         run: mkdir -p dist
 
@@ -38,8 +46,12 @@ jobs:
           path: .
           format: spdx-json
           output-file: dist/aethermail-linux-x86_64.spdx.json
+          syft-version: v1.57.2
           upload-artifact: false
           upload-release-assets: false
+
+      - name: Validate SPDX SBOM
+        run: python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json
 
       - name: Test
         run: cargo test --workspace --all-targets --locked

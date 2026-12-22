@@ -135,8 +135,10 @@ Every commit needs a DCO sign-off.
 
 Current state: `ci.yml` runs formatting, lint, tests, cross-platform security
 checks, `cargo deny` and a `cargo audit` job that uses the pinned RustSec
-`audit-check` action. `codeql.yml` runs CodeQL. The workflows have not run, and
-branch protection and required checks still need repository settings. This
+`audit-check` action. `codeql.yml` runs CodeQL. CI run 51053316458 passed on
+Linux, macOS (ARM64 and x86_64) and Windows, including release app builds on
+macOS and Windows. Branch protection and required checks still need
+repository settings, and other workflows still need verification. This
 baseline is a target until it is configured and passes. Do not claim it is
 enforced before then.
 

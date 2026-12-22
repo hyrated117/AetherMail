@@ -20,18 +20,18 @@ This page summarises the implementation roadmap. The full proposed release plan 
 - SQLite FTS5 search over subject, sender, recipients and body.
 - SQLCipher encrypted local storage with a key in the operating-system credential store and a `storage.key-id` identifier file.
 - Explicit plaintext migration with preview, confirmation, verification, old-file cleanup, fixed errors and `storage.lock` coordination.
-- Key backup, recovery and rotation through `aethermail storage key` CLI commands: 24-word recovery phrase, passphrase-encrypted backup file, safe-mode recovery, and rotation with a verified temp-file swap. Verified on Linux only.
+- Key backup, recovery and rotation through `aethermail storage key` CLI commands: 24-word recovery phrase, passphrase-encrypted backup file, safe-mode recovery, and rotation with a verified temp-file swap. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including release app builds.
 - Local draft saving, reopening and discard confirmation.
 - Preferences restore for folder, locale, theme, view and account.
 - Safe mode empty state with storage disabled.
 - TestBackend snapshots, storage and search integration tests, security tests and session tests.
 - Documentation and CI steps for database and snapshot tests.
 
-Phase 2 is still not production-ready. Storage is encrypted, has explicit confirmed migration from known plaintext schemas, and has CLI key backup, recovery and rotation verified on Linux only. Real mail is not supported, and headless Linux without Secret Service fails closed.
+Phase 2 is still not production-ready. Storage is encrypted, has explicit confirmed migration from known plaintext schemas, and has CLI key backup, recovery and rotation verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including confirmed plaintext migration, crash recovery and release app builds. Clean-tree Syft SBOM check passed locally; CI and release validation check added; no SBOM published yet. The slice 3 entry gates are still open. Real mail is not supported, and headless Linux without Secret Service fails closed.
 
 ## Next priorities (Phase 3 and later)
 
-1. Native verification of key backup, recovery and rotation on macOS and Windows credential stores, plus migration recovery beyond the documented states. Keep real mail access blocked until those controls pass.
+1. Keep the clean-tree Syft SBOM check and CI/release SPDX validation passing, and close the remaining slice 3 entry gates: licence and notice decisions, the OpenSSL provider review, `cipher_memory_security`, slice 2 sign-off and plan approval. Native x86_64 macOS and release-build checks passed in run 51053316458. Also extend migration recovery beyond the documented states. Keep real mail access blocked until those controls and gates pass.
 2. Attachment sandbox and malware scanning before attachment preview, opening or archives.
 3. Real account access with PKCE OAuth, native secret storage, token rotation and sync adapters.
 4. AI safety controls: prompt firewall hardening, output validation, explicit consent and audit before any AI provider.
