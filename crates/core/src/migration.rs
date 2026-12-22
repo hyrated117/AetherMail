@@ -1368,6 +1368,7 @@ mod tests {
         drop(db);
     }
 
+    #[cfg(unix)]
     #[test]
     fn startup_completes_rotation_when_active_key_save_and_rollback_are_blocked() {
         use super::migrate_plaintext_storage_with_secret_store;
