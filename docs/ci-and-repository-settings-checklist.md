@@ -39,14 +39,14 @@ checks.
 
 | Check name in workflow | Workflow and job | What it runs | Status |
 | --- | --- | --- | --- |
-| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and a release build. | Not verified |
-| Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. | Not verified |
-| Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. | Not verified |
-| Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. | Not verified |
-| Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. | Not verified |
+| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and a release build. | Passed in runs 51017968280, 51053316458, 51068999847, 51072366657 and 51073429563; not configured as a required check |
+| Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. | Passed in runs 51017968280, 51053316458, 51068999847, 51072366657 and 51073429563; not configured as a required check |
+| Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. | Passed in runs 51017968280, 51053316458, 51068999847, 51072366657 and 51073429563; not configured as a required check |
+| Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. | Passed in runs 51017968280, 51053316458, 51068999847, 51072366657 and 51073429563; not configured as a required check |
+| Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. | Passed in runs 51017968280, 51053316458, 51068999847, 51072366657 and 51073429563; not configured as a required check |
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. | Passed in run 51071762424 (pull request #3); not configured as a required check |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. | Not verified |
-| Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves. | Not verified |
+| Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves. | Passed in runs 51017968280, 51053316458, 51068999847, 51072366657 and 51073429563; not configured as a required check |
 
 ## Workflows to run and verify
 
