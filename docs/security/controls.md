@@ -54,4 +54,4 @@ These are repository settings, not files:
 - Enable secret scanning and push protection.
 - Enable private vulnerability reporting.
 - Restrict who can create release tags, or require approval for the release environment.
-- Confirm CodeQL code scanning is enabled for the repository.
+- Confirm CodeQL code scanning is enabled for the repository. It is not enabled now; GitHub API reports this.

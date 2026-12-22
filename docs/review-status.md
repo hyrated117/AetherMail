@@ -54,7 +54,7 @@ answer, decision or approval. No reviewer is named in the records yet.
 | Localisation timing | Open. English localisation code exists for the terminal interface. Translations beyond English, full RTL layout and accessibility verification are not done. | [Localization README](../crates/localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Open-source component decisions | Open. All seven components are undecided. None is closed or paid-only. Review request not published. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md), [open-source review request](superpowers/reviews/2026-12-17-open-source-component-public-review-request.md), [roadmap](../ROADMAP.md), [proposed constitution](../CONSTITUTION.md) |
 | Proposed constitution adoption | Open. Proposed draft, not adopted. Architecture, security, open-source, legal, accessibility, localisation, platform and maintainability reviews are not recorded. | [Proposed constitution](../CONSTITUTION.md), [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
-| Release checks and repository settings | Open. No release has been made. CI run 51053316458 passed on Linux, macOS (ARM64 and x86_64) and Windows, including release app builds. DCO workflow passed in run 51071762424 on pull request #3. CodeQL and release workflows are not verified. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md) |
+| Release checks and repository settings | Open. No release has been made. CI run 51053316458 passed on Linux, macOS (ARM64 and x86_64) and Windows, including release app builds. DCO workflow passed in run 51071762424 on pull request #3. CodeQL run 51074757496 failed because code scanning is not enabled for this private repository. The release workflow is not verified. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md) |
 | Proposed roadmap | Open. Proposed roadmap for v0.1–v1.0. It approves no gate. | [Roadmap](../ROADMAP.md) |
 
 ## Decisions needed and where to record them
@@ -142,12 +142,14 @@ no gate status.
   [CI and repository settings checklist](ci-and-repository-settings-checklist.md):
   branch protection, code owner review, required CI and DCO checks, secret
   scanning, push protection, private vulnerability reporting, CodeQL code
-  scanning, and release tag or release environment approval. No evidence from
-  GitHub repository settings is recorded.
+  scanning, and release tag or release environment approval. GitHub API reports
+  CodeQL code scanning is not enabled for this private repository; no other
+  evidence from GitHub repository settings is recorded.
 - CI runs 51017968280 and 51053316458 are recorded for the CI workflow. DCO
-  run 51071762424 passed on pull request #3. No workflow run is recorded for
-  CodeQL or Release. Required-check configuration and the other workflow
-  checks remain unverified.
+  run 51071762424 passed on pull request #3. CodeQL run 51074757496 is recorded
+  as failed because code scanning is not enabled for this private repository.
+  No release workflow run is recorded. Required-check configuration and the
+  other workflow checks remain unverified.
 - Every item in the
   [pre-release verification checklist](pre-release-verification-checklist.md)
   is not verified: signed artifacts, checksums, SBOM, release notes, notices,
