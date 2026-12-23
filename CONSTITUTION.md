@@ -133,9 +133,11 @@ Every pull request is expected to run:
 
 Every commit needs a DCO sign-off.
 
-Current state: `ci.yml` runs formatting, lint, tests, cross-platform security
-checks, `cargo deny` and a `cargo audit` job that uses the pinned RustSec
-`audit-check` action. `codeql.yml` runs CodeQL. CI run 51053316458 passed on
+Current state: `ci.yml` runs formatting, lint and tests on Linux,
+cross-platform security checks, `cargo deny` and a `cargo audit` job that uses
+the pinned RustSec `audit-check` action. `native.yml` runs formatting, lint,
+build, tests and native credential store checks on macOS and Windows when
+platform paths change. `codeql.yml` runs CodeQL. CI run 51053316458 passed on
 Linux, macOS (ARM64 and x86_64) and Windows, including release app builds on
 macOS and Windows. The DCO workflow passed in run 51071762424 on pull request
 #3. CodeQL run 51074757496 failed because code scanning is not enabled for

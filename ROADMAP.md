@@ -173,10 +173,12 @@ The target is that every pull request runs:
 - CodeQL
 
 Current state: `.github/workflows/ci.yml` runs formatting, lint and tests on
-Linux, macOS (ARM64 and x86_64) and Windows, cross-platform security checks,
-native macOS Keychain and Windows Credential Manager checks, release app
-builds on macOS and Windows, `cargo deny`, a `cargo audit` job that uses the
-pinned RustSec `audit-check` action, and a `docs-links` job. That job runs
+Linux, cross-platform security checks, `cargo deny`, a `cargo audit` job that
+uses the pinned RustSec `audit-check` action, and a `docs-links` job.
+`.github/workflows/native.yml` runs formatting, lint, build and tests on macOS
+(ARM64 and x86_64) and Windows, native macOS Keychain and Windows Credential
+Manager checks, and release app builds on macOS and Windows, only when
+platform paths change. That job runs
 `python3 scripts/check-docs-links.py` to check relative Markdown links and
 heading anchors, and `python3 scripts/check-status-docs.py` to keep this page,
 `SECURITY.md` and the review status index aligned with code features.
