@@ -139,13 +139,13 @@ printf '%s\n' "$PASSPHRASE" | aethermail storage key backup-file --output key.bi
 
 ```sh
 cargo fmt --all -- --check
-cargo build --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo build --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --all-targets --locked
 cargo test -p aethermail-storage --test performance -- --nocapture
 ```
 
-`cargo test --workspace` runs unit tests, database integration tests, async storage guard tests, session tests, UI snapshot tests and security tests. Tests use temporary databases and need no network or real account.
+`cargo test --workspace --all-targets --locked` runs unit tests, database integration tests, async storage guard tests, session tests, UI snapshot tests and security tests. Tests use temporary databases and need no network or real account.
 
 Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deliberate UI change, review the diff, then run `UPDATE_SNAPSHOTS=1 cargo test -p aethermail-ui --test snapshots` and review the changed files.
 
@@ -177,7 +177,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Safe text rendering for untrusted mail and attachment metadata, with size bounds and scrolling.
 - Localisation keys for the terminal interface in English.
 - TestBackend snapshots and rendering security tests, reducer tests, storage and search integration tests, async guard tests and TUI session tests.
-- Documentation and CI steps for format, lint, build, workspace tests, database integration tests and UI snapshot tests.
+- Documentation and CI steps for format, lint, build and all workspace test targets, including database integration and UI snapshot tests.
 
 **Scaffolded / interface only:**
 

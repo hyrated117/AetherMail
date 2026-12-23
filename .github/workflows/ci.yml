@@ -33,19 +33,13 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Lint
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Test
-        run: cargo test --workspace
-
-      - name: Database integration tests
-        run: cargo test -p aethermail-storage --tests && cargo test -p aethermail-core --test phase2
-
-      - name: UI snapshot tests
-        run: cargo test -p aethermail-ui --test snapshots
+        run: cargo test --workspace --all-targets --locked
 
       - name: Build
-        run: cargo build --workspace
+        run: cargo build --workspace --locked
 
   sbom:
     name: Generate and validate SPDX SBOM

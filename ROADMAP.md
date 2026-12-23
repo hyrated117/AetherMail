@@ -174,17 +174,17 @@ The target is that every pull request runs:
 
 Current state: `.github/workflows/ci.yml` runs formatting, lint and tests on
 Linux, cross-platform security checks, `cargo deny`, a `cargo audit` job that
-uses the pinned RustSec `audit-check` action, and a `docs-links` job.
-`.github/workflows/native.yml` runs formatting, lint, build and tests on macOS
-(ARM64 and x86_64) and Windows, native macOS Keychain and Windows Credential
-Manager checks, and release app builds on macOS and Windows, only when
-platform paths change. That job runs
-`python3 scripts/check-docs-links.py` to check relative Markdown links and
-heading anchors, and `python3 scripts/check-status-docs.py` to keep this page,
-`SECURITY.md` and the review status index aligned with code features.
-`.github/workflows/codeql.yml` runs CodeQL. Run 51074757496 failed because code
-scanning is not enabled for this private repository, so the workflow now saves
-the SARIF result as an artifact instead of uploading it. CI run 51053316458
+uses the pinned RustSec `audit-check` action, and a `docs-links` job. The
+`docs-links` job runs `python3 scripts/check-docs-links.py` to check relative
+Markdown links and heading anchors, and `python3 scripts/check-status-docs.py`
+to keep this page, `SECURITY.md` and the review status index aligned with code
+features. `.github/workflows/native.yml` runs formatting, lint, build and tests
+on macOS (ARM64 and x86_64) and Windows, native macOS Keychain and Windows
+Credential Manager checks, and release app builds on macOS and Windows, only
+when platform paths change. `.github/workflows/codeql.yml` runs CodeQL. Run
+51074757496 failed because code scanning is not enabled for this private
+repository, so the workflow now saves the SARIF result as an artifact instead
+of uploading it. CI run 51053316458
 passed on Linux, macOS and Windows, including release app builds; the DCO
 workflow passed in run 51071762424 on pull request #3; the release workflow has
 not run. Branch protection, required checks and other

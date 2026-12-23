@@ -5,9 +5,9 @@
 ## Checks
 
 - [ ] `cargo fmt --all -- --check`
-- [ ] `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] `cargo test --workspace`
-- [ ] `cargo build --workspace`
+- [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings`
+- [ ] `cargo test --workspace --all-targets --locked`
+- [ ] `cargo build --workspace --locked`
 - [ ] Every commit has a DCO sign-off (`git commit -s`)
 - [ ] No secrets, tokens, private keys or real mailbox data are included
 - [ ] `docs/security/controls.md` is updated if security behaviour or control status changed
