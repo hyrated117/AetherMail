@@ -31,7 +31,7 @@ Phase 2 is still not production-ready. Storage is encrypted, has explicit confir
 
 ## Next priorities (Phase 3 and later)
 
-1. Keep the clean-tree Syft SBOM check and CI/release SPDX validation passing, and close the remaining slice 3 entry gates: licence and notice decisions, the OpenSSL provider review, `cipher_memory_security`, slice 2 sign-off and plan approval. Native x86_64 macOS and release-build checks passed in run 51053316458. Also extend migration recovery beyond the documented states. Keep real mail access blocked until those controls and gates pass.
+1. Keep the clean-tree Syft SBOM check and CI/release SPDX validation passing, and close the remaining slice 3 entry gates: licence and notice decisions, the OpenSSL provider review, `cipher_memory_security`, native macOS and Windows spike runs, and slice 2 key-contract merge. Obtain Project Owner plan approval separately. Also extend migration recovery beyond the documented states. Keep real mail access blocked until those controls and gates pass.
 2. Attachment sandbox and malware scanning before attachment preview, opening or archives.
 3. Real account access with PKCE OAuth, native secret storage, token rotation and sync adapters.
 4. AI safety controls: prompt firewall hardening, output validation, explicit consent and audit before any AI provider.
