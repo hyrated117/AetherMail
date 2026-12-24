@@ -21,7 +21,7 @@ backup does not change the database or the credential store.
 - Let a user restore access after the credential store entry is lost.
 - Let a user rotate the database key with a verified temp-file swap.
 - Keep fixed error text and no secret leakage.
-- Keep safe mode unchanged: it never reads the key or opens storage.
+- Keep normal safe-mode startup unchanged; explicit key recovery may verify the active database read-only and restore the credential-store entry.
 
 ## Non-goals
 
