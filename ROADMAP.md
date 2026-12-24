@@ -17,7 +17,7 @@ Phase 1 design and status links: [Architecture](docs/architecture.md), [Threat m
 
 ## Current status
 
-The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks passed for those key paths, including recovery, crash rotation recovery, confirmed plaintext migration and crash migration recovery (run 51017968280), and run 51053316458 passed the native x86_64 macOS check and release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2. The CI `sbom` job passed in run 51068294248 before the workflow split. After the split, the latest workflow runs failed before any job started. Each push triggers the same pre-start failure until the account block is fixed. The release workflow has not run and no SBOM has been published yet. The slice 3 plan is not approved, and its entry gates remain open.
+The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks passed for those key paths, including recovery, crash rotation recovery, confirmed plaintext migration and crash migration recovery (run 51017968280), and run 51053316458 passed the native x86_64 macOS check and release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2. Workflow jobs, timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). No SBOM has been published yet. The slice 3 plan is not approved, and its entry gates remain open.
 
 What exists now:
 
@@ -30,7 +30,7 @@ What exists now:
 - Structured logging with redaction for private values.
 - `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. Core startup and confirmed migration use it to store and read the database key. Missing, denied or unavailable entries stop startup with fixed errors. Safe mode does not call it.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
-- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, CodeQL and documentation checks. CI jobs have 15-minute timeouts; the native and release jobs have 60 minutes, the CodeQL job has 30 minutes and the DCO job has 10 minutes. CI run 51053316458 and DCO run 51071762424 passed before the workflow split and timeout changes. The latest runs failed before any job started: CI 51477969853, Native CI 51477969784, DCO 51477969790 and CodeQL 51477969772. Each push triggers the same pre-start failure until the account block is fixed. CodeQL run 51074757496 failed because code scanning is not enabled for this private repository; the workflow saves the SARIF result as an artifact. The release workflow and repository settings still need verification.
+- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Repository settings still need verification.
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
 - Release workflow prepared with checksums, Sigstore signing and an SPDX JSON SBOM. No release has been made.
 
@@ -49,7 +49,7 @@ below are not optional.
   Windows (x86_64) CI checks for key backup, key recovery, key rotation,
   confirmed plaintext migration and crash recovery, including native release
   app builds in run 51053316458. SBOM generation now has a passing clean-tree Syft check and a passing CI
-  `sbom` job (run 51068294248); the release validation check is added but not
+  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check is added but not
   run, and no SBOM is published yet. The open entry gates
   must close before any real mailbox account, token or message is accessed or
   stored. Until then, mail work uses fixed test data only. The slice 3 plan
@@ -81,7 +81,7 @@ below are not optional.
   release app builds for key backup, key recovery and key rotation passed in
   CI run 51053316458. These key controls exist in the CLI and were verified on
   Linux and by native macOS and Windows CI checks. SBOM generation now has a passing clean-tree Syft check and a passing CI
-  `sbom` job (run 51068294248); the release validation check is added but not
+  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check is added but not
   run, and no SBOM is published yet. The remaining slice 3
   gates must pass before real mail access.
 
@@ -175,30 +175,26 @@ The target is that every pull request runs:
 Current state: `.github/workflows/ci.yml` runs formatting, lint and tests on
 Linux, SBOM generation and validation, cross-platform security checks,
 `cargo deny`, a `cargo audit` job that uses the pinned RustSec `audit-check`
-action, and a `docs-links` job. The `docs-links` job runs
+action, a `workflow-lint` job, and a `docs-links` job. The `workflow-lint` job
+runs `python3 scripts/check-workflow-policy.py`, `actionlint` and `zizmor`.
+The `docs-links` job runs
 `python3 scripts/check-docs-links.py` to check relative Markdown links and
 heading anchors, `python3 scripts/check-status-docs.py` to keep this page,
-`SECURITY.md` and the review status index aligned with code features, and
+`SECURITY.md` and the review status index aligned with code features,
 `python3 scripts/check-slice-3-email-packet.py` to check the slice 3 email
-packet matches its bundle note. `.github/workflows/native.yml` runs formatting,
+packet matches its bundle note, and `python3 scripts/check-ci-docs.py` to check
+the documented workflow jobs and timeouts against the workflow YAML.
+`.github/workflows/native.yml` runs formatting,
 lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on
 macOS and Windows, only when platform paths change.
 `.github/workflows/codeql.yml` runs CodeQL, `.github/workflows/dco.yml` checks
-commit sign-offs, and `.github/workflows/release.yml` handles releases. CI jobs
-have 15-minute timeouts; the native and release jobs have 60 minutes, the
-CodeQL job has 30 minutes and the DCO job has 10 minutes. Earlier runs passed
-before the workflow split, including CI run 51053316458 on Linux, macOS and
-Windows with release app builds and DCO run 51071762424 on pull request #3. For
-commit `29ece18`, the latest runs failed before any job started: CI 51477969853,
-Native CI 51477969784, DCO 51477969790 and CodeQL 51477969772. Each push
-triggers the same pre-start failure until the account block is fixed. CodeQL run
-51074757496 failed because code scanning is not enabled for this private
-repository, so the workflow saves the SARIF result as an artifact instead of
-uploading it. The release workflow has not run. Branch protection, required
-checks and other repository settings still need setup. Do not claim these
-checks are required and passing on every pull request until they are
-configured and pass.
+commit sign-offs, and `.github/workflows/release.yml` handles releases.
+Workflow jobs, job timeouts and recorded run status are in the [CI and
+repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
+Branch protection, required checks and other repository settings still need
+setup. Do not claim these checks are required and passing on every pull
+request until they are configured and pass.
 
 ## Build order
 
