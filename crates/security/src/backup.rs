@@ -55,13 +55,14 @@ pub fn recovery_phrase(key: &DatabaseKey) -> String {
 }
 
 fn key_from_bytes(bytes: &[u8], invalid: BackupError) -> Result<DatabaseKey, BackupError> {
-    let value = crate::secret::SecretValue::new(format!(
-        "v1:{}",
-        bytes
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    ));
+    let mut text = Zeroizing::new(String::with_capacity(67));
+    text.push_str("v1:");
+    for &byte in bytes {
+        for nibble in [byte >> 4, byte & 0x0f] {
+            text.push(char::from(b"0123456789abcdef"[nibble as usize]));
+        }
+    }
+    let value = crate::secret::SecretValue::from_zeroizing(text);
     DatabaseKey::decode(&value).map_err(|_| invalid)
 }
 
