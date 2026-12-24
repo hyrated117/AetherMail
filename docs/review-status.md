@@ -148,9 +148,10 @@ no gate status.
 - Earlier CI runs 51017968280 and 51053316458 and DCO run 51071762424 are
   recorded before the workflow split and timeout changes. The current workflows
   set job timeouts: 15 minutes for CI jobs, 60 minutes for Native CI and release
-  jobs, 30 minutes for CodeQL and 10 minutes for DCO. For commit `208a8d0`, the
-  latest runs failed before any job started: CI 51473295559, Native CI
-  51473295555, DCO 51473295634 and CodeQL 51473295599. CodeQL run 51074757496
+  jobs, 30 minutes for CodeQL and 10 minutes for DCO. For commit `29ece18`, the
+  latest runs failed before any job started: CI 51477969853, Native CI
+  51477969784, DCO 51477969790 and CodeQL 51477969772. Each push triggers the
+  same pre-start failure until the account block is fixed. CodeQL run 51074757496
   failed because code scanning is not enabled for this private repository. The
   workflow sets `upload: never` and uploads the `codeql-rust-sarif` artifact; no
   passing CodeQL run is recorded. No release workflow run is recorded.

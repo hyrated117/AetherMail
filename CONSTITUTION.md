@@ -143,9 +143,10 @@ CI jobs have 15-minute timeouts; the native and release jobs have 60 minutes,
 the CodeQL job has 30 minutes and the DCO job has 10 minutes. Earlier runs
 passed before the workflow split and timeout changes, including CI run
 51053316458 on Linux, macOS (ARM64 and x86_64) and Windows with release app
-builds, and DCO run 51071762424 on pull request #3. For commit `208a8d0`, the latest runs failed before any job
-started: CI 51473295559, Native CI 51473295555, DCO 51473295634 and CodeQL
-51473295599. CodeQL run 51074757496 failed because code scanning is not enabled
+builds, and DCO run 51071762424 on pull request #3. For commit `29ece18`, the latest runs failed before any job
+started: CI 51477969853, Native CI 51477969784, DCO 51477969790 and CodeQL
+51477969772. Each push triggers the same pre-start failure until the account
+block is fixed. CodeQL run 51074757496 failed because code scanning is not enabled
 for this private repository; the workflow saves the SARIF result as an
 artifact. Branch protection and required checks still need repository
 settings, and the release workflow has not run. This baseline is a target
