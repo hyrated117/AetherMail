@@ -220,7 +220,17 @@ fn run_migration(
         Ok(state) => state,
         Err(StorageError::RotationRecoveryRequired) => {
             let slot = open_secret_store_slot(provided_store)
-                .map_err(|error| MigrationError::Startup(store_error(error)))?;
+        .map_err(|error| {
+            let _ = audit.append(
+                AuditAction::MigrationFailed,
+                &format!(
+                    "stage=recovery; mode={}; reason=credential_store_{}",
+                    mode.as_str(),
+                    store_reason(&error)
+                ),
+            );
+            MigrationError::Startup(store_error(error))
+        })?;
             recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
             inspect_migration_state(&database_path).map_err(MigrationError::Storage)?
         }
