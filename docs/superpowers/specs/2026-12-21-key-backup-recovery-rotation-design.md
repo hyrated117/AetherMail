@@ -89,7 +89,7 @@ backup does not change the database or the credential store.
 
 - All failures use fixed text.
 - No key, phrase, passphrase, path or raw OS text is exposed.
-- A failed backup or rotation before the active credential store update leaves the active database and key unchanged. If cleanup fails after the new key is stored, the next run finishes cleanup.
+- Failures before the database swap leave the active database and key unchanged. If rotation stops after the swap, the pending key lets the next run complete or roll back; cleanup failures after the new key is stored finish on the next run.
 
 ### Security trade-offs
 
