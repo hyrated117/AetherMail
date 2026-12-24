@@ -70,7 +70,7 @@ fn key_from_bytes(bytes: &[u8], invalid: BackupError) -> Result<DatabaseKey, Bac
 pub fn recover_from_phrase(phrase: &str) -> Result<DatabaseKey, BackupError> {
     let mnemonic = bip39::Mnemonic::parse_in(bip39::Language::English, phrase.trim())
         .map_err(|_| BackupError::InvalidPhrase)?;
-    let entropy = mnemonic.to_entropy();
+    let entropy = Zeroizing::new(mnemonic.to_entropy());
     if entropy.len() != KEY_LEN {
         return Err(BackupError::InvalidPhrase);
     }
