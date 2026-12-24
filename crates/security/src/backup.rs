@@ -153,9 +153,11 @@ pub fn import_backup_file(path: &Path, passphrase: &str) -> Result<DatabaseKey, 
     let cipher = XChaCha20Poly1305::new_from_slice(derived.as_slice())
         .map_err(|_| BackupError::CryptoFailed)?;
     let nonce = XNonce::try_from(nonce).map_err(|_| BackupError::InvalidFile)?;
-    let plaintext = cipher
-        .decrypt(&nonce, ciphertext)
-        .map_err(|_| BackupError::InvalidPassphrase)?;
+    let plaintext = Zeroizing::new(
+        cipher
+            .decrypt(&nonce, ciphertext)
+            .map_err(|_| BackupError::InvalidPassphrase)?,
+    );
 
     if plaintext.len() != KEY_LEN {
         return Err(BackupError::InvalidFile);
