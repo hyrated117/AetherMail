@@ -27,7 +27,7 @@ This page summarises the implementation roadmap. The full proposed release plan 
 - TestBackend snapshots, storage and search integration tests, security tests and session tests.
 - Documentation and CI runs all workspace test targets, including database and snapshot tests.
 
-Phase 2 is still not production-ready. Storage is encrypted, has explicit confirmed migration from known plaintext schemas, and has CLI key backup, recovery and rotation verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including confirmed plaintext migration, crash recovery and release app builds. Clean-tree Syft SBOM check passed locally; the new CI `sbom` job passed in run 51068294248; the release validation check is added but not run; no SBOM published yet. The slice 3 entry gates are still open. Real mail is not supported, and headless Linux without Secret Service fails closed.
+Phase 2 is still not production-ready. Storage is encrypted, has explicit confirmed migration from known plaintext schemas, and has CLI key backup, recovery and rotation verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including confirmed plaintext migration, crash recovery and release app builds. Clean-tree Syft SBOM check passed locally; the CI `sbom` job passed in run 51068294248; the release validation check is added but not run; no SBOM published yet. The slice 3 entry gates are still open. Real mail is not supported, and headless Linux without Secret Service fails closed.
 
 ## Next priorities (Phase 3 and later)
 
