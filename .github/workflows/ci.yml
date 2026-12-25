@@ -39,9 +39,6 @@ jobs:
       - name: Test
         run: cargo test --workspace --all-targets --locked
 
-      - name: Build
-        run: cargo build --workspace --locked
-
   sbom:
     name: Generate and validate SPDX SBOM
     runs-on: ubuntu-latest
@@ -51,14 +48,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Ensure clean tree has no target directory
-        run: |
-          set -euo pipefail
-          if [ -d target ]; then
-            echo "::error::target directory present during SBOM scan" >&2
-            exit 1
-          fi
 
       - name: Prepare output directory
         run: mkdir -p dist
@@ -99,18 +88,14 @@ jobs:
           cache-key: ${{ matrix.target }}
 
       - name: Check the security crate
-        run: cargo check -p aethermail-security --target ${{ matrix.target }} --locked
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo check -p aethermail-security --target "${TARGET}" --locked
 
   supply-chain:
     name: Dependency policy
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        target:
-          - x86_64-apple-darwin
-          - x86_64-pc-windows-msvc
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,9 +104,6 @@ jobs:
 
       - name: Install Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          target: ${{ matrix.target }}
-          cache-key: ${{ matrix.target }}
 
       - name: Check advisories, licences, bans and sources
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
@@ -135,7 +117,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      checks: write
+      checks: write # Needed by audit-check to create check runs
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

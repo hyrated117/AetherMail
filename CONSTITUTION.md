@@ -138,8 +138,9 @@ validation, cross-platform security checks, `cargo deny`, a `cargo audit` job
 that uses the pinned RustSec `audit-check` action, workflow lint and policy
 checks, and documentation checks.
 `native.yml` runs formatting, lint, build, tests and native credential store
-checks on macOS and Windows when platform paths change. `codeql.yml` runs
-CodeQL, `dco.yml` checks commit sign-offs and `release.yml` handles releases.
+checks on macOS and Windows when platform paths change or on manual dispatch.
+`codeql.yml` runs CodeQL, `dco.yml` checks commit sign-offs and `release.yml`
+handles releases.
 Workflow jobs, job timeouts and recorded run status are in the [CI and
 repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
 Branch protection and required checks still need repository settings. This

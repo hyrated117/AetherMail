@@ -187,7 +187,7 @@ the documented workflow jobs and timeouts against the workflow YAML.
 `.github/workflows/native.yml` runs formatting,
 lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on
-macOS and Windows, only when platform paths change.
+macOS and Windows. It runs when platform paths change or on manual dispatch.
 `.github/workflows/codeql.yml` runs CodeQL, `.github/workflows/dco.yml` checks
 commit sign-offs, and `.github/workflows/release.yml` handles releases.
 Workflow jobs, job timeouts and recorded run status are in the [CI and

@@ -1,15 +1,17 @@
 # CI and Repository Settings Checklist
 
 Status: **Draft checklist. Repository settings are not verified. This checklist
-is the single source for workflow jobs, timeouts and recorded run status.**
+is the source for current workflow jobs, job timeouts and the latest recorded
+run status.**
 
 Date: 2026-12-24
 
 This checklist gathers the pending CI checks and repository settings from
 [docs/security/controls.md](security/controls.md),
 [ROADMAP.md](../ROADMAP.md), [SECURITY.md](../SECURITY.md) and the workflows in
-`.github/workflows/`. Other documents link to the workflow sections here
-instead of copying job timeouts or run status.
+`.github/workflows/`. Other documents keep their own historical run records.
+Use the workflow sections here for current workflow jobs, timeouts and latest
+run status.
 
 Use GitHub repository settings or a real workflow run to confirm an item.
 Record the date and a link to the evidence. Do not mark an item verified
@@ -44,7 +46,7 @@ Last recorded commit: `29ece18`.
 
 | Workflow | Trigger | Latest recorded run | Earlier recorded runs and notes |
 | --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51477969853 failed before any job started. | CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. The required CI checks listed below also passed before the split in run 51073429563. |
+| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51477969853 failed before any job started. | CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
 | [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51477969784 failed before any job started. | Native checks passed on macOS ARM64 (`macos-latest`), macOS x86_64 (`macos-15-intel`) and Windows (`windows-latest`) in run 51053316458 before the split. Not verified in the current workflow. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51477969772 failed before any job started. | Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning is not enabled for this private repository. The workflow sets `upload: never` and saves the `codeql-rust-sarif` artifact. No passing CodeQL run is recorded. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51477969790 failed before any job started. | DCO run 51071762424 passed on pull request #3 before the timeout was added. |
@@ -121,14 +123,14 @@ yet.
 
 | Check name in workflow | Workflow and job | What it runs |
 | --- | --- | --- |
-| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and `cargo build --workspace --locked`. |
+| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --all-targets --locked`. |
 | Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |
 | Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. |
 | Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. |
 | Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. |
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
-| Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins and least permissions, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
+| Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
 | Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves, `python3 scripts/check-status-docs.py` checks status documents match code features, `python3 scripts/check-slice-3-email-packet.py` checks the slice 3 email packet matches its bundle note, and `python3 scripts/check-ci-docs.py` checks this checklist's documented jobs and timeouts against the workflow YAML. |
 
 ### Required-check setup

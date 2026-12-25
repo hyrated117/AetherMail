@@ -3,7 +3,7 @@
 
 name: Native CI
 
-# Run native jobs only when platform-relevant files change.
+# Run native jobs when platform-relevant files change or on manual dispatch.
 # Keep the push and pull_request path lists the same.
 on:
   push:
@@ -70,30 +70,36 @@ jobs:
 
       - name: Verify macOS runner architecture and record versions
         if: runner.os == 'macOS'
+        env:
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+          RUNNER_LABEL: ${{ matrix.os }}
         run: |
           set -euo pipefail
           actual_arch="$(uname -m)"
           sw_vers
           cc --version | sed -n '1p'
           perl -v | sed -n '1,3p'
-          echo "runner_label=${{ matrix.os }}"
+          echo "runner_label=${RUNNER_LABEL}"
           echo "runner_os=${RUNNER_OS}"
           echo "runner_arch=${actual_arch}"
-          test "${actual_arch}" = "${{ matrix.expected_arch }}"
+          test "${actual_arch}" = "${EXPECTED_ARCH}"
           rustc --version
           cargo --version
 
       - name: Verify Windows runner architecture and record versions
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          EXPECTED_ARCH: ${{ matrix.expected_arch }}
+          RUNNER_LABEL: ${{ matrix.os }}
         run: |
           $ErrorActionPreference = "Stop"
           $actualArch = $env:PROCESSOR_ARCHITECTURE
-          Write-Host "runner_label=${{ matrix.os }}"
+          Write-Host "runner_label=${env:RUNNER_LABEL}"
           Write-Host "runner_os=$env:RUNNER_OS"
           Write-Host "runner_arch=$actualArch"
           Write-Host ("os_version=" + [System.Environment]::OSVersion.VersionString)
-          if ($actualArch -ne "${{ matrix.expected_arch }}") {
+          if ($actualArch -ne "${env:EXPECTED_ARCH}") {
             throw "unexpected runner architecture: $actualArch"
           }
           rustc --version

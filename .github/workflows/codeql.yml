@@ -24,10 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      actions: read
+      actions: read # Needed by CodeQL to read workflow run metadata
       contents: read
-      packages: read
-      security-events: write
+      packages: read # Needed by CodeQL to read package metadata
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

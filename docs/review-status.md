@@ -2,7 +2,7 @@
 
 This index links the open gates, review records and draft notes in this
 repository. It records no decision and closes or approves no gate. Checked on
-2026-12-22.
+2026-12-24.
 
 The source records still control. Use
 [docs/security/controls.md](security/controls.md) for control status and the
