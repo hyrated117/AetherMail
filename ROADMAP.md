@@ -32,7 +32,7 @@ What exists now:
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
 - CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Repository settings still need verification.
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
-- Release workflow prepared with checksums, Sigstore signing and an SPDX JSON SBOM. No release has been made.
+- Release workflow prepared with checksums, Sigstore signing, an SPDX JSON SBOM and a separate `cargo audit` security audit job. A manual `dry-run` mode runs checks, SBOM generation and signing without publishing a release; a `v*` tag push still publishes. No release has been made and no dry-run or test-tag run is recorded.
 
 ## Proposed release plan (v0.1–v1.0)
 
@@ -189,7 +189,8 @@ lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on
 macOS and Windows. It runs when platform paths change or on manual dispatch.
 `.github/workflows/codeql.yml` runs CodeQL, `.github/workflows/dco.yml` checks
-commit sign-offs, and `.github/workflows/release.yml` handles releases.
+commit sign-offs, and `.github/workflows/release.yml` handles dry-run and
+release runs with a separate `cargo audit` job.
 Workflow jobs, job timeouts and recorded run status are in the [CI and
 repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
 Branch protection, required checks and other repository settings still need
@@ -217,7 +218,7 @@ Each public release must include:
 - Release notes.
 - A security scan result.
 
-The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64. It has not run yet. Tag protection and release approvals remain repository settings.
+The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. It has not run yet. Tag protection and release approvals remain repository settings.
 
 ## Security baseline
 
