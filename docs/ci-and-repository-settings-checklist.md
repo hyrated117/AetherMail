@@ -78,8 +78,9 @@ Follow the steps in [Account block recovery](#account-block-recovery).
 ### Rerun failed runs
 
 1. Open pull request #6 or the Actions page and find the failed runs for the
-   current pull request #6 head, commit `8eb73ea`: CI 51803343470, Native CI
-   51803343462, DCO 51803343569 and CodeQL 51803343498.
+   current pull request #6 head, commit `aea9133`: CI 51811097045, Native CI
+   51811096966, DCO 51811096909 and CodeQL 51811096930. You can also run
+   `python3 scripts/check-pr-runs.py` to print these IDs.
 2. Use **Re-run all jobs** for each run. With a maintainer `gh` login,
    `gh run rerun <run-id>` does the same. The project `GITHUB_TOKEN` cannot
    rerun runs; the API returns `403`.
@@ -154,6 +155,25 @@ administrator can change these settings.
    appear and block merge until they pass. Record the date and an evidence link
    in the [Repository settings](#repository-settings) table above, and change
    only the items you confirmed.
+
+## Maintenance
+
+- Last reviewed: 2026-12-25.
+- Next review: 2027-01-25, or after any workflow or checklist change.
+- Run `python3 scripts/check-local.py` before each commit that changes
+  workflows or this checklist.
+- Run `python3 scripts/check-pr-runs.py` to print the run IDs for pull request
+  #6. It needs `GITHUB_TOKEN` and does not change anything.
+- Configure required checks only after the billing block is fixed and one run
+  passes. See [Required-check setup](#required-check-setup).
+
+## Workflow cost notes
+
+- Native CI is the largest cost. It runs on three operating systems and has a
+  60-minute timeout.
+- CI has 9 jobs. The Rust test jobs are the main cost.
+- Keep the GitHub Actions budget at $5 with **Stop usage when budget limit is
+  reached**.
 
 ## Release requirements
 
