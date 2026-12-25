@@ -29,6 +29,7 @@ needs them. Update the workflow and this table together.
 | Workflow file | Job ID | Timeout |
 | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | `rust` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `rust-minimum` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `sbom` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `cross-platform` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `supply-chain` | 15 minutes |
@@ -123,7 +124,8 @@ yet.
 
 | Check name in workflow | Workflow and job | What it runs |
 | --- | --- | --- |
-| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --all-targets --locked`. |
+| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and `cargo test --workspace --doc --locked`. |
+| Rust 1.89.0 minimum version | [ci.yml](../.github/workflows/ci.yml), `rust-minimum` job | `cargo test --workspace --all-targets --locked` with Rust 1.89.0. |
 | Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |
 | Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. |
 | Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. |

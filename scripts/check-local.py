@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright © 2026 AetherMail Contributors
 # SPDX-License-Identifier: Apache-2.0
-"""Run the CI docs, workflow and Rust fmt, clippy and test checks locally."""
+"""Run the CI docs, workflow and Rust checks locally."""
 
 import subprocess
 import sys
@@ -53,6 +53,10 @@ CHECKS = (
     (
         "Rust tests",
         ["cargo", "test", "--workspace", "--all-targets", "--locked"],
+    ),
+    (
+        "Rust doc tests",
+        ["cargo", "test", "--workspace", "--doc", "--locked"],
     ),
 )
 
