@@ -28,9 +28,10 @@ and the build tools in the
   C compiler, `make` and Perl. On Windows check the MSVC C/C++ build tools and
   Perl. Both Perl and the native C toolchain must be on `PATH`. The workspace
   `rust-toolchain.toml` pins `channel = "stable"` with `clippy` and `rustfmt`,
-  and `Cargo.toml` sets `rust-version = "1.89"`. The Linux spike used Rust
-  1.100.1 for its release measurements and also passed the spike test on Rust
-  1.89.0. Record the native runners' exact `rustc` and `cargo` versions.
+  and `Cargo.toml` sets `rust-version = "1.94"` (updated on 2026-12-25). The
+  Linux spike used Rust 1.100.1 for its release measurements and also passed
+  the spike test on Rust 1.89.0 before the minimum changed. Record the native
+  runners' exact `rustc` and `cargo` versions.
 - Use fixed test keys only. Do not use the real OS credential store or real
   mail data.
 - Use a remote or CI service that can give public run links. This local clone

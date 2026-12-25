@@ -44,7 +44,7 @@ Evidence environment and dates:
   x86_64, 2 vCPU, target `x86_64-unknown-linux-gnu`.
 - Release toolchain: `rustc 1.100.1 (20ddd0171 2026-11-25)` and
   `cargo 1.100.1 (3acc79c0c 2026-11-05)`.
-- Minimum Rust check: `rustc 1.89.0 (29483883e 2025-08-04)`.
+- Minimum Rust check at spike time: `rustc 1.89.0 (29483883e 2025-08-04)`.
 - `cargo-deny`: `0.22.3`.
 - Packet base commit: `6fcd5d0`; packet toolchain: `cargo 1.100.1`,
   `rustc 1.100.1`.
@@ -204,7 +204,7 @@ Proposed rule for maintainer approval:
    new license file before release.
 4. Re-run the clean-tree Syft check and confirm the `sqlcipher-src` and
    `openssl-src` SPDX entries match the new `Cargo.lock` versions.
-5. Re-run native Linux, macOS and Windows builds and tests, plus the Rust 1.89.0
+5. Re-run native Linux, macOS and Windows builds and tests, plus the Rust 1.94.0
    check. Record the run links and results.
 6. Review OpenSSL security advisories before a release and record the review.
    An advisory review does not replace the rebuild and tests in items 1-5.
@@ -219,9 +219,13 @@ approves this record.
 The vendored build compiles C and OpenSSL source. It needs more than the Rust
 toolchain:
 
-- Rust stable at the workspace minimum 1.89.0 or newer. The spike checked
-  Rust 1.100.1 and Rust 1.89.0 on Linux; release time and size were measured
-  only with 1.100.1.
+- Rust stable at the workspace minimum 1.94.0 or newer (updated from 1.89.0 on
+  2026-12-25). The spike checked Rust 1.100.1 and Rust 1.89.0 on Linux;
+  release time and size were measured only with 1.100.1.
+- Do not pin `sqlx 0.8.6` to restore Rust 1.89.0: it conflicts with
+  `rusqlite 0.43` and would change the pinned `sqlcipher-src 420.0.0` build to
+  older bundled SQLCipher 4.5.7, a provider change under section 5. See the
+  [slice 3 plan](../plans/2026-12-15-encrypted-local-storage-slice-3-plan.md).
 - Cargo with `--locked` and the committed `Cargo.lock`.
 - A C compiler and platform build toolchain.
 - Perl for the OpenSSL configure and build scripts. The Windows cross-target

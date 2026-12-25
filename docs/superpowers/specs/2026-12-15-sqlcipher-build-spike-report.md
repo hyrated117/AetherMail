@@ -10,6 +10,12 @@ Date: 2026-12-15
 
 Plan: `docs/superpowers/plans/2026-12-15-encrypted-local-storage-slice-1-plan.md`
 
+Rust minimum note (2026-12-25): the current workspace minimum is Rust 1.94.0.
+The Rust 1.89.0 results in this report are historical spike results. Do not pin
+`sqlx 0.8.6` to restore Rust 1.89.0 because it would change the pinned
+SQLCipher build; see the
+[slice 3 plan](../plans/2026-12-15-encrypted-local-storage-slice-3-plan.md).
+
 ## Recommendation
 
 Run more checks before slice 3 starts. The technical spike passed on Linux,
@@ -59,7 +65,7 @@ report is added.
 | Rust for release measurements | `rustc 1.100.1 (20ddd0171 2026-11-25)` |
 | Cargo for release measurements | `cargo 1.100.1 (3acc79c0c 2026-11-05)` |
 | Target | `x86_64-unknown-linux-gnu` |
-| Minimum Rust check | `rustc 1.89.0 (29483883e 2025-08-04)` |
+| Minimum Rust check at spike time | `rustc 1.89.0 (29483883e 2025-08-04)` |
 | Cargo feature | `rusqlite = { version = "0.44", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }` |
 | Runtime cipher | SQLCipher 4.21.0 community |
 | Runtime provider | OpenSSL 3.6.3 (9 Jun 2026) |
@@ -641,8 +647,8 @@ release workflow has not run, and no SBOM has been published yet.
   passed in CI runs 51017968280 and 51053316458. The current release workflow
   is Linux-only; slice 3 still needs the release SBOM check and the other open
   gates before approval.
-- **Rust 1.89:** the spike test passed on Rust 1.89.0. Release time and size
-  were only measured on Rust 1.100.1.
+- **Rust 1.89 (historical):** the spike test passed on Rust 1.89.0. Release
+  time and size were only measured on Rust 1.100.1.
 - **Error logging and temp store:** slice 3 must handle SQLCipher stderr logs,
   map raw errors to fixed errors, and test temp-store behavior with larger
   workloads.

@@ -69,7 +69,8 @@ and the operating-system credential store instead of custom cryptography.
   `deny.toml` allows only Apache-2.0, MIT and Unicode-3.0. The implementation
   plan must approve this licence, add required third-party notices and review
   the OpenSSL provider before code is merged.
-- The workspace minimum Rust version is 1.89.
+- The workspace minimum Rust version is 1.94.0 (updated from 1.89 on
+  2026-12-25).
 - Key values, message content and search terms must never appear in audit
   details, error messages or debug output.
 - Safe mode keeps priority. It must not read the key, create files, take the

@@ -12,7 +12,7 @@ AetherMail AI aims to be a trusted, privacy-conscious, accessible and reliable e
 
 Prerequisites:
 
-- Rust stable (edition 2024, minimum Rust 1.89) with `cargo`, `rustfmt` and `clippy`.
+- Rust stable (edition 2024, minimum Rust 1.94) with `cargo`, `rustfmt` and `clippy`.
 - Linux, macOS or Windows.
 - No mail account, credential or network connection is needed.
 
@@ -142,10 +142,11 @@ cargo fmt --all -- --check
 cargo build --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --all-targets --locked
+cargo test --workspace --doc --locked
 cargo test -p aethermail-storage --test performance -- --nocapture
 ```
 
-`cargo test --workspace --all-targets --locked` runs unit tests, database integration tests, async storage guard tests, session tests, UI snapshot tests and security tests. Tests use temporary databases and need no network or real account.
+`cargo test --workspace --all-targets --locked` runs unit tests, database integration tests, async storage guard tests, session tests, UI snapshot tests and security tests. `cargo test --workspace --doc --locked` runs the documentation tests. Tests use temporary databases and need no network or real account. CI runs `cargo fmt`, `cargo clippy`, both test commands and a Rust 1.94.0 minimum-version job that runs the workspace tests.
 
 Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deliberate UI change, review the diff, then run `UPDATE_SNAPSHOTS=1 cargo test -p aethermail-ui --test snapshots` and review the changed files.
 
@@ -177,7 +178,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Safe text rendering for untrusted mail and attachment metadata, with size bounds and scrolling.
 - Localisation keys for the terminal interface in English.
 - TestBackend snapshots and rendering security tests, reducer tests, storage and search integration tests, async guard tests and TUI session tests.
-- Documentation and CI steps for format, lint, build and all workspace test targets, including database integration and UI snapshot tests.
+- Documentation and CI steps for format, lint, workspace tests, doc tests and a Rust 1.94.0 minimum-version job, including database integration and UI snapshot tests.
 
 **Scaffolded / interface only:**
 

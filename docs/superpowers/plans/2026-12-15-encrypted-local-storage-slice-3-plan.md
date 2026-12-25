@@ -8,6 +8,7 @@ change dependencies, code, notices or storage behavior.
 Date: 2026-12-15
 Revised: 2026-12-16
 Facts checked: 2026-12-17
+Rust minimum reconciled: 2026-12-25
 
 Design: `docs/superpowers/specs/2026-12-15-encrypted-local-storage-design.md`
 
@@ -74,7 +75,7 @@ Slice 3 must not merge until all of these are true:
   packages, and matches the lockfile versions.
 - Native macOS and Windows storage tests and changed core startup tests pass,
   including the plaintext-reader compatibility tests and lock tests.
-- The Rust 1.89.0 CI job passes.
+- The Rust 1.94.0 CI job passes.
 - Fixed error, keyed creation and lock tests pass. Public errors and logs
   expose no raw SQLite text, raw OS error text, path, key or message content.
   Every fixed error returns `None` from `Error::source()`.
@@ -125,7 +126,7 @@ In scope:
   platform temporary-directory isolation;
 - add plaintext-reader compatibility tests for no-write behavior, separate
   integrity checks and checkpoint behavior;
-- add native macOS and Windows storage and core startup checks, a Rust 1.89.0
+- add native macOS and Windows storage and core startup checks, a Rust 1.94.0
   check, and Syft SBOM verification tied to the release workflow;
 - review SQLCipher memory options and key zeroization, and document the memory
   trade-off.
@@ -600,8 +601,8 @@ change with compile flags or libraries.
 ### Shared `storage.lock` rules
 
 - Use the OS shared lock on `storage.lock` in the same directory as the
-  database. Use the Rust 1.89 standard-library file locking API, so no new
-  crate is needed.
+  database. Use the standard-library file locking API, so no new crate is
+  needed.
 - Before creating, opening or locking `storage.lock`, check its parent directory
   separately as in Step 2. It must already exist and be a directory. Do not
   create it or apply regular-file or Unix `0600` checks to it. A missing or
@@ -799,9 +800,10 @@ Step 7.
 
 ## Step 7: Add native platform checks, Syft checks and release checks
 
-### Native and Rust 1.89 checks
+### Native and Rust 1.94.0 checks
 
-Current workflow facts checked on 2026-12-17:
+Historical workflow facts checked on 2026-12-17 (before the Rust minimum
+update):
 
 - `.github/workflows/ci.yml` has four jobs, all on `ubuntu-latest`: `rust`
   (fmt, clippy, test, release build), `cross-platform` (`cargo check -p
@@ -818,6 +820,15 @@ Current workflow facts checked on 2026-12-17:
   `actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30`
   (v2.0.1).
 
+Rust minimum update (2026-12-25): the current workspace minimum is Rust
+1.94.0. `sqlx 0.9.0` and `0.9.1` require Rust 1.94.0, and the workspace tests
+pass on Rust 1.94.0. Do not pin `sqlx 0.8.6` to keep Rust 1.89.0: it requires
+`libsqlite3-sys ^0.30.1`, which conflicts with `rusqlite 0.43`'s
+`libsqlite3-sys ^0.40.0`. Downgrading `rusqlite` to match would replace the
+pinned SQLCipher build that uses `sqlcipher-src 420.0.0` with bundled SQLCipher
+4.5.7 in `libsqlite3-sys 0.30.1`, which would break the pinned cipher build and
+SBOM records. This update changes no gate status.
+
 - Add native macOS and Windows CI jobs for the storage tests and the changed
   core startup tests, including the plaintext-reader compatibility tests and
   lock tests. Run at least `cargo test -p aethermail-storage --locked` and
@@ -828,8 +839,8 @@ Current workflow facts checked on 2026-12-17:
   when the runner can create symlinks; record the limit if it cannot. Keep the
   existing security crate cross-target checks. A Linux cross-target `cargo
   check` is not a substitute.
-- Add a Linux CI job with Rust 1.89.0 that runs the storage tests and workspace
-  tests. Rust 1.89.0 is the workspace minimum version.
+- Add a Linux CI job with Rust 1.94.0 that runs the storage tests and workspace
+  tests. Rust 1.94.0 is the workspace minimum version.
 - Add a release-tree check that
   `cargo tree --locked -p aethermail-cli --edges normal -e features` contains no
   `aethermail-security` feature `test-keys`. Fail if it appears.
@@ -962,7 +973,7 @@ files and `dist/SHA256SUMS` with cosign, and uploads `dist/*`. It does not copy
   --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and
   `cargo deny check`.
 - Run the storage and changed core startup tests on native Linux, macOS and
-  Windows. Run the Rust 1.89.0 job. Run the Syft check from a tree with no
+  Windows. Run the Rust 1.94.0 job. Run the Syft check from a tree with no
   `target/` directory and run the validation script.
 - Run the repository check that only the core startup caller uses
   `open_legacy_plaintext_for_startup`. Review that the plaintext-reader helper
@@ -993,7 +1004,7 @@ Stop and do not merge if any of these occurs:
 - a new package or licence appears outside the approved set;
 - native macOS or Windows storage or changed core startup tests fail or do not
   run, or the Windows non-regular lock case is not tested;
-- the Rust 1.89.0 check fails;
+- the Rust 1.94.0 check fails;
 - the Syft SBOM check fails, is missing in CI or release, runs with `target/`
   present, omits SQLCipher or OpenSSL, or does not match the lockfile versions;
 - plaintext-reader tests fail, no-write tests are mixed with integrity checks,

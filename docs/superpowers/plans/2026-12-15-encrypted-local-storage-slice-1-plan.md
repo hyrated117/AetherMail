@@ -40,7 +40,7 @@ Out of scope:
 
 ## Starting point
 
-- Workspace minimum Rust version: 1.89.
+- Workspace minimum Rust version: 1.94.0 (updated from 1.89 on 2026-12-25).
 - `rusqlite` in `Cargo.toml` is version 0.44 with `default-features = false`
   and feature `bundled`.
 - `deny.toml` allows only Apache-2.0, MIT and Unicode-3.0.
@@ -206,7 +206,7 @@ Stop and ask for approval before slice 2 starts. Do not start slice 2 or slice
 Stop early if any of these occurs:
 
 - a licence is not accepted or a required notice can not be placed for users;
-- the vendored SQLCipher build fails on Rust 1.89 or any required platform;
+- the vendored SQLCipher build fails on Rust 1.94 or any required platform;
 - FTS5 is missing or the plaintext schema cannot be read without a key;
 - the temp store writes plaintext files and `temp_store = MEMORY` does not
   prevent it;
