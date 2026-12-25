@@ -45,14 +45,14 @@ needs them. Update the workflow and this table together.
 
 ## Workflow run status
 
-Last recorded commit: `aa3aecf`.
+Last recorded commit: `ac6c087`.
 
 | Workflow | Trigger | Latest recorded run | Earlier recorded runs and notes |
 | --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51791315440 failed before any job started. | Run 51477969853 on commit `29ece18` also failed before any job started. CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
+| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51800586352 on commit `ac6c087` failed before any job started (empty steps, empty runner name). | Run 51791315440 on commit `aa3aecf` failed before any job started. Run 51477969853 on commit `29ece18` also failed before any job started. CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
 | [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51791315439 failed before any job started. | Run 51477969784 on commit `29ece18` also failed before any job started. Native checks passed on macOS ARM64 (`macos-latest`), macOS x86_64 (`macos-15-intel`) and Windows (`windows-latest`) in run 51053316458 before the split. Not verified in the current workflow. |
-| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51791315447 failed before any job started. | Run 51477969772 on commit `29ece18` also failed before any job started. Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning is not enabled for this private repository. The workflow sets `upload: never` and saves the `codeql-rust-sarif` artifact. No passing CodeQL run is recorded. |
-| [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51791315572 failed before any job started. | Run 51477969790 on commit `29ece18` also failed before any job started. DCO run 51071762424 passed on pull request #3 before the timeout was added. |
+| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51800586461 on commit `ac6c087` failed before any job started (job `160142624887`, `Analyze Rust`; empty steps, empty runner name). | Run 51791315447 on commit `aa3aecf` failed before any job started. Run 51477969772 on commit `29ece18` also failed before any job started. Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning is not enabled for this private repository. The workflow now uploads SARIF when code scanning is enabled and saves the `codeql-rust-sarif` artifact. No passing CodeQL run is recorded. |
+| [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51800586393 on commit `ac6c087` failed before any job started (job `160142624700`, `Check commit sign-offs`; empty steps, empty runner name). | Run 51791315572 on commit `aa3aecf` failed before any job started. Run 51477969790 on commit `29ece18` also failed before any job started. DCO run 51071762424 passed on pull request #3 before the timeout was added. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag, or manual `workflow_dispatch` with `mode=dry-run` or `mode=release`. | No run is recorded. | No release has been made. A `dry-run` run never publishes; a manual `mode=release` run publishes only from a `v*` tag ref. |
 
 CI, Native CI, DCO and CodeQL runs fail before any job starts until the account
@@ -77,9 +77,10 @@ Follow the steps in [Account block recovery](#account-block-recovery).
 
 ### Rerun failed runs
 
-1. Open pull request #3 or the Actions page and find the failed runs for commit
-   `aa3aecf`: CI 51791315440, Native CI 51791315439, DCO 51791315572 and
-   CodeQL 51791315447.
+1. Open pull request #5 or the Actions page and find the failed runs for commit
+   `ac6c087`: CI 51800586352, DCO 51800586393 and CodeQL 51800586461 (also the
+   earlier failed runs for commit `aa3aecf`: CI 51791315440, Native CI 51791315439,
+   DCO 51791315572 and CodeQL 51791315447).
 2. Use **Re-run all jobs** for each run. With a maintainer `gh` login,
    `gh run rerun <run-id>` does the same. The project `GITHUB_TOKEN` cannot
    rerun runs; the API returns `403`.
