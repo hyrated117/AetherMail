@@ -77,9 +77,9 @@ Follow the steps in [Account block recovery](#account-block-recovery).
 
 ### Rerun failed runs
 
-1. Open pull request #6 or the Actions page and find the failed runs for commit
-   `ba5931b`: CI 51802373912, Native CI 51802373974, DCO 51802373962 and
-   CodeQL 51802373940.
+1. Open pull request #6 or the Actions page and find the failed runs for the
+   current pull request #6 head, commit `8eb73ea`: CI 51803343470, Native CI
+   51803343462, DCO 51803343569 and CodeQL 51803343498.
 2. Use **Re-run all jobs** for each run. With a maintainer `gh` login,
    `gh run rerun <run-id>` does the same. The project `GITHUB_TOKEN` cannot
    rerun runs; the API returns `403`.
