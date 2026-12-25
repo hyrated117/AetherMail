@@ -43,23 +43,21 @@ needs them. Update the workflow and this table together.
 
 ## Workflow run status
 
-Last recorded commit: `ba5931b`.
+Last recorded commit: `89495f7`.
 
 | Workflow | Trigger | Latest recorded run | Earlier recorded runs and notes |
 | --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51802373912 on pull request #6 failed before any job started. | CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
-| [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51802373974 on pull request #6 failed before any job started. | Native checks passed on macOS ARM64 (`macos-latest`), macOS x86_64 (`macos-15-intel`) and Windows (`windows-latest`) in run 51053316458 before the split. Not verified in the current workflow. |
-| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51802373940 on pull request #6 failed before any job started. | Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning is not enabled for this private repository. The workflow sets `upload: never` and saves the `codeql-rust-sarif` artifact. No passing CodeQL run is recorded. |
-| [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51802373962 on pull request #6 failed before any job started. | DCO run 51071762424 passed on pull request #3 before the timeout was added. |
+| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51833532419 on pull request #6 passed all 9 jobs. | Runs 51017968280, 51053316458, 51068999847 and 51073429563 passed before the workflow split; run 51073429563 did not include the `workflow-lint` job. |
+| [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51833532249 on pull request #6 passed all 3 jobs. | Native checks passed in run 51053316458 before the split. |
+| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51833532303 on pull request #6 passed. | Run 51074757496 failed at upload because code scanning is not enabled for this private repository. The workflow sets `upload: never` and saves the `codeql-rust-sarif` artifact. Run 51833532303 is the first passing CodeQL run recorded. |
+| [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51833532329 on pull request #6 passed. | DCO run 51071762424 passed on pull request #3 before the timeout was added. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | No run is recorded. | No release has been made. |
 
-CI, Native CI, DCO and CodeQL runs fail before any job starts until the account
-block is fixed. The failure is an account billing block, not a workflow error.
-The table keeps one latest failed run set for commit `ba5931b`. Do not record
-another failed set for each new checklist commit while the block is active.
-Follow the steps in [Account block recovery](#account-block-recovery).
+The billing block is fixed. Runs for commit `89495f7` passed on pull request #6; earlier failures came from the billing block, not workflow errors.
 
-## Account block recovery
+## Account block recovery (historical)
+
+The billing block is fixed. Keep these steps for reference if it returns.
 
 ### Fix the billing block
 
@@ -77,10 +75,9 @@ Follow the steps in [Account block recovery](#account-block-recovery).
 
 ### Rerun failed runs
 
-1. Open pull request #6 or the Actions page and find the failed runs for the
-   current pull request #6 head, commit `81f76a1`: CI 51812546784, Native CI
-   51812546737, DCO 51812546813 and CodeQL 51812546760. You can also run
-   `python3 scripts/check-pr-runs.py` to print these IDs.
+1. Before the fix, pull request #6 head commit `81f76a1` had failed runs: CI
+   51812546784, Native CI 51812546737, DCO 51812546813 and CodeQL
+   51812546760. `python3 scripts/check-pr-runs.py` prints the current run IDs.
 2. Use **Re-run all jobs** for each run. With a maintainer `gh` login,
    `gh run rerun <run-id>` does the same. The project `GITHUB_TOKEN` cannot
    rerun runs; the API returns `403`.
