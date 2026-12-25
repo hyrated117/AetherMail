@@ -7,8 +7,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use aethermail_security::DatabaseKey;
 use aethermail_storage::{
-    Database, MigrationState, StorageError, inspect_migration_state, migrate_plaintext_database,
-    preview_plaintext_migration,
+    Database, KeyRotationState, MigrationState, StorageError, acquire_exclusive,
+    begin_key_rotation, finish_key_rotation, inspect_key_rotation, inspect_migration_state,
+    migrate_plaintext_database, preview_plaintext_migration, rollback_key_rotation,
+    rotate_encrypted_database, verify_encrypted_database, verify_rotated_old_database,
 };
 
 const SCHEMA_V1: &str = include_str!("../migrations/0001_create_messages.sql");
@@ -397,6 +399,43 @@ fn interrupted_swap_restores_plaintext_and_reports_incomplete() {
 }
 
 #[test]
+fn old_plaintext_without_active_is_restored_and_previewed() {
+    let dir = TestDir::new("old-only");
+    let path = dir.path().join("aethermail.sqlite");
+    let old = dir.path().join("aethermail.sqlite.plaintext-old");
+    {
+        create_plaintext(&old, 1);
+        let connection = rusqlite::Connection::open(&old).expect("open plaintext");
+        seed_v1(&connection);
+    }
+    let stale_sidecar = dir.path().join("aethermail.sqlite-wal");
+    fs::write(&stale_sidecar, b"stale sidecar").expect("write stale sidecar");
+    assert_eq!(
+        inspect_migration_state(&path).expect("state"),
+        MigrationState::OldWithoutActive
+    );
+    let preview = preview_plaintext_migration(&path).expect("preview");
+    assert!(preview.restore_plaintext);
+    assert!(!preview.pending_cleanup);
+    assert_eq!(preview.counts.messages, 3);
+
+    assert_eq!(
+        migrate_plaintext_database(&path, &test_key()).expect_err("restore first"),
+        StorageError::MigrationNotCompleted
+    );
+    assert!(path.is_file());
+    assert!(!old.exists());
+    assert!(!stale_sidecar.exists());
+    assert_eq!(
+        inspect_migration_state(&path).expect("state after restore"),
+        MigrationState::Plaintext
+    );
+    let outcome = migrate_plaintext_database(&path, &test_key()).expect("retry migration");
+    assert_eq!(outcome.counts.messages, 3);
+    assert!(Database::open_encrypted(&path, &test_key()).is_ok());
+}
+
+#[test]
 fn encrypted_active_with_old_plaintext_is_verified_and_cleaned_up() {
     let dir = TestDir::new("finish-cleanup");
     let path = dir.path().join("aethermail.sqlite");
@@ -448,4 +487,58 @@ fn encrypted_active_with_old_plaintext_is_verified_and_cleaned_up() {
         .expect("get message")
         .expect("message");
     assert_eq!(stored.subject, "Encrypted subject");
+}
+
+#[test]
+fn rotates_encrypted_database_key() {
+    let dir = TestDir::new("rotate");
+    let path = dir.path().join("mail.db");
+    let old_key = test_key();
+    let database = Database::open_encrypted(&path, &old_key).expect("create encrypted db");
+    drop(database);
+
+    let new_key = DatabaseKey::from_fixed_bytes_for_tests([0x9c; 32]);
+    let outcome = rotate_encrypted_database(&path, &old_key, &new_key).expect("rotate");
+    assert!(outcome.schema_version >= 1);
+
+    assert!(Database::open_encrypted(&path, &old_key).is_err());
+    let database = Database::open_encrypted(&path, &new_key).expect("open with new key");
+    drop(database);
+}
+
+#[test]
+fn rotation_keeps_old_database_until_finish_and_can_roll_back() {
+    let dir = TestDir::new("rotate-split");
+    let path = dir.path().join("mail.db");
+    let old_key = test_key();
+    let database = Database::open_encrypted(&path, &old_key).expect("create encrypted db");
+    drop(database);
+    let new_key = DatabaseKey::from_fixed_bytes_for_tests([0x9d; 32]);
+
+    let lock = acquire_exclusive(dir.path()).expect("exclusive lock");
+    begin_key_rotation(&path, &old_key, &new_key).expect("begin rotation");
+    assert_eq!(
+        inspect_key_rotation(&path).expect("rotation state"),
+        KeyRotationState::ActiveWithOld
+    );
+    verify_encrypted_database(&path, &new_key).expect("active uses new key");
+    verify_rotated_old_database(&path, &old_key).expect("old copy uses old key");
+
+    rollback_key_rotation(&path).expect("rollback");
+    assert_eq!(
+        inspect_key_rotation(&path).expect("rotation state"),
+        KeyRotationState::None
+    );
+    verify_encrypted_database(&path, &old_key).expect("rollback restores old key");
+    assert!(verify_encrypted_database(&path, &new_key).is_err());
+
+    begin_key_rotation(&path, &old_key, &new_key).expect("begin rotation again");
+    finish_key_rotation(&path).expect("finish rotation");
+    assert_eq!(
+        inspect_key_rotation(&path).expect("rotation state"),
+        KeyRotationState::None
+    );
+    verify_encrypted_database(&path, &new_key).expect("finished rotation keeps new key");
+    assert!(verify_rotated_old_database(&path, &old_key).is_err());
+    drop(lock);
 }

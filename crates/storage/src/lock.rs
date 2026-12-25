@@ -16,7 +16,7 @@ use crate::error::StorageError;
 pub const STORAGE_LOCK_FILE_NAME: &str = "storage.lock";
 
 /// Held OS file lock. Dropping it releases the lock.
-pub(crate) struct StorageLock {
+pub struct StorageLock {
     _file: File,
 }
 
@@ -25,8 +25,8 @@ pub(crate) fn acquire_shared(data_dir: &Path) -> Result<StorageLock, StorageErro
     acquire(data_dir, false)
 }
 
-/// Take an exclusive lock for plaintext migration.
-pub(crate) fn acquire_exclusive(data_dir: &Path) -> Result<StorageLock, StorageError> {
+/// Take an exclusive lock for migration or key rotation.
+pub fn acquire_exclusive(data_dir: &Path) -> Result<StorageLock, StorageError> {
     acquire(data_dir, true)
 }
 

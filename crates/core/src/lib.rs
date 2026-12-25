@@ -24,6 +24,7 @@ use aethermail_storage::{Database, SqliteStore, inspect_migration_state};
 use crate::storage::DATABASE_FILE_NAME;
 
 mod migration;
+mod rotation;
 mod storage;
 
 pub mod config;
@@ -44,8 +45,15 @@ pub use domain::{
     FolderId, Message, MessageId, ThreadId,
 };
 pub use migration::{
-    MigrationError, migrate_plaintext_storage, migrate_plaintext_storage_with_secret_store,
-    preview_plaintext_migration,
+    MigrationError, authorize_storage_key_rotation, backup_storage_key_file,
+    backup_storage_key_file_with_secret_store, check_storage_key_file,
+    check_storage_key_file_with_secret_store, check_storage_key_phrase,
+    check_storage_key_phrase_with_secret_store, migrate_plaintext_storage,
+    migrate_plaintext_storage_with_secret_store, preview_plaintext_migration,
+    read_storage_recovery_phrase, read_storage_recovery_phrase_with_secret_store,
+    recover_storage_key_from_file, recover_storage_key_from_file_with_secret_store,
+    recover_storage_key_from_phrase, recover_storage_key_from_phrase_with_secret_store,
+    rotate_storage_key, rotate_storage_key_with_secret_store,
 };
 pub use palette::{PaletteCommand, filtered_commands};
 pub use preferences::{
@@ -304,10 +312,17 @@ fn open_encrypted_storage(
     provided_store: Option<&dyn SecretStore>,
 ) -> Result<(Database, SqliteStore), StartupError> {
     let database_path = data_dir.join(DATABASE_FILE_NAME);
-    let state = inspect_migration_state(&database_path).map_err(|error| match error {
-        StorageError::MigrationRecoveryRequired => StartupError::MigrationIncomplete,
-        error => StartupError::Storage(error),
-    })?;
+    let mut slot: Option<SecretStoreSlot<'_>> = None;
+    let state = match inspect_migration_state(&database_path) {
+        Ok(state) => state,
+        Err(StorageError::RotationRecoveryRequired) => {
+            let opened = open_store_slot_or_failure(provided_store, audit, "startup")?;
+            rotation::recover_interrupted_rotation_with_store(data_dir, opened.store(), audit)?;
+            slot = Some(opened);
+            inspect_migration_state(&database_path).map_err(startup_state_error)?
+        }
+        Err(error) => return Err(startup_state_error(error)),
+    };
     match state {
         MigrationState::Plaintext => {
             audit.append(
@@ -321,14 +336,23 @@ fn open_encrypted_storage(
         MigrationState::PlaintextWithTemp
         | MigrationState::EncryptedWithOld
         | MigrationState::InterruptedSwap
+        | MigrationState::OldWithoutActive
         | MigrationState::RecoveryRequired => return Err(StartupError::MigrationIncomplete),
     }
+    let opened = match slot {
+        Some(opened) => opened,
+        None => {
+            let opened = open_store_slot_or_failure(provided_store, audit, "startup")?;
+            rotation::recover_interrupted_rotation_with_store(data_dir, opened.store(), audit)?;
+            opened
+        }
+    };
 
     let key = resolve_database_key(
         data_dir,
         state == MigrationState::Encrypted,
         audit,
-        provided_store,
+        Some(opened.store()),
         "startup",
     )?;
     let database = match Database::open_encrypted(&database_path, &key) {
@@ -349,6 +373,55 @@ fn open_encrypted_storage(
     Ok((database, store))
 }
 
+fn startup_state_error(error: StorageError) -> StartupError {
+    match error {
+        StorageError::MigrationRecoveryRequired => StartupError::MigrationIncomplete,
+        error => StartupError::Storage(error),
+    }
+}
+
+pub(crate) enum SecretStoreSlot<'a> {
+    Provided(&'a dyn SecretStore),
+    Owned(Box<dyn SecretStore>),
+}
+
+impl SecretStoreSlot<'_> {
+    pub(crate) fn store(&self) -> &dyn SecretStore {
+        match self {
+            Self::Provided(store) => *store,
+            Self::Owned(store) => store.as_ref(),
+        }
+    }
+}
+
+pub(crate) fn open_secret_store_slot<'a>(
+    provided_store: Option<&'a dyn SecretStore>,
+) -> Result<SecretStoreSlot<'a>, SecretStoreError> {
+    match provided_store {
+        Some(store) => Ok(SecretStoreSlot::Provided(store)),
+        None => Ok(SecretStoreSlot::Owned(open_default_secret_store()?)),
+    }
+}
+
+fn open_store_slot_or_failure<'a>(
+    provided_store: Option<&'a dyn SecretStore>,
+    audit: &AuditLog,
+    stage: &str,
+) -> Result<SecretStoreSlot<'a>, StartupError> {
+    match open_secret_store_slot(provided_store) {
+        Ok(slot) => Ok(slot),
+        Err(error) => secret_store_failure_at(audit, stage, &error),
+    }
+}
+
+pub(crate) fn secret_store_startup_error(error: &SecretStoreError) -> StartupError {
+    match error {
+        SecretStoreError::Unavailable(_) => StartupError::KeyStoreUnavailable,
+        SecretStoreError::Denied(_) => StartupError::KeyStoreDenied,
+        _ => StartupError::KeyStoreFailed,
+    }
+}
+
 fn resolve_database_key(
     data_dir: &Path,
     encrypted: bool,
@@ -360,17 +433,11 @@ fn resolve_database_key(
     let key_id = resolve_key_identifier(&key_id_path, encrypted, audit, stage)?;
     let secret_id = key_id.secret_id();
 
-    let default_store;
-    let secret_store: &dyn SecretStore = match provided_store {
-        Some(store) => store,
-        None => match open_default_secret_store() {
-            Ok(store) => {
-                default_store = store;
-                default_store.as_ref()
-            }
-            Err(error) => return secret_store_failure_at(audit, stage, &error),
-        },
+    let slot = match open_secret_store_slot(provided_store) {
+        Ok(slot) => slot,
+        Err(error) => return secret_store_failure_at(audit, stage, &error),
     };
+    let secret_store = slot.store();
 
     match secret_store.get(&secret_id) {
         Ok(Some(value)) => match DatabaseKey::decode(&value) {

@@ -17,19 +17,20 @@ Phase 1 design and status links: [Architecture](docs/architecture.md), [Threat m
 
 ## Current status
 
-The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. Key backup, key recovery and key rotation do not exist. The slice 3 plan is not approved, and its entry gates remain open.
+The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks passed for those key paths, including recovery, crash rotation recovery, confirmed plaintext migration and crash migration recovery (run 51017968280), and run 51053316458 passed the native x86_64 macOS check and release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2. Workflow jobs, timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). No SBOM has been published yet. The slice 3 plan is not approved, and its entry gates remain open.
 
 What exists now:
 
 - Rust workspace under `crates/` with `aethermail-app`, `aethermail-core`, `aethermail-security`, `aethermail-keymap`, `aethermail-ui`, `aethermail-storage`, `aethermail-mail`, `aethermail-ai` and `aethermail-localization`.
 - Domain models, pure reducer and validated configuration in `crates/core`.
 - SQLCipher-encrypted SQLite storage in `crates/storage` with migrations, FTS5 search, account scoping and paginated listing. Plaintext databases are rejected at startup until `aethermail storage migrate --confirm` encrypts known schema versions 1 and 2. The core storage guard checks `mail.sync` and writes audit events. The `aethermail-app` package provides the `aethermail` CLI with `storage add`, `list`, `show`, `search` and `delete` commands that use the guard.
+- Key backup, recovery and rotation in the `aethermail storage key` CLI commands: 24-word recovery phrase, passphrase-encrypted backup file, recovery in standard or safe mode, and rotation with a verified temp-file swap. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including recovery, crash recovery and release app builds.
 - Ratatui and Crossterm terminal application in `crates/app` and `crates/ui` with keyboard navigation, command palette, help overlay, search and compose views. Keymap validation is in `crates/keymap`, the deterministic mock mailbox is in `crates/mail`, English localisation and fallback are in `crates/localization`, and terminal-independent view models are in `crates/ui`.
 - Explicit permissions, built-in policy engine with secure defaults, local JSON Lines audit log and `--safe-mode`. Safe mode denies every capability, ignores custom configuration and keybindings, and does not open storage.
 - Structured logging with redaction for private values.
 - `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. Core startup and confirmed migration use it to store and read the database key. Missing, denied or unavailable entries stop startup with fixed errors. Safe mode does not call it.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
-- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS Keychain and Windows Credential Manager checks, dependency policy, audit, CodeQL and documentation checks. The workflows have not run yet.
+- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Repository settings still need verification.
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
 - Release workflow prepared with checksums, Sigstore signing and an SPDX JSON SBOM. No release has been made.
 
@@ -44,11 +45,16 @@ below are not optional.
 - Terminal interface, local SQLite storage, local search, IMAP, SMTP and
   OAuth2.
 - **Encryption before real mail access.** Baseline encrypted local storage
-  exists and is verified on Linux. Key backup, key recovery, key rotation and
-  native macOS and Windows verification must pass before any real mailbox
-  account, token or message is accessed or stored. Until then, mail work uses
-  fixed test data only. The slice 3 plan and its open entry gates still govern
-  further work. This roadmap does not approve them.
+  exists and is verified on Linux and by native macOS (ARM64 and x86_64) and
+  Windows (x86_64) CI checks for key backup, key recovery, key rotation,
+  confirmed plaintext migration and crash recovery, including native release
+  app builds in run 51053316458. SBOM generation now has a passing clean-tree Syft check and a passing CI
+  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check is added but not
+  run, and no SBOM is published yet. The open entry gates
+  must close before any real mailbox account, token or message is accessed or
+  stored. Until then, mail work uses fixed test data only. The slice 3 plan
+  and its open entry gates still govern further work. This roadmap does not
+  approve them.
 - **Localisation starts here.** Multilingual output, RTL layout and
   accessibility work start with the terminal interface, not later. v0.1 must
   not lock the design to left-to-right English-only text.
@@ -71,9 +77,13 @@ below are not optional.
 - Policies: add policy configuration loading and controlled policy updates
   beyond the built-in defaults. Policy, audit and safe mode keep priority.
   Safe mode still denies every capability.
-- Encryption hardening: extend encrypted data scope and add key backup, key
-  recovery and key rotation. Baseline encrypted local storage exists and must
-  pass native verification before real mail access.
+- Encryption hardening: extend encrypted data scope. Native x86_64 macOS and
+  release app builds for key backup, key recovery and key rotation passed in
+  CI run 51053316458. These key controls exist in the CLI and were verified on
+  Linux and by native macOS and Windows CI checks. SBOM generation now has a passing clean-tree Syft check and a passing CI
+  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check is added but not
+  run, and no SBOM is published yet. The remaining slice 3
+  gates must pass before real mail access.
 
 ### v0.4 — Mobile app, notifications and translation
 
@@ -163,20 +173,32 @@ The target is that every pull request runs:
 - CodeQL
 
 Current state: `.github/workflows/ci.yml` runs formatting, lint and tests on
-Linux, macOS and Windows, cross-platform security checks, native macOS
-Keychain and Windows Credential Manager checks, `cargo deny`, a `cargo audit`
-job that uses the pinned RustSec `audit-check` action, and a `docs-links` job.
-That job runs `python3 scripts/check-docs-links.py` to check relative Markdown
-links and heading anchors, and `python3 scripts/check-status-docs.py` to keep
-this page, `SECURITY.md` and the review status index aligned with code
-features. `.github/workflows/codeql.yml` runs CodeQL. The workflows have not
-run, and branch protection, required checks and other repository settings
-still need setup. Do not claim these checks are required and passing on every
-pull request until they are configured and pass.
+Linux, SBOM generation and validation, cross-platform security checks,
+`cargo deny`, a `cargo audit` job that uses the pinned RustSec `audit-check`
+action, a `workflow-lint` job, and a `docs-links` job. The `workflow-lint` job
+runs `python3 scripts/check-workflow-policy.py`, `actionlint` and `zizmor`.
+The `docs-links` job runs
+`python3 scripts/check-docs-links.py` to check relative Markdown links and
+heading anchors, `python3 scripts/check-status-docs.py` to keep this page,
+`SECURITY.md` and the review status index aligned with code features,
+`python3 scripts/check-slice-3-email-packet.py` to check the slice 3 email
+packet matches its bundle note, and `python3 scripts/check-ci-docs.py` to check
+the documented workflow jobs and timeouts against the workflow YAML.
+`.github/workflows/native.yml` runs formatting,
+lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
+Keychain and Windows Credential Manager checks, and release app builds on
+macOS and Windows. It runs when platform paths change or on manual dispatch.
+`.github/workflows/codeql.yml` runs CodeQL, `.github/workflows/dco.yml` checks
+commit sign-offs, and `.github/workflows/release.yml` handles releases.
+Workflow jobs, job timeouts and recorded run status are in the [CI and
+repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
+Branch protection, required checks and other repository settings still need
+setup. Do not claim these checks are required and passing on every pull
+request until they are configured and pass.
 
 ## Build order
 
-1. **Finish the foundation.** Keep security boundaries, tests and checks strong. Do not wire new features around policy or audit. Complete the open key-lifecycle and native verification work for encrypted local storage before real mail access, and keep all current gates open until their records exist.
+1. **Finish the foundation.** Keep security boundaries, tests and checks strong. Do not wire new features around policy or audit. Complete the remaining slice 3 entry gates and SBOM verification for encrypted local storage before real mail access, and keep all current gates open until their records exist.
 2. **Core and terminal client.** Extend the existing keyboard-only terminal interface and grow the CLI storage commands. Add fast local search, offline access and instant startup. Extend multilingual, RTL and accessible output. Add screen reader support and improve the existing high-contrast theme.
 3. **Sync design and mail providers.** Write and approve the `sync/` design note before sync code. Add IMAP, SMTP, Gmail and Microsoft 365. Use PKCE OAuth. Add refresh token rotation. Wire the native secret store into the login flow. Real mail access waits for the encryption gate.
 4. **Regional compliance layer.** Design and add controls for GDPR, UK GDPR, the Australian Privacy Act and CCPA. This layer should support regional policy, data residency, retention limits, export, deletion, consent and auditable access. It must not claim legal compliance before implementation, tests and legal review.

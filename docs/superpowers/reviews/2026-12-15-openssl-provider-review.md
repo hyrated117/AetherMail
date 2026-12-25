@@ -238,8 +238,10 @@ toolchain:
 - First vendored builds are slower because OpenSSL and SQLCipher compile from
   source. The Linux release build took 305.238 s on 2 vCPU. Slice 3 must review
   CI and release timeouts and caching.
-- Syft is not an OpenSSL build tool. The clean-tree SPDX check is a slice 3
-  merge gate and is not verified by this review.
+- Syft is not an OpenSSL build tool. The clean-tree SPDX check passed
+  locally with Syft v1.57.2, and the CI `sbom` job passed in run 51068294248.
+  It is now a CI and release merge gate; the release workflow has not run. This
+  review still does not approve the licence or notice decisions.
 
 Native macOS and Windows runs must still confirm these tools are present and
 that the vendored build passes. That is a separate open entry gate.

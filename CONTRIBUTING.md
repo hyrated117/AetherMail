@@ -65,10 +65,10 @@ The full DCO 1.1 text is available at <https://developercertificate.org/>.
 4. Run the local checks before opening a pull request:
 
    ```sh
-   cargo fmt --all --check
-   cargo clippy --workspace --all-targets --locked -- -D warnings
-   cargo test --workspace --all-targets --locked
+   python3 scripts/check-local.py
    ```
+
+   It runs the docs checks, workflow checks and Rust `fmt`, `clippy` and `test` commands from CI. It needs Python 3, Cargo, `actionlint` and `zizmor`. `zizmor` runs online audits by default and needs network access to GitHub. Set `ZIZMOR_OFFLINE=true` to run only offline audits. Install `shellcheck` too so `actionlint` also checks the shell scripts in workflows. It exits with status 1 if any check fails.
 
 5. Do not commit secrets, access tokens, private keys or real mailbox data.
 6. Do not describe a security control as implemented unless code and tests exist. See [docs/security/controls.md](docs/security/controls.md).
@@ -85,6 +85,8 @@ python3 scripts/check-docs-links.py
 ```
 
 It checks every relative Markdown link and heading anchor. It ignores example links inside fenced code blocks and inline code. It prints each error and exits with status 1 if any fail. Fix every error it prints.
+
+When you change a workflow file or the CI and repository settings checklist, run `python3 scripts/check-ci-docs.py` to check that the documented jobs and timeouts match the workflow YAML, and `python3 scripts/check-workflow-policy.py` to check job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks. The CI `docs-links` job runs the documentation checks. The `workflow-lint` job runs the policy check, actionlint and zizmor.
 
 - **Gate wording:** match the gate wording to the source record. Use the [review status index](docs/review-status.md) and the [slice 3 entry-gate closure checklist](docs/superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md). Do not change a gate status or add an approval unless a real review record supports it. Follow the [review outcome recording guide](docs/review-outcome-guide.md) and use the [blank sign-off template](docs/review-outcome-sign-off-template.md).
 - **Unchecked boxes:** confirm a review checklist box stays unchecked until a real review exists. A draft, a request, a comment or a docs fix is not a real review. Do not check any box in a documentation-only change.

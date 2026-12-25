@@ -171,13 +171,22 @@ impl StorageKeyId {
 
     /// Derive the `SecretId` used to store the database key.
     pub fn secret_id(&self) -> SecretId {
-        let mut text = String::with_capacity(51);
+        self.secret_id_with_suffix(".key")
+    }
+
+    /// Derive the `SecretId` used to hold a pending rotation key.
+    pub fn rotation_pending_secret_id(&self) -> SecretId {
+        self.secret_id_with_suffix(".pending-key")
+    }
+
+    fn secret_id_with_suffix(&self, suffix: &str) -> SecretId {
+        let mut text = String::with_capacity(15 + self.0.len() * 2 + suffix.len());
         text.push_str("storage.sqlite.");
         for &byte in &self.0 {
             text.push(hex_char(byte >> 4));
             text.push(hex_char(byte & 0x0f));
         }
-        text.push_str(".key");
+        text.push_str(suffix);
         SecretId::new(text).expect("derived storage key identifier is valid")
     }
 }
@@ -479,6 +488,10 @@ mod tests {
             "storage.sqlite.000102030405060708090a0b0c0d0e0f.key"
         );
         assert_eq!(id.secret_id().as_str().len(), 51);
+        assert_eq!(
+            id.rotation_pending_secret_id().as_str(),
+            "storage.sqlite.000102030405060708090a0b0c0d0e0f.pending-key"
+        );
         assert!(!id.secret_id().as_str().contains(':'));
         assert_eq!(
             SecretId::new(id.secret_id().as_str()).expect("valid derived secret id"),

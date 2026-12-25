@@ -96,7 +96,7 @@ Set `AETHERMAIL_DATA_DIR` to override it. The database file is `aethermail.sqlit
 
 Limitations:
 
-- **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered. The audit log is not encrypted. Do not use real mailbox data yet.
+- **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered unless you have a backup. The CLI can export the database key as a 24-word recovery phrase or a passphrase-encrypted backup file, check a phrase or file against the active key, restore the key from either form, and rotate the key with a verified temp-file swap. Recovery phrases and backup passphrases are read from standard input, not command-line arguments. Rotation needs `--confirm` and warns that old recovery phrases and backup files stop working. Recovery commands work in safe mode because they do not open storage; backup, check, rotation and migration stay blocked. These key commands and confirmed plaintext migration passed Linux tests and native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager CI checks (runs 51017968280 and 51053316458), including process-crash recovery. Release app builds passed on macOS and Windows in run 51053316458. The audit log is not encrypted. Do not use real mailbox data yet.
 - No passwords, OAuth tokens or refresh tokens are stored.
 - The local audit log records storage operations and denials, not message content, subjects, recipients or search queries.
 - Attachments are metadata only: filename, declared content type and size. They are never opened or executed.
@@ -114,17 +114,38 @@ Start with `--safe-mode` if configuration, keybindings or preferences are damage
 - shows an empty state with "Safe mode" and "Storage disabled" in the status bar,
 - never creates or opens the database.
 
+## Key backup, recovery and rotation
+
+```sh
+aethermail storage key backup-phrase
+aethermail storage key backup-file --output key.bin
+aethermail storage key check-phrase
+aethermail storage key check-file --input key.bin
+aethermail storage key recover-phrase
+aethermail storage key recover-file --input key.bin
+aethermail storage key rotate
+aethermail storage key rotate --confirm
+```
+
+Commands that need a recovery phrase or backup passphrase read it from standard input, not command-line arguments. This keeps the secret out of shell history and process lists. When standard input is a terminal, the command prompts on standard error. To pipe the value, for example:
+
+```sh
+printf '%s\n' "$PASSPHRASE" | aethermail storage key backup-file --output key.bin
+```
+
+`rotate` without `--confirm` shows a warning and changes nothing. Rotation replaces the database key, so old recovery phrases and backup files stop working. Make a new backup after rotation. Rotation keeps the old database and a pending credential-store entry until the new key is saved; if it stops, the next run completes or rolls it back. Recovery checks that the recovered key opens the active database before it replaces the credential-store entry; a wrong key fails with `recovered key does not match the active database`. `check-phrase` and `check-file` compare a backup with the active key and change nothing. Invalid check input fails with a fixed error: `recovery phrase is invalid`, `backup file is invalid`, `backup passphrase is invalid` or `backup file operation failed`. Recovery works in safe mode; backup, check, rotation and migration are blocked there. See [docs/storage.md](docs/storage.md).
+
 ## Testing
 
 ```sh
 cargo fmt --all -- --check
-cargo build --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo build --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --all-targets --locked
 cargo test -p aethermail-storage --test performance -- --nocapture
 ```
 
-`cargo test --workspace` runs unit tests, database integration tests, async storage guard tests, session tests, UI snapshot tests and security tests. Tests use temporary databases and need no network or real account.
+`cargo test --workspace --all-targets --locked` runs unit tests, database integration tests, async storage guard tests, session tests, UI snapshot tests and security tests. Tests use temporary databases and need no network or real account.
 
 Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deliberate UI change, review the diff, then run `UPDATE_SNAPSHOTS=1 cargo test -p aethermail-ui --test snapshots` and review the changed files.
 
@@ -147,6 +168,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Components: FolderPane, MessageList, MessageViewer, StatusBar, CommandPalette, HelpOverlay, SearchView and ComposeView.
 - SQLite migrations version 2: accounts, folders, drafts, preferences, attachments metadata and starred flag, with foreign keys, WAL and transactions.
 - SQLCipher page encryption for the database, FTS5 index and sidecars, with a random 256-bit key in the OS credential store and a `storage.key-id` identifier file. Safe mode does not read the key or open storage.
+- Key backup, recovery and rotation through `aethermail storage key` CLI commands: export a 24-word recovery phrase, write or read a passphrase-encrypted backup file, check a phrase or file against the active key, recover in safe mode by checking the key against the active database read-only, and rotate the key with a crash-safe verified temp-file swap after `--confirm`. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including safe-mode file recovery, process-crash rotation recovery and release app builds.
 - Async SQLx repositories behind the core policy and audit guard, with privacy-safe audit details.
 - Demo mode `aethermail --demo` with deterministic fictional data that is never overwritten.
 - SQLite FTS5 search over subject, sender, recipients and body, with literal term handling, bounds, snippets, index triggers and injection resistance.
@@ -155,7 +177,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Safe text rendering for untrusted mail and attachment metadata, with size bounds and scrolling.
 - Localisation keys for the terminal interface in English.
 - TestBackend snapshots and rendering security tests, reducer tests, storage and search integration tests, async guard tests and TUI session tests.
-- Documentation and CI steps for format, lint, build, workspace tests, database integration tests and UI snapshot tests.
+- Documentation and CI steps for format, lint, build and all workspace test targets, including database integration and UI snapshot tests.
 
 **Scaffolded / interface only:**
 
@@ -168,7 +190,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 **Not implemented:**
 
 - Real account login, OAuth/PKCE, token rotation, IMAP, SMTP, mail sync and sending.
-- Automatic plaintext migration, key rotation, key backup or recovery, PGP, attachment sandboxing, plugin loading, AI calls, telemetry, HTML mail or remote images.
+- Automatic plaintext migration, PGP, attachment sandboxing, plugin loading, AI calls, telemetry, HTML mail or remote images.
 - Desktop, mobile or web clients.
 - Full translations and accessibility verification.
 
@@ -216,8 +238,8 @@ Phase 1 delivered the secure foundation. Phase 2 adds the terminal interface, lo
 
 - The application is **not production-ready**.
 - No real email account, network transport, OAuth, token rotation, plugin loader or AI provider exists.
-- Local storage is encrypted and has explicit plaintext migration, but transport encryption, PGP, end-to-end encryption, key backup and key rotation do not exist. Do not store real mail.
-- Terminal UI visual layout and keyboard flows were checked with TestBackend snapshots, session tests and Linux pseudo-terminal runs only. Platform path rules and BackTab/release key handling have unit tests. CI is configured to run formatting, lint, build and tests on macOS and Windows, but those jobs were not run from this workspace, and real terminal runs on macOS and Windows are still needed. See [docs/terminal-ui.md](docs/terminal-ui.md).
+- Local storage is encrypted, has explicit plaintext migration, and has CLI key backup, recovery and rotation verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks, including process-crash recovery and release app builds (run 51053316458). Transport encryption, PGP and end-to-end encryption do not exist. Do not store real mail.
+- Terminal UI visual layout and keyboard flows were checked with TestBackend snapshots, session tests and Linux pseudo-terminal runs only. Platform path rules and BackTab/release key handling have unit tests. CI runs 51017968280 and 51053316458 ran formatting, lint, build and tests on macOS (ARM64 and x86_64) and Windows, and run 51053316458 built the release app on macOS and Windows, but real terminal runs on macOS and Windows are still needed. See [docs/terminal-ui.md](docs/terminal-ui.md).
 - Full RTL layout, accessibility verification and translations beyond English are not implemented.
 - Attachment sandboxing, malware scanning and HTML email rendering are not implemented.
 - The prompt firewall baseline is not a complete injection defence.

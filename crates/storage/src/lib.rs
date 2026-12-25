@@ -26,14 +26,17 @@ mod query;
 
 pub use database::Database;
 pub use error::StorageError;
-pub use lock::STORAGE_LOCK_FILE_NAME;
+pub use lock::{STORAGE_LOCK_FILE_NAME, StorageLock, acquire_exclusive};
 pub use message::{
     MailboxCursor, MailboxPage, MessageRepository, MessageSummary, NewMessage, SearchHit,
     StoredMessage,
 };
 pub use migration::{
-    MigrationCounts, MigrationFolderCount, MigrationOutcome, MigrationPreview, MigrationState,
+    KeyRotationState, MigrationCounts, MigrationFolderCount, MigrationOutcome, MigrationPreview,
+    MigrationState, begin_key_rotation, finish_key_rotation, inspect_key_rotation,
     inspect_migration_state, migrate_plaintext_database, preview_plaintext_migration,
+    rollback_key_rotation, rotate_encrypted_database, verify_encrypted_database,
+    verify_rotated_old_database,
 };
 pub use phase2::{
     DEFAULT_FOLDERS, DEMO_ACCOUNT_ID, DraftRecord, FolderSummary, MessageDetail, SqliteStore,

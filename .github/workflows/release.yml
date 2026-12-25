@@ -11,13 +11,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Build, sign and publish
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
-      contents: write
-      id-token: write
+      contents: write # Needed to create or update the GitHub release
+      id-token: write # Needed for keyless Sigstore signing
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,8 +43,12 @@ jobs:
           path: .
           format: spdx-json
           output-file: dist/aethermail-linux-x86_64.spdx.json
+          syft-version: v1.57.2
           upload-artifact: false
           upload-release-assets: false
+
+      - name: Validate SPDX SBOM
+        run: python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json
 
       - name: Test
         run: cargo test --workspace --all-targets --locked

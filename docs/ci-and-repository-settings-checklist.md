@@ -1,18 +1,103 @@
 # CI and Repository Settings Checklist
 
-Status: **Draft checklist. Every item is not verified. No approval or gate status
-is recorded here.**
+Status: **Draft checklist. Repository settings are not verified. This checklist
+is the source for current workflow jobs, job timeouts and the latest recorded
+run status.**
 
-Date: 2026-12-17
+Date: 2026-12-25
 
 This checklist gathers the pending CI checks and repository settings from
 [docs/security/controls.md](security/controls.md),
 [ROADMAP.md](../ROADMAP.md), [SECURITY.md](../SECURITY.md) and the workflows in
-`.github/workflows/`. No workflow has run yet and no release has been made.
+`.github/workflows/`. Other documents keep their own historical run records.
+Use the workflow sections here for current workflow jobs, timeouts and latest
+run status.
 
 Use GitHub repository settings or a real workflow run to confirm an item.
 Record the date and a link to the evidence. Do not mark an item verified
 without evidence. This checklist approves nothing and changes no gate status.
+
+## Workflow jobs and timeouts
+
+`scripts/check-ci-docs.py` checks this table against the workflow YAML.
+`scripts/check-workflow-policy.py` checks that each job sets a positive
+`timeout-minutes`, each `uses:` reference pins a full 40-character commit SHA,
+and each workflow has a top-level `permissions` block that grants no write
+access. A job may add explicit permissions, including write scopes, when it
+needs them. Update the workflow and this table together.
+
+| Workflow file | Job ID | Timeout |
+| --- | --- | --- |
+| [ci.yml](../.github/workflows/ci.yml) | `rust` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `rust-minimum` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `sbom` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `cross-platform` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `supply-chain` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `audit` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `workflow-lint` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `docs-links` | 15 minutes |
+| [native.yml](../.github/workflows/native.yml) | `platform-tests` | 60 minutes |
+| [codeql.yml](../.github/workflows/codeql.yml) | `analyze` | 30 minutes |
+| [dco.yml](../.github/workflows/dco.yml) | `signoff` | 10 minutes |
+| [release.yml](../.github/workflows/release.yml) | `release` | 60 minutes |
+
+## Workflow run status
+
+Last recorded commit: `aa3aecf`.
+
+| Workflow | Trigger | Latest recorded run | Earlier recorded runs and notes |
+| --- | --- | --- | --- |
+| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51791315440 failed before any job started. | Run 51477969853 on commit `29ece18` also failed before any job started. CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
+| [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51791315439 failed before any job started. | Run 51477969784 on commit `29ece18` also failed before any job started. Native checks passed on macOS ARM64 (`macos-latest`), macOS x86_64 (`macos-15-intel`) and Windows (`windows-latest`) in run 51053316458 before the split. Not verified in the current workflow. |
+| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51791315447 failed before any job started. | Run 51477969772 on commit `29ece18` also failed before any job started. Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning is not enabled for this private repository. The workflow sets `upload: never` and saves the `codeql-rust-sarif` artifact. No passing CodeQL run is recorded. |
+| [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51791315572 failed before any job started. | Run 51477969790 on commit `29ece18` also failed before any job started. DCO run 51071762424 passed on pull request #3 before the timeout was added. |
+| [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | No run is recorded. | No release has been made. |
+
+CI, Native CI, DCO and CodeQL runs fail before any job starts until the account
+block is fixed. The failure is an account billing block, not a workflow error.
+Follow the steps in [Account block recovery](#account-block-recovery).
+
+## Account block recovery
+
+### Fix the billing block
+
+1. Sign in as the repository owner and open **Settings → Billing and plans**.
+2. Add or correct the payment method and clear any billing block on the account.
+3. Open **Budgets and alerts**. This is the new name for the old spending limit
+   setting. Create or edit an Actions budget of **$5** and turn on **Stop usage
+   when budget limit is reached**. Save the budget. A budget without **Stop
+   usage when budget limit is reached** only sends alerts; it does not stop
+   usage.
+4. Confirm Actions billing is no longer blocked before you rerun jobs. The
+   project `GITHUB_TOKEN` cannot read the billing API; it returns
+   `403 Resource not accessible by personal access token`. The owner must make
+   the billing change in GitHub.
+
+### Rerun failed runs
+
+1. Open pull request #3 or the Actions page and find the failed runs for commit
+   `aa3aecf`: CI 51791315440, Native CI 51791315439, DCO 51791315572 and
+   CodeQL 51791315447.
+2. Use **Re-run all jobs** for each run. With a maintainer `gh` login,
+   `gh run rerun <run-id>` does the same. The project `GITHUB_TOKEN` cannot
+   rerun runs; the API returns `403`.
+3. Check that each job starts on a runner. A run that fails before any job
+   starts, with no steps, is still blocked by billing.
+4. Push the branch for new runs with the current workflow files. Native CI runs
+   only when platform paths change, so use its **Run workflow** button if the
+   new commit does not touch those paths.
+
+### Refresh the run status
+
+1. After the reruns and new runs end, update the
+   [workflow run status](#workflow-run-status) section above. Set the last
+   recorded commit, then record the latest run ID and result for each workflow.
+   Keep one row per workflow and do not copy these values into other documents.
+2. If a workflow changed, update the
+   [workflow jobs and timeouts](#workflow-jobs-and-timeouts) table too.
+3. Run `python3 scripts/check-local.py` from the repository root.
+4. Do not mark a repository setting, required check or release gate verified
+   until real GitHub state or a passing run supports it.
 
 ## Repository settings
 
@@ -24,7 +109,7 @@ without evidence. This checklist approves nothing and changes no gate status.
 | Secret scanning | Enable secret scanning for the repository. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Push protection | Enable secret scanning push protection. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Private vulnerability reporting | Enable private vulnerability reporting. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
-| CodeQL code scanning | Confirm code scanning is enabled for the repository. | Not verified | [Security controls](security/controls.md) |
+| CodeQL code scanning | Confirm code scanning is enabled for the repository. | Not verified. GitHub API reports code scanning is not enabled for this private repository. | [Security controls](security/controls.md) |
 | Release tags and environment | Restrict who can create release tags, or require approval for the release environment. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
 
 ## Required checks to configure
@@ -33,34 +118,43 @@ The target from [ROADMAP.md](../ROADMAP.md) is formatting, lint, tests,
 `cargo audit`, `cargo deny` and CodeQL on every pull request. The DCO workflow
 supports the required DCO check named in
 [docs/security/controls.md](security/controls.md). Confirm the exact check
-names that GitHub shows after the first run before you select them as required
-checks.
+names that GitHub shows after the first successful run before you select them
+as required checks. None of the checks below is configured as a required check
+yet.
 
-| Check name in workflow | Workflow and job | What it runs | Status |
-| --- | --- | --- | --- |
-| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and a release build. | Not verified |
-| Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. | Not verified |
-| Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. | Not verified |
-| Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. | Not verified |
-| Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. | Not verified |
-| Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. | Not verified |
-| Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. | Not verified |
-| Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves. | Not verified |
+| Check name in workflow | Workflow and job | What it runs |
+| --- | --- | --- |
+| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and `cargo test --workspace --doc --locked`. |
+| Rust 1.89.0 minimum version | [ci.yml](../.github/workflows/ci.yml), `rust-minimum` job | `cargo test --workspace --all-targets --locked` with Rust 1.89.0. |
+| Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |
+| Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. |
+| Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. |
+| Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. |
+| Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
+| Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
+| Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
+| Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves, `python3 scripts/check-status-docs.py` checks status documents match code features, `python3 scripts/check-slice-3-email-packet.py` checks the slice 3 email packet matches its bundle note, and `python3 scripts/check-ci-docs.py` checks this checklist's documented jobs and timeouts against the workflow YAML. |
 
-## Workflows to run and verify
+### Required-check setup
 
-| Workflow | Trigger | Jobs or checks | Status |
-| --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main` and every pull request. | `rust`, `cross-platform`, `supply-chain`, `audit` and `docs-links`. | Not verified. No run is recorded. |
-| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | `analyze` for Rust. | Not verified. No run is recorded. |
-| [DCO](../.github/workflows/dco.yml) | Every pull request. | `signoff`. | Not verified. No run is recorded. |
-| [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | SBOM, tests, dependency policy, release build, SHA-256 checksums, cosign signing and GitHub release publish. | Not verified. No run is recorded and no release has been made. |
+Configure required checks only after the billing block is fixed and a run has
+passed, so GitHub lists the exact check names. Only a repository owner or
+administrator can change these settings.
+
+1. Open the repository **Settings → Branches** (or **Settings → Rules →
+   Rulesets**) and add a rule for `main`.
+2. Require a pull request before merging and require review from code owners.
+3. Enable **Require status checks to pass before merging**.
+4. Select the checks from the table above after you confirm their exact names
+   in GitHub. For matrix jobs, GitHub shows a separate check for each target;
+   select the exact names GitHub shows.
+5. Confirm on pull request #3 or a test pull request that the required checks
+   appear and block merge until they pass. Record the date and an evidence link
+   in the [Repository settings](#repository-settings) table above, and change
+   only the items you confirmed.
 
 ## Release requirements
 
 Release requirements are tracked in one place only: the
 [pre-release verification checklist](pre-release-verification-checklist.md).
 Every item there is not verified. Do not duplicate those rows here.
-
-No workflow has been verified, no public release exists and no item in this
-checklist approves a gate.

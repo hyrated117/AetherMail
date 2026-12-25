@@ -1,7 +1,10 @@
 # SQLCipher Build Spike Decision Report
 
-Status: Spike run complete on Linux. Stop conditions are open. Do not approve
-slice 3 yet.
+Status: Linux spike complete. Native macOS (ARM64 and x86_64) and Windows
+(x86_64) runs recorded in CI runs 51017968280 and 51053316458, including
+release builds. Clean-tree Syft SBOM check passed locally. The new CI `sbom`
+job passed in run 51068294248. The release workflow now runs the same check but
+has not run. SBOM is not published yet. Do not approve slice 3 yet.
 
 Date: 2026-12-15
 
@@ -10,19 +13,24 @@ Plan: `docs/superpowers/plans/2026-12-15-encrypted-local-storage-slice-1-plan.md
 ## Recommendation
 
 Run more checks before slice 3 starts. The technical spike passed on Linux,
-including Rust 1.89.0, but two plan stop conditions are open and the SBOM check
-is unverified:
+including Rust 1.89.0, but one plan stop condition is open and the release
+SBOM check is unverified:
 
 1. **Licence review:** `sqlcipher-src` declares
    `MIT AND BSD-3-Clause AND blessing AND WTFPL`. The identifiers `blessing`
    and `WTFPL` are outside the identifiers named in plan Step 2. They need
    explicit licence review before `deny.toml`, `NOTICE` and the dependency
    change are approved.
-2. **Native macOS and Windows verification:** native runs were not available
-   in this environment. The plan says to stop and mark the spike unverified
-   when native macOS or Windows results are missing.
-3. **SBOM check:** Syft is not installed here. The SPDX spot check is
-   unverified and must be added to the slice 3 release and CI gate.
+2. **Native macOS and Windows verification:** native CI runs are now recorded
+   for macOS (ARM64 and x86_64) and Windows (x86_64) in runs 51017968280 and
+   51053316458, including OS credential-store key lifecycle checks, key
+   recovery, confirmed plaintext migration, process-crash recovery and release
+   builds. The release SBOM check has not run.
+3. **SBOM check:** A clean-tree Syft v1.57.2 run generated
+   `dist/aethermail-linux-x86_64.spdx.json` with 400 packages. The SPDX
+   validation script passed for `sqlcipher-src` and `openssl-src`. The new CI
+   `sbom` job passed in run 51068294248 (job 157682001737). The release workflow
+   now runs the same check but has not run. No SBOM has been published yet.
 
 The SQLCipher approach itself is viable on Linux. No technical blocker was
 found. No workspace dependency, code or storage file was changed. Only this
@@ -343,25 +351,56 @@ toolchains:
 
 ### 9. Native macOS, Windows and SBOM
 
-- Native macOS and Windows build and test runs were not done. No native
-  runners are available in this environment, `git remote -v` lists no remote,
-  and the GitHub CLI is not installed.
-- `syft` is not installed. No SPDX JSON file was generated.
+- Native macOS run: GitHub Actions run 51017968280, job 157510466987
+  (`macos-latest`, ARM64). Format, lint, build, workspace tests, normal-app
+  build and `scripts/check-os-credential-store-macos.sh` all passed (step 9
+  success). Keychain-backed checks passed for key lifecycle (backup phrase,
+  backup file, check phrase, check file, rotate), stale backups after
+  rotation, key recovery from the phrase and from the backup file in safe
+  mode, process-crash rotation recovery, migration preview, confirmed
+  plaintext migration from the fixed schema version 1 fixture, and
+  process-crash migration recovery. Earlier run 50961513229 recorded the first
+  native lifecycle checks.
+- Native Windows run: GitHub Actions run 51017968280, job 157510467142
+  (`windows-latest`, x86_64). Format, lint, build, workspace tests, normal-app
+  build and `scripts/check-os-credential-store-windows.ps1` all passed (step 10
+  success). Credential Manager-backed checks passed for the same flows.
+- Native x86_64 macOS and release builds: GitHub Actions run 51053316458 on
+  commit `982c0add1f0fdfacf08aa48b8f88e620979aabeb` added a `macos-15-intel`
+  x86_64 job and release app builds on macOS and Windows. Jobs 157630663468
+  (`macos-15-intel`, x86_64), 157630663626 (`macos-latest`, ARM64) and
+  157630663467 (`windows-latest`, x86_64) all passed formatting, lint,
+  workspace build, workspace tests, normal-app build, the platform
+  credential-store check and the release app build (steps 6, 7, 8, 9, 10, 11
+  and 13 on macOS; steps 6, 7, 8, 9, 10, 12 and 14 on Windows). Release builds
+  printed `aethermail 0.1.0`; crash-hook checks stay on debug builds. Release
+  results: macOS ARM64 72 s and 10,619,984 bytes; macOS x86_64 362 s and
+  11,240,904 bytes; Windows x86_64 796.39 s and 10,708,992 bytes.
+- Clean-tree Syft v1.57.2 run passed on 2026-12-22: generated
+  `dist/aethermail-linux-x86_64.spdx.json` (400 packages,
+  870 KiB, SHA-256 `9d4898c637a261c50f7528d60a1ee3d5de64e407ba86c2070d87ba806a8f985e`).
+  `scripts/check-spdx-sbom.py` passed: `sqlcipher-src=420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2`,
+  `openssl-src=300.6.1+3.6.3`. The generated file was removed after the check.
+  The new CI `sbom` job passed in run 51068294248 (job 157682001737) on commit
+  `708ac5ce8d841b06f9719871769079346debab22`: steps 2 to 6 passed and validation
+  printed the same `sqlcipher-src` and `openssl-src` versions. CI and release
+  workflows now run the same generation and validation steps. The release
+  workflow has not run. No SBOM has been published yet.
 
 ## Linux, macOS and Windows matrix
 
 The [slice 3 entry-gate closure checklist](../reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md)
-lists the records and approvals still needed for the open native macOS and
-Windows gate and for every other open entry gate. Use the
-[native macOS and Windows spike runbook](../reviews/2026-12-16-native-macos-windows-spike-runbook.md)
-to prepare the missing native runs.
+lists the records and approvals still needed to close each open slice 3 entry
+gate. Native macOS and Windows runs are recorded in runs 51017968280 and
+51053316458; the closure checklist still records no reviewer sign-off.
 
 | Platform | Build | Spike test | Release build | Status |
 | --- | --- | --- | --- | --- |
 | Linux x86_64 native, Rust 1.100.1 | Pass | Pass | Pass | Verified |
 | Linux x86_64 native, Rust 1.89.0 | Pass | Pass | Not measured | Spike test verified |
-| macOS x86_64 native | Not run | Not run | Not run | Unverified; stop gate open |
-| Windows x86_64 native | Not run | Not run | Not run | Unverified; stop gate open |
+| macOS (GitHub Actions `macos-latest`, ARM64) | Pass | Pass | Pass | Verified — CI run 51053316458, job 157630663626 |
+| Windows x86_64 (GitHub Actions `windows-latest`) | Pass | Pass | Pass | Verified — CI run 51053316458, job 157630663467 |
+| macOS x86_64 native (GitHub Actions `macos-15-intel`) | Pass | Pass | Pass | Verified — CI run 51053316458, job 157630663468 |
 | Linux cross-check to macOS | Failed in OpenSSL build | Not applicable | Not applicable | Not a native result |
 | Linux cross-check to Windows | Failed in OpenSSL setup | Not applicable | Not applicable | Not a native result |
 
@@ -394,6 +433,103 @@ signature does not replace a run.
 - Release binary size:
 - Differences from Linux or failures:
 ```
+
+## Native run records (filled)
+
+### Native run record — macOS (GitHub Actions `macos-latest`, ARM64)
+
+- Run link: https://github.com/hyrated117/AetherMail/actions/runs/51017968280/job/157510466987
+- Baseline commit SHA: 0d428cfca726c18400aa5aef5c23c3e06f535201
+- Runner label: macos-latest (ARM64)
+- OS version: macOS (GitHub-hosted runner)
+- Architecture: arm64
+- UTC date and time: 2026-12-22T09:06:05Z (run start)
+- Rust version: toolchain installed by CI (rustup)
+- Cargo version: CI default
+- C compiler version: CI default
+- Perl version: CI default
+- Spike test result: Pass (workspace tests + extended OS credential store check)
+- Key output lines: step 9 "Check macOS Keychain with the normal build" success; `macOS Keychain check passed with the normal build.`
+- Release build result: Not measured
+- Release build wall time: Not measured
+- Release binary size: Not measured
+- Differences from Linux or failures: None recorded. Earlier run 50961513229 recorded the first lifecycle checks. Native x86_64 macOS was recorded in later CI run 51053316458.
+
+### Native run record — Windows (GitHub Actions `windows-latest`, x86_64)
+
+- Run link: https://github.com/hyrated117/AetherMail/actions/runs/51017968280/job/157510467142
+- Baseline commit SHA: 0d428cfca726c18400aa5aef5c23c3e06f535201
+- Runner label: windows-latest (x86_64)
+- OS version: Windows (GitHub-hosted runner)
+- Architecture: x86_64
+- UTC date and time: 2026-12-22T09:06:05Z (run start)
+- Rust version: toolchain installed by CI (rustup)
+- Cargo version: CI default
+- C compiler version: CI default (MSVC)
+- Perl version: CI default
+- Spike test result: Pass (workspace tests + extended OS credential store check)
+- Key output lines: step 10 "Check Windows Credential Manager with the normal build" success; `Windows Credential Manager check passed with the normal build.`
+- Release build result: Not measured
+- Release build wall time: Not measured
+- Release binary size: Not measured
+- Differences from Linux or failures: None recorded.
+
+### Native run record — macOS x86_64 (GitHub Actions `macos-15-intel`)
+
+- Run link: https://github.com/hyrated117/AetherMail/actions/runs/51053316458/job/157630663468
+- Baseline commit SHA: 982c0add1f0fdfacf08aa48b8f88e620979aabeb
+- Runner label: macos-15-intel (x86_64)
+- OS version: macOS 15.8.3 (build 24H241)
+- Architecture: x86_64
+- UTC date and time: 2026-12-22T12:07:17Z (job start)
+- Rust version: rustc 1.100.1 (20ddd0171 2026-11-25)
+- Cargo version: cargo 1.100.1 (3acc79c0c 2026-11-05)
+- C compiler version: Apple clang version 17.0.0 (clang-1700.0.13.5)
+- Perl version: perl 5, version 44, subversion 0 (v5.44.0) built for darwin-thread-multi-2level
+- Spike test result: Pass (workspace tests + extended OS credential store check)
+- Key output lines: `runner_arch=x86_64`; `macOS Keychain check passed with the normal build.`; `release_build_seconds=362`; `release_binary_bytes=11240904`; `release_binary_sha256=673224c265c1edccfee4bd6d79ad1949a8addc39cb21f8f783c828d6135ac66b`; `aethermail 0.1.0`
+- Release build result: Pass
+- Release build wall time: 362 s
+- Release binary size: 11,240,904 bytes (10.72 MiB)
+- Differences from Linux or failures: None recorded. Format, lint, workspace build and tests, normal-app build, Keychain check and release build all passed (steps 6, 7, 8, 9, 10, 11 and 13 success).
+
+### Native run record — macOS ARM64 release build (GitHub Actions `macos-latest`, CI run 51053316458)
+
+- Run link: https://github.com/hyrated117/AetherMail/actions/runs/51053316458/job/157630663626
+- Baseline commit SHA: 982c0add1f0fdfacf08aa48b8f88e620979aabeb
+- Runner label: macos-latest (ARM64)
+- OS version: macOS 26.7.3 (build 25G342)
+- Architecture: arm64
+- UTC date and time: 2026-12-22T12:07:16Z (job start)
+- Rust version: rustc 1.100.1 (20ddd0171 2026-11-25)
+- Cargo version: cargo 1.100.1 (3acc79c0c 2026-11-05)
+- C compiler version: Apple clang version 21.0.0 (clang-2100.1.1.101)
+- Perl version: perl 5, version 44, subversion 0 (v5.44.0) built for darwin-thread-multi-2level
+- Spike test result: Pass (workspace tests + extended OS credential store check)
+- Key output lines: `runner_arch=arm64`; `macOS Keychain check passed with the normal build.`; `release_build_seconds=72`; `release_binary_bytes=10619984`; `release_binary_sha256=3f5e396126cf18805f93266dd0976916bced6289c347d607d72330057f987c08`; `aethermail 0.1.0`
+- Release build result: Pass
+- Release build wall time: 72 s
+- Release binary size: 10,619,984 bytes (10.13 MiB)
+- Differences from Linux or failures: None recorded. Format, lint, workspace build and tests, normal-app build, Keychain check and release build all passed (steps 6, 7, 8, 9, 10, 11 and 13 success).
+
+### Native run record — Windows x86_64 release build (GitHub Actions `windows-latest`, CI run 51053316458)
+
+- Run link: https://github.com/hyrated117/AetherMail/actions/runs/51053316458/job/157630663467
+- Baseline commit SHA: 982c0add1f0fdfacf08aa48b8f88e620979aabeb
+- Runner label: windows-latest (x86_64)
+- OS version: Microsoft Windows NT 10.0.26100.0
+- Architecture: AMD64 (x86_64)
+- UTC date and time: 2026-12-22T12:07:18Z (job start)
+- Rust version: rustc 1.100.1 (20ddd0171 2026-11-25)
+- Cargo version: cargo 1.100.1 (3acc79c0c 2026-11-05)
+- C compiler version: MSVC (GitHub-hosted runner default; version not printed)
+- Perl version: perl 5, version 42, subversion 0 (v5.42.0) built for MSWin32-x64-multi-thread
+- Spike test result: Pass (workspace tests + extended OS credential store check)
+- Key output lines: `runner_arch=AMD64`; `Windows Credential Manager check passed with the normal build.`; `release_build_seconds=796.3889548`; `release_binary_bytes=10708992`; `release_binary_sha256=494de34721055c2d7bbce34c002b90735c9abf394bb6361ca0aefe28fa6d5c00`; `aethermail 0.1.0`
+- Release build result: Pass
+- Release build wall time: 796.39 s
+- Release binary size: 10,708,992 bytes (10.21 MiB)
+- Differences from Linux or failures: None recorded. Format, lint, workspace build and tests, normal-app build, Credential Manager check and release build all passed (steps 6, 7, 8, 9, 10, 12 and 14 success).
 
 ## Baseline and spike measurements
 
@@ -477,15 +613,20 @@ failure returns a fixed error instead of falling back to files.
 
 ### SBOM
 
-Syft is not available in this environment. No SPDX file was generated and no
-component check was done. Mark this unverified and add a Syft check to the
-slice 3 release and CI gates to confirm SQLCipher and OpenSSL appear.
+Syft v1.57.2 is available for this check. A clean tree with no `target/`
+directory produced `dist/aethermail-linux-x86_64.spdx.json` with 400 packages.
+The SPDX validation script passed for `sqlcipher-src` and `openssl-src`, with
+versions matching `Cargo.lock`. The CI and release workflows now generate and
+validate the same file. The new CI `sbom` job passed in run 51068294248. The
+release workflow has not run, and no SBOM has been published yet.
 
 ## Risks and follow-up gates
 
 - **Build time:** release build time increased by 158.7% (2.59x) on this
   2-vCPU Linux machine. The first vendored build compiles OpenSSL and
-  SQLCipher. Review CI and release timeouts and caching.
+  SQLCipher. Native release builds in run 51053316458 took 72 s on
+  `macos-latest` (ARM64), 362 s on `macos-15-intel` (x86_64) and 796.39 s on
+  `windows-latest` (x86_64). Review CI and release timeouts and caching.
 - **Binary size:** the release binary grew by 120.0% (2.20x) to 9.04 MiB.
   Check release packaging, signing and user download size.
 - **Licence and notices:** resolve `blessing` and `WTFPL` in `sqlcipher-src`,
@@ -495,9 +636,11 @@ slice 3 release and CI gates to confirm SQLCipher and OpenSSL appear.
 - **OpenSSL updates:** `openssl-src 300.6.1+3.6.3` pins OpenSSL 3.6.3.
   Updates need new licence, SBOM and notice checks. OpenSSL builds need a C
   toolchain and platform build tools (Perl, SDK or Visual Studio tools).
-- **Platform support:** native macOS and Windows builds and tests are not
-  verified. Their stop gate blocks slice 3 approval. The current release
-  workflow is Linux-only; add native storage checks for slice 3.
+- **Platform support:** native macOS (ARM64 and x86_64) and Windows x86_64
+  builds, workspace tests, OS credential-store checks and release builds
+  passed in CI runs 51017968280 and 51053316458. The current release workflow
+  is Linux-only; slice 3 still needs the release SBOM check and the other open
+  gates before approval.
 - **Rust 1.89:** the spike test passed on Rust 1.89.0. Release time and size
   were only measured on Rust 1.100.1.
 - **Error logging and temp store:** slice 3 must handle SQLCipher stderr logs,
@@ -507,7 +650,8 @@ slice 3 release and CI gates to confirm SQLCipher and OpenSSL appear.
 ## Cleanup
 
 The scratch workspace tree under `target/sqlcipher-spike/` is removed after
-recording these results. The real workspace keeps only this report as a new
-file. The report is committed locally with a DCO sign-off and is not pushed.
-The design note, `ROADMAP.md`, `README.md` and security controls page still
-describe the store as unencrypted.
+recording these results. The spike added only this report to the real
+workspace. The report is committed with a DCO sign-off and pushed to pull
+request #3; pull request #3 is open and not merged. `ROADMAP.md`, `README.md`
+and the security controls page now describe the SQLCipher-encrypted store,
+explicit plaintext migration and their limits.

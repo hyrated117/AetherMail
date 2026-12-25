@@ -53,6 +53,10 @@ pub enum StorageError {
     MigrationNotCompleted,
     /// Encrypted storage is active, but old plaintext cleanup failed.
     MigrationCleanupFailed,
+    /// Key rotation artifacts exist and rotation recovery is required.
+    RotationRecoveryRequired,
+    /// The new key is active, but old rotation file cleanup failed.
+    RotationCleanupFailed,
 }
 
 impl fmt::Display for StorageError {
@@ -89,6 +93,10 @@ impl fmt::Display for StorageError {
             Self::MigrationCleanupFailed => formatter.write_str(
                 "encrypted storage is active, but plaintext cleanup failed; run migration again",
             ),
+            Self::RotationRecoveryRequired => formatter.write_str("key rotation needs recovery"),
+            Self::RotationCleanupFailed => {
+                formatter.write_str("key rotation is complete, but old database cleanup failed")
+            }
         }
     }
 }
