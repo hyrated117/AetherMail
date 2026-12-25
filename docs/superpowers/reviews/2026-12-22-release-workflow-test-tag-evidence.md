@@ -27,9 +27,9 @@ this record keeps the read-only observations below.
 | Local Git tags (`git tag --list`) | No tags exist in this clone. |
 | Remote | `origin` points to `https://github.com/hyrated117/AetherMail.git`; no push, fetch or tag operation was performed for this record. |
 | GitHub CLI and token | No `gh` executable and no GitHub token are available in this workspace. Read-only evidence below came through a connected GitHub app; no write, tag, push or workflow dispatch was performed. |
-| Release workflow file | [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) triggers on pushes to tags matching `v*` and on manual `workflow_dispatch` with `mode=dry-run` (default) or `mode=release`. It sets a 60-minute release job timeout and concurrency without cancel-in-progress. |
-| Release jobs and steps | The `security-audit` job (15-minute timeout) checks out the repository and runs `cargo audit` through the pinned RustSec `audit-check` action. The `release` job depends on it with `needs: security-audit`. Its steps in order: checkout, Rust toolchain, create `dist/`, generate an SPDX JSON SBOM with Anchore Syft v1.57.2, validate the SPDX SBOM, run `cargo test --workspace --all-targets --locked`, run `cargo deny check`, build the release binary, install cosign, create `dist/SHA256SUMS`, sign artifacts with keyless cosign, then publish a GitHub release with `gh` only from a `v*` tag when the run is a tag push or `mode=release`. |
-| Release assets prepared by the workflow | The build copies `target/release/aethermail` to `dist/aethermail-linux-x86_64`; checksums cover that binary and `dist/aethermail-linux-x86_64.spdx.json`; cosign signs those two files and `dist/SHA256SUMS`. The workflow does not copy `LICENSE`, `NOTICE` or `THIRD_PARTY_NOTICES.md` into `dist/`. |
+| Release workflow file | [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) triggers on pushes to tags matching `v*` and on manual `workflow_dispatch` with `mode=dry-run` (default) or `mode=release`. It sets a 60-minute release job timeout, 15-minute security-audit and publish job timeouts, and concurrency without cancel-in-progress. |
+| Release jobs and steps | The `security-audit` job (15-minute timeout) checks out the repository and runs `cargo audit` through the pinned RustSec `audit-check` action. The `release` job depends on it with `needs: security-audit` and has only `contents: read` and `id-token: write`. Its steps in order: checkout, Rust toolchain, create `dist/`, generate an SPDX JSON SBOM with Anchore Syft v1.57.2, validate the SPDX SBOM, run `cargo test --workspace --all-targets --locked`, run `cargo deny check`, build the release binary, install cosign, create `dist/SHA256SUMS`, sign artifacts with keyless cosign, package the files in `release-artifacts.tar`, and upload that file as a 7-day workflow artifact. The separate `publish` job depends on `release`, has only `contents: write`, runs only from a `v*` tag when the run is a tag push or `mode=release`, downloads and extracts the artifact, and publishes the GitHub release with `gh`. |
+| Release assets prepared by the workflow | The build copies `target/release/aethermail` to `dist/aethermail-linux-x86_64`; checksums cover that binary and `dist/aethermail-linux-x86_64.spdx.json`; cosign signs those two files and `dist/SHA256SUMS`. The `publish` job uploads those files to the GitHub release; `release-artifacts.tar` only passes them between jobs. The workflow does not copy `LICENSE`, `NOTICE` or `THIRD_PARTY_NOTICES.md` into `dist/`. |
 | Release security scan | The prepared workflow has a separate `security-audit` job that runs `cargo audit` through the pinned RustSec `audit-check` action with only `contents: read` and `checks: write`; the `release` job depends on it and runs tests and `cargo deny check`. It has no CodeQL step. `cargo audit` and `cargo deny` scan locked dependencies, not source code or the release binary, and do not replace CodeQL. No Release workflow run exists, so no scan result is recorded. |
 
 ## Read-only GitHub API observations on 2026-12-22
@@ -54,7 +54,7 @@ edit can fix them.
 
 | Check | Observed result |
 | --- | --- |
-| Latest recorded CodeQL run | Run `51575715407` on pull request #3, dated 2026-12-24, did not start. Its check annotation says: “The job was not started because recent account payments have failed or your spending limit needs to be increased.” Job `159405115507` had zero steps and an empty runner name; its log was not available. |
+| Earlier recorded CodeQL run | Run `51575715407` on pull request #3, dated 2026-12-24, did not start. Its check annotation says: “The job was not started because recent account payments have failed or your spending limit needs to be increased.” Job `159405115507` had zero steps and an empty runner name; its log was not available. |
 | Earlier CodeQL run on `main` | Run `50793600288` on `main`, dated 2026-12-21, ran its steps and failed at `Analyze` with: “Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.” |
 | Code scanning alerts API | Returned that code scanning is not enabled for the repository and GitHub Advanced Security must be enabled to use code scanning features. |
 | CodeQL workflow file | [`.github/workflows/codeql.yml`](../../../.github/workflows/codeql.yml) uses pinned `codeql-action` commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` (v4.39.7) with `build-mode: none`, sets `upload: never` and saves a `codeql-rust-sarif` artifact. No passing CodeQL run is recorded; later runs are in the [CI and repository settings checklist](../../ci-and-repository-settings-checklist.md#workflow-run-status). |
@@ -71,10 +71,13 @@ repository.
 
 The separate `security-audit` job has only `contents: read` and `checks:
 write`. It checks out the repository and runs `cargo audit`. The `release` job
-depends on it with `needs: security-audit` and keeps only `contents: write` and
-`id-token: write`, so the build and publish job does not get `checks: write`.
-Both jobs run in dry-run and release runs. No workflow run exists, so no
-release security scan result is recorded.
+depends on it with `needs: security-audit` and has only `contents: read` and
+`id-token: write`, so it does not get `checks: write` or `contents: write`.
+A separate `publish` job depends on `release`, has only `contents: write`, and
+runs only for a `v*` tag push or `mode=release` from a `v*` tag ref. Both
+`security-audit` and `release` run in dry-run and release runs; `publish` is
+skipped in dry-run runs. No workflow run exists, so no release security scan
+result is recorded.
 
 ## What a real test-tag run still needs
 

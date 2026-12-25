@@ -32,7 +32,7 @@ What exists now:
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
 - CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Repository settings still need verification.
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
-- Release workflow prepared with checksums, Sigstore signing, an SPDX JSON SBOM and a separate `cargo audit` security audit job. A manual `dry-run` mode runs checks, SBOM generation and signing without publishing a release; a `v*` tag push still publishes. No release has been made and no dry-run or test-tag run is recorded.
+- Release workflow prepared with checksums, Sigstore signing, an SPDX JSON SBOM, a separate `cargo audit` security audit job and a separate `publish` job for releases only. A manual `dry-run` mode runs checks, SBOM generation and signing without publishing a release; a `v*` tag push still publishes. No release has been made and no dry-run or test-tag run is recorded.
 
 ## Proposed release plan (v0.1–v1.0)
 

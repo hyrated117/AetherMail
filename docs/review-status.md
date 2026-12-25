@@ -54,7 +54,7 @@ answer, decision or approval. No reviewer is named in the records yet.
 | Localisation timing | Open. English localisation code exists for the terminal interface. Translations beyond English, full RTL layout and accessibility verification are not done. | [Localization README](../crates/localization/README.md), [proposed constitution](../CONSTITUTION.md), [roadmap](../ROADMAP.md) |
 | Open-source component decisions | Open. All seven components are undecided. None is closed or paid-only. Review request not published. | [Open-source component decision note](superpowers/reviews/2026-12-17-open-source-component-decisions.md), [open-source review request](superpowers/reviews/2026-12-17-open-source-component-public-review-request.md), [roadmap](../ROADMAP.md), [proposed constitution](../CONSTITUTION.md) |
 | Proposed constitution adoption | Open. Proposed draft, not adopted. Architecture, security, open-source, legal, accessibility, localisation, platform and maintainability reviews are not recorded. | [Proposed constitution](../CONSTITUTION.md), [constitution review checklist](superpowers/reviews/2026-12-17-proposed-constitution-review-checklist.md) |
-| Release checks and repository settings | Open. No release has been made. Workflow jobs, timeouts and recorded run status are in the [CI and repository settings checklist](ci-and-repository-settings-checklist.md#workflow-run-status). The prepared release workflow has a manual `dry-run` mode and a separate `Security audit` job for `cargo audit`; no Release workflow run, security scan result, test tag, signing result or SBOM is evidenced. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md), [release test-tag evidence record](superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md) |
+| Release checks and repository settings | Open. No release has been made. Workflow jobs, timeouts and recorded run status are in the [CI and repository settings checklist](ci-and-repository-settings-checklist.md#workflow-run-status). The prepared release workflow has a manual `dry-run` mode, a separate `Security audit` job for `cargo audit`, and a separate `publish` job with `contents: write` that runs only on release; no Release workflow run, security scan result, test tag, signing result or SBOM is evidenced. Branch protection, required checks, secret scanning, private vulnerability reporting, tag protection and release approvals still need repository settings. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md), [security policy](../SECURITY.md), [CI and repository settings checklist](ci-and-repository-settings-checklist.md), [pre-release verification checklist](pre-release-verification-checklist.md), [release test-tag evidence record](superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md) |
 | Proposed roadmap | Open. Proposed roadmap for v0.1–v1.0. It approves no gate. | [Roadmap](../ROADMAP.md) |
 
 ## Decisions needed and where to record them
@@ -150,13 +150,16 @@ no gate status.
   Required-check configuration and the other workflow checks remain
   unverified.
 - The prepared Release workflow runs `cargo audit` in a separate `Security
-  audit` job with only `contents: read` and `checks: write`; the build and
-  publish job depends on it and runs `cargo deny check`. Both scan locked
-  dependencies and do not replace CodeQL. Read-only checks found a GitHub
-  billing or spending-limit block for Actions and code scanning not enabled for
-  this private repository. The workflow has a manual `dry-run` mode; no Release
-  workflow run, security scan result, test tag, signing result or SBOM is
-  recorded. The [release test-tag evidence record](superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md)
+  audit` job with only `contents: read` and `checks: write`; the build and sign
+  job depends on it, has only `contents: read` and `id-token: write`, and runs
+  `cargo deny check`. A separate `publish` job has only `contents: write` and
+  runs only for a release from a `v*` tag. Both scans check locked dependencies
+  and do not replace CodeQL. The CodeQL workflow sets `upload: never`, so it
+  must change to upload SARIF after code scanning is enabled. Read-only checks
+  found a GitHub billing or spending-limit block for Actions and code scanning
+  not enabled for this private repository. The workflow has a manual `dry-run`
+  mode; no Release workflow run, security scan result, test tag, signing result
+  or SBOM is recorded. The [release test-tag evidence record](superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md)
   records the observed read-only API facts and missing evidence.
 - Every item in the
   [pre-release verification checklist](pre-release-verification-checklist.md)

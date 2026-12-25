@@ -41,6 +41,7 @@ needs them. Update the workflow and this table together.
 | [dco.yml](../.github/workflows/dco.yml) | `signoff` | 10 minutes |
 | [release.yml](../.github/workflows/release.yml) | `security-audit` | 15 minutes |
 | [release.yml](../.github/workflows/release.yml) | `release` | 60 minutes |
+| [release.yml](../.github/workflows/release.yml) | `publish` | 15 minutes |
 
 ## Workflow run status
 
@@ -110,7 +111,7 @@ Follow the steps in [Account block recovery](#account-block-recovery).
 | Secret scanning | Enable secret scanning for the repository. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Push protection | Enable secret scanning push protection. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Private vulnerability reporting | Enable private vulnerability reporting. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
-| CodeQL code scanning | Code scanning is not enabled for this private repository. Enable code scanning, or make the repository public, before requiring CodeQL results. | Not verified. GitHub API reports code scanning is not enabled for this private repository. | [Security controls](security/controls.md) |
+| CodeQL code scanning | Code scanning is not enabled for this private repository. Enable code scanning, or make the repository public, then update the CodeQL workflow to upload SARIF and rerun it before requiring CodeQL results. | Not verified. GitHub API reports code scanning is not enabled for this private repository. | [Security controls](security/controls.md) |
 | Release tags and environment | Restrict who can create release tags, or require approval for the release environment. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
 
 ## Required checks to configure
@@ -126,9 +127,11 @@ yet.
 CodeQL code scanning is not enabled for this private repository. The release
 workflow's security scan is `cargo audit`, run through the pinned RustSec
 `audit-check` action in a separate `Security audit` job with only `contents:
-read` and `checks: write`. The build and publish job depends on it and runs
-`cargo deny check`. Both scan locked dependencies in `Cargo.lock`; they do not
-scan source code or the release binary and do not replace CodeQL.
+read` and `checks: write`. The build and sign job depends on it, has only
+`contents: read` and `id-token: write`, and runs `cargo deny check`. A separate
+`publish` job has only `contents: write` and runs only for a release from a
+`v*` tag. Both scan locked dependencies in `Cargo.lock`; they do not scan
+source code or the release binary and do not replace CodeQL.
 
 | Check name in workflow | Workflow and job | What it runs |
 | --- | --- | --- |
@@ -137,7 +140,7 @@ scan source code or the release binary and do not replace CodeQL.
 | Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |
 | Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. |
 | Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. |
-| Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job; [release.yml](../.github/workflows/release.yml), `security-audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. The Release `security-audit` job has only `contents: read` and `checks: write`, and the `release` job depends on it. |
+| Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job; [release.yml](../.github/workflows/release.yml), `security-audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. The Release `security-audit` job has only `contents: read` and `checks: write`, and the `release` job depends on it. The `publish` job has only `contents: write`. |
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
 | Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
@@ -177,11 +180,13 @@ on the default branch, start a dry-run run with one of these methods:
 
 The `security-audit` job runs `cargo audit`; the `release` job depends on it
 and runs the same checks, SBOM generation, release build, checksum creation and
-keyless cosign signing steps as a release, and skips only the GitHub release
-publish step. It creates no tag, release or release asset. You need repository
-write access to start the workflow. A manual run with `mode=release` publishes
-only when it runs from a `v*` tag ref. A run with `mode=dry-run` never
-publishes. No dry-run or release run is recorded yet.
+keyless cosign signing steps as a release, then uploads the signed files as a
+7-day workflow artifact. The separate `publish` job depends on `release`, has
+only `contents: write`, and runs only for a `v*` tag push or a manual
+`mode=release` run from a `v*` tag ref. It downloads the artifact and publishes
+the GitHub release. A dry-run run skips `publish` and creates no tag, release
+or release asset. You need repository write access to start the workflow. No
+dry-run or release run is recorded yet.
 
 ## Release requirements
 
