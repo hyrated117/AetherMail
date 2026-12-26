@@ -51,17 +51,23 @@ Last recorded commit: `ac6c087`.
 | --- | --- | --- | --- |
 | [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51800586352 on commit `ac6c087` failed before any job started (empty steps, empty runner name). | Run 51791315440 on commit `aa3aecf` failed before any job started. Run 51477969853 on commit `29ece18` also failed before any job started. CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
 | [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51791315439 failed before any job started. | Run 51477969784 on commit `29ece18` also failed before any job started. Native checks passed on macOS ARM64 (`macos-latest`), macOS x86_64 (`macos-15-intel`) and Windows (`windows-latest`) in run 51053316458 before the split. Not verified in the current workflow. |
-| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51800586461 on commit `ac6c087` failed before any job started (job `160142624887`, `Analyze Rust`; empty steps, empty runner name). | Run 51791315447 on commit `aa3aecf` failed before any job started. Run 51477969772 on commit `29ece18` also failed before any job started. Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning is not enabled for this private repository. The workflow now uploads SARIF when code scanning is enabled. No passing CodeQL run is recorded. |
+| [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51869963106 attempt 2 on pull request #5 (commit `40c4ef2`) succeeded: job `160371279580` `Analyze Rust` completed 2026-12-26T00:44:11Z; SARIF uploaded, analysis `2488130984`, 0 results, 27 rules, CodeQL 2.27.7. | Run 51800586461 on commit `ac6c087` failed before any job started (job `160142624887`, `Analyze Rust`; empty steps, empty runner name). Run 51791315447 on commit `aa3aecf` failed before any job started. Run 51477969772 on commit `29ece18` also failed before any job started. Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning was not enabled for the private repository. The repository is now public and the advanced CodeQL workflow uploads SARIF. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51800586393 on commit `ac6c087` failed before any job started (job `160142624700`, `Check commit sign-offs`; empty steps, empty runner name). | Run 51791315572 on commit `aa3aecf` failed before any job started. Run 51477969790 on commit `29ece18` also failed before any job started. DCO run 51071762424 passed on pull request #3 before the timeout was added. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag, or manual `workflow_dispatch` with `mode=dry-run` or `mode=release`. | No run is recorded. | No release has been made. A `dry-run` run never publishes; a manual `mode=release` run publishes only from a `v*` tag ref. |
 
-CI, Native CI, DCO and CodeQL runs fail before any job starts until the account
-block is fixed. The failure is an account billing block, not a workflow error.
-Follow the steps in [Account block recovery](#account-block-recovery).
+CI, Native CI and DCO runs on commit `ac6c087` failed before any job started
+until the account block was fixed. The repository is now public, so the Actions
+billing block no longer applies; CodeQL run 51869963106 succeeded. Follow the
+steps in [Account block recovery](#account-block-recovery) only if a run still
+fails before any job starts.
 
 ## Account block recovery
 
 ### Fix the billing block
+
+The repository is now public, so GitHub Actions minutes are not billed and the
+billing block no longer applies. These steps remain for reference if the
+repository is made private again.
 
 1. Sign in as the repository owner and open **Settings → Billing and plans**.
 2. Add or correct the payment method and clear any billing block on the account.
@@ -108,11 +114,11 @@ Follow the steps in [Account block recovery](#account-block-recovery).
 | --- | --- | --- | --- |
 | Branch protection on `main` | Require pull requests before merge. | Not verified | [Security controls](security/controls.md) |
 | Code owner review | Require review from code owners. | Not verified | [Security controls](security/controls.md) |
-| Required CI and DCO checks | Require the CI and DCO checks listed below on pull requests. Require CodeQL after code scanning is enabled. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
-| Secret scanning | Enable secret scanning for the repository. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
-| Push protection | Enable secret scanning push protection. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
+| Required CI and DCO checks | Require the CI and DCO checks listed below on pull requests. CodeQL is required now that code scanning is enabled. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
+| Secret scanning | Enable secret scanning for the repository. | Enabled (verified via GitHub API). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
+| Push protection | Enable secret scanning push protection. | Enabled (verified via GitHub API). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Private vulnerability reporting | Enable private vulnerability reporting. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
-| CodeQL code scanning | Code scanning is not enabled for this private repository. Enable code scanning, or make the repository public, then rerun the CodeQL workflow before requiring CodeQL results. | Not verified. GitHub API reports code scanning is not enabled for this private repository. | [Security controls](security/controls.md) |
+| CodeQL code scanning | The repository is public and the advanced CodeQL workflow uploads SARIF. Default code scanning setup remains not configured. | Verified: run 51869963106 succeeded with SARIF uploaded (analysis 2488130984, 0 results, 27 rules). | [Security controls](security/controls.md) |
 | Release tags and environment | Restrict who can create release tags, or require approval for the release environment. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
 
 ## Required checks to configure
@@ -125,7 +131,8 @@ names that GitHub shows after the first successful run before you select them
 as required checks. None of the checks below is configured as a required check
 yet.
 
-CodeQL code scanning is not enabled for this private repository. The release
+CodeQL code scanning runs through the advanced workflow on the now-public
+repository (run 51869963106, SARIF uploaded, 0 results). The release
 workflow's security scan is `cargo audit`, run through the pinned RustSec
 `audit-check` action in a separate `Security audit` job with only `contents:
 read` and `checks: write`. The build and sign job depends on it, has only
