@@ -47,12 +47,13 @@ These are the four open questions in the
 - Conflict rules and the ban on silent last-writer-wins.
 - Provider-neutral behaviour and adapter capability declarations.
 - The testing plan, including tests that use only fixed synthetic data before
-  encrypted storage is verified.
+  a real provider adapter or sync implementation is approved.
 
-The hard preconditions in the note also apply. Real mailbox data, accounts,
-OAuth tokens and messages stay blocked until encrypted local storage is
-implemented and verified. The slice 3 entry gates stay open except the design
-amendment gate, which the
+The hard preconditions in the note also apply. Encrypted local storage exists
+and is verified on Linux and native macOS and Windows CI. Real mailbox data,
+accounts, OAuth tokens and messages stay blocked until the open slice 3 entry
+gates close and the slice 3 plan is approved. The slice 3 entry gates stay
+open except the design amendment gate, which the
 [closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md) records
 as closed.
 

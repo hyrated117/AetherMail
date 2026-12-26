@@ -22,9 +22,9 @@ provider while it keeps the existing security boundaries. The design covers
 layer ownership, policy and audit checks, encrypted storage, the offline queue,
 conflict handling, provider-neutral behaviour and tests.
 
-The current architecture freeze has no `sync/` layer. The current store is
-plaintext and does not hold real mail. This note starts no implementation
-slice.
+The current architecture freeze has no `sync/` layer. The current store uses
+SQLCipher encryption with a key in the OS credential store, and it does not
+hold real mail. This note starts no implementation slice.
 
 ## Goals
 
@@ -36,8 +36,8 @@ slice.
 - Keep sync away from keys, tokens, SQLite and network code.
 - Make offline changes durable, ordered and safe to retry.
 - Prevent silent data loss, duplicate sends and silent overwrite of mail.
-- Keep real mailbox data blocked until encrypted local storage is implemented
-  and verified.
+- Keep real mailbox data blocked until the open slice 3 entry gates close and
+  the slice 3 plan is approved.
 - Test the sync rules without real mail, real credentials or real networks.
 
 ## Non-goals
@@ -66,12 +66,14 @@ These conditions stop sync work and real mail use. They are not optional.
 1. **Architecture approval.** No `sync/` folder, crate or code may be added
    until the public design note is approved and the architecture document
    records the new layer.
-2. **Encryption before real mail access.** No real mailbox account, OAuth
-   token or message may be accessed or stored by AetherMail until encrypted
-   local storage is implemented and verified. Slice 3 remains behind its open
-   entry gates and is not approved. Before that gate passes, sync design work
-   and tests use fixed synthetic data only. A plaintext production store must
-   block sync with a fixed error.
+2. **Encryption before real mail access.** Encrypted local storage exists and
+   is verified on Linux and native macOS (ARM64 and x86_64) and Windows
+   (x86_64) CI, including explicit plaintext migration and key backup,
+   recovery and rotation. Slice 3 remains behind its open entry gates and is
+   not approved. Until those gates close and the slice 3 plan is approved, no
+   real mailbox account, OAuth token or message may be accessed or stored.
+   Sync design work and tests use fixed synthetic data only. A plaintext
+   production store must block sync with a fixed error.
 3. **Existing mail gates.** Real providers also need the approved mail and
    identity work, including PKCE OAuth, refresh token rotation and native
    secret-store wiring. This note does not approve that work.
@@ -254,10 +256,12 @@ idempotency rules.
   existing `SecretStore` contract and the `mail/` layer. Sync never reads,
   receives, stores or logs tokens. Tokens are not row data, queue data or
   provider cursor data.
-- The store remains plaintext until slice 3 is implemented and verified.
-  Production sync must refuse to run while the store is plaintext, unreadable
-  or waiting for migration. Fixed synthetic data tests may run only against
-  isolated test stores with mock keys and mock adapters.
+- Encrypted storage exists and is verified on Linux and native macOS and
+  Windows CI. Production sync stays blocked until the open slice 3 entry gates
+  close and the slice 3 plan is approved. Production sync must refuse to run
+  while the store is plaintext, unreadable or waiting for migration. Fixed
+  synthetic data tests may run only against isolated test stores with mock
+  keys and mock adapters.
 - Encryption protects data at rest. It does not protect mail while the app is
   running or against a compromised user session. Do not claim end-to-end
   encryption or that the audit log is encrypted.
@@ -469,12 +473,12 @@ present now.
   bounded summary per run and distinct events for user actions, conflicts and
   uncertain sends. Audit failure after a send reports the real uncertain
   state.
-- **Encryption tests:** after encrypted storage exists, scan database and
-  sidecar files for marker strings in checkpoints, queue entries, tombstones
-  and conflict records. Check that sync writes no plaintext queue, cache, log
-  or temp file. Check that sync gets no key and that a locked or missing key
-  blocks it. Check that a plaintext production store blocks sync. Use mock
-  credential stores and test keys only.
+- **Encryption tests:** scan database and sidecar files for marker strings in
+  checkpoints, queue entries, tombstones and conflict records. Check that sync
+  writes no plaintext queue, cache, log or temp file. Check that sync gets no
+  key and that a locked or missing key blocks it. Check that a plaintext
+  production store blocks sync. Use mock credential stores and test keys
+  only.
 - **Adapter contract tests:** one shared suite for every fake or real adapter.
   Cover capability declarations, page sizes, cursor reset, error mapping, rate
   limits, auth failures, unsupported operations, stable IDs and message
@@ -511,9 +515,9 @@ implementation plan and must pass the open gates that apply to it.
 1. **Architecture and contracts.** After approval, record the `sync/` layer in
    the architecture document. Define provider-neutral data types, adapter
    contracts and fake adapter tests. No real provider and no real mail.
-2. **Encrypted sync state.** After the encrypted storage work is implemented
-   and verified, add encrypted tables, migrations, inventory entries and
-   guarded storage methods. No network yet.
+2. **Encrypted sync state.** Using the existing verified encrypted storage,
+   add encrypted tables, migrations, inventory entries and guarded storage
+   methods. No network yet.
 3. **Read-only sync.** Add planning and guarded fetch with a fake adapter and
    fixed synthetic data. Add cursor and checkpoint tests.
 4. **Offline actions and conflicts.** Add the durable queue, pause and conflict

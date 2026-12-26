@@ -101,17 +101,20 @@ Costs and limits:
 
 ### `storage/`
 
-Current state: Apache-2.0 Rust crate for local SQLite storage, migrations,
-search and account scoping. Encryption is not implemented yet.
+Current state: Apache-2.0 Rust crate for encrypted local SQLite storage with
+SQLCipher, migrations, search, account scoping, explicit plaintext migration
+and CLI key backup, recovery and rotation. The database key is held in the OS
+credential store.
 
 Trade-offs:
 
-- Open storage lets users inspect the data format, audit encryption work and
-  keep control of local data. `core` depends on it, so closing the existing
-  crate would leave the open core unable to build from open source alone.
+- Open storage lets users inspect the data format, audit the encryption
+  implementation and keep control of local data. `core` depends on it, so
+  closing the existing crate would leave the open core unable to build from
+  open source alone.
 - A separate closed storage feature or paid backup service could fund work,
   but it adds an interface boundary and needs a separate security review.
-- Storage is on the path to encrypted mail data. Closed code would make that
+- Storage holds encrypted local mail data. Closed code would make that
   control harder to verify.
 
 Questions:
@@ -120,8 +123,8 @@ Questions:
   local mail data?
 - Can any paid storage feature live in a separate optional component without
   changing the open crate?
-- Does the decision need to wait until the encrypted storage design and its
-  dependency licences are settled?
+- Does the decision need to wait until the open slice 3 licence and notice
+  decisions are settled?
 
 ### `mail/`
 

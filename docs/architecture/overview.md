@@ -16,7 +16,7 @@ A layer existing in this layout does not mean it has code. The exact status of s
 | `crates/ui/` | Terminal-independent, localised view models | Started: localized view models; no Ratatui screen in Phase 1 |
 | `crates/mail/` | IMAP, SMTP, Gmail, Microsoft 365 and OAuth2 | Interface and deterministic fictional mock mailbox only; no network, OAuth or real account access |
 | `crates/ai/` | Provider adapters for local and remote models | Interface and always-disabled provider only; no adapter and AI stays denied by default |
-| `crates/localization/` | Languages, left-to-right and right-to-left layout, accessibility | Started: locale parsing and validation, English messages and fallback, layout direction metadata; no full RTL layout or translations beyond English |
+| `crates/localization/` | Languages, left-to-right and right-to-left layout, accessibility | Started: locale parsing and validation, English messages and fallback, layout direction metadata and initial RTL pane mirroring in the terminal renderer; no full RTL support or translations beyond English |
 | `crates/search/` | Query and indexing layer over local search | Not implemented; the FTS5 index lives in `crates/storage/` for now. |
 | `crates/sdk/` | Capability-scoped interfaces for future clients | Not implemented |
 | `crates/desktop/` | Tauri desktop client | Not started |

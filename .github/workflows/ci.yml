@@ -195,5 +195,14 @@ jobs:
       - name: Check slice 3 email packet matches bundle note
         run: python3 scripts/check-slice-3-email-packet.py
 
+      - name: Check licence packet snapshots and known drift baseline
+        run: python3 scripts/check-licence-packet.py
+
+      - name: Test licence packet baseline guard
+        run: python3 scripts/test-check-licence-packet.py
+
+      - name: Test release verifier
+        run: python3 scripts/test-verify-release.py
+
       - name: Check CI docs match workflow jobs and timeouts
         run: python3 scripts/check-ci-docs.py

@@ -39,6 +39,7 @@ cargo run -p aethermail-app -- --help
 cargo run -p aethermail-app -- status
 cargo run -p aethermail-app -- policy
 cargo run -p aethermail-app -- audit
+cargo run -p aethermail-app -- audit verify
 cargo run -p aethermail-app -- mock-mailbox
 ```
 
@@ -96,9 +97,9 @@ Set `AETHERMAIL_DATA_DIR` to override it. The database file is `aethermail.sqlit
 
 Limitations:
 
-- **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered unless you have a backup. The CLI can export the database key as a 24-word recovery phrase or a passphrase-encrypted backup file, check a phrase or file against the active key, restore the key from either form, and rotate the key with a verified temp-file swap. Recovery phrases and backup passphrases are read from standard input, not command-line arguments. Rotation needs `--confirm` and warns that old recovery phrases and backup files stop working. Recovery commands work in safe mode because they do not open storage; backup, check, rotation and migration stay blocked. These key commands and confirmed plaintext migration passed Linux tests and native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager CI checks (runs 51017968280 and 51053316458), including process-crash recovery. Release app builds passed on macOS and Windows in run 51053316458. The audit log is not encrypted. Do not use real mailbox data yet.
+- **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered unless you have a backup. The CLI can export the database key as a 24-word recovery phrase or a passphrase-encrypted backup file, check a phrase or file against the active key, restore the key from either form, and rotate the key with a verified temp-file swap. Recovery phrases and backup passphrases are read from standard input, not command-line arguments. Rotation needs `--confirm` and warns that old recovery phrases and backup files stop working. Recovery commands work in safe mode because they only open the active database read-only to check the key; backup, check, rotation and migration stay blocked. These key commands and confirmed plaintext migration passed Linux tests and native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager CI checks (runs 51017968280 and 51053316458), including process-crash recovery. Release app builds passed on macOS and Windows in run 51053316458. The audit log is not encrypted. Do not use real mailbox data yet.
 - No passwords, OAuth tokens or refresh tokens are stored.
-- The local audit log records storage operations and denials, not message content, subjects, recipients or search queries.
+- The local audit log uses minimised v2 records for storage operations and denials. New records omit account IDs, folder names, message IDs, message content, subjects, recipients and search queries. The log is plaintext with a hash chain and checkpoint; `aethermail audit verify` checks it.
 - Attachments are metadata only: filename, declared content type and size. They are never opened or executed.
 - Database write and search lists are bounded. There is no real mail sync.
 
@@ -170,7 +171,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - SQLite migrations version 2: accounts, folders, drafts, preferences, attachments metadata and starred flag, with foreign keys, WAL and transactions.
 - SQLCipher page encryption for the database, FTS5 index and sidecars, with a random 256-bit key in the OS credential store and a `storage.key-id` identifier file. Safe mode does not read the key or open storage.
 - Key backup, recovery and rotation through `aethermail storage key` CLI commands: export a 24-word recovery phrase, write or read a passphrase-encrypted backup file, check a phrase or file against the active key, recover in safe mode by checking the key against the active database read-only, and rotate the key with a crash-safe verified temp-file swap after `--confirm`. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including safe-mode file recovery, process-crash rotation recovery and release app builds.
-- Async SQLx repositories behind the core policy and audit guard, with privacy-safe audit details.
+- Async SQLx repositories behind the core policy and audit guard, with minimised audit records.
 - Demo mode `aethermail --demo` with deterministic fictional data that is never overwritten.
 - SQLite FTS5 search over subject, sender, recipients and body, with literal term handling, bounds, snippets, index triggers and injection resistance.
 - Local draft create, edit, save, reopen and discard with confirmation. No sending exists.
@@ -185,7 +186,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - AI crate provider interfaces with an always-disabled provider.
 - Prompt firewall baseline interface; not a complete prompt-injection defence.
 - Attachment policy metadata check only; no sandbox, download or preview.
-- Arabic RTL metadata exists; full RTL layout is not implemented.
+- Arabic RTL metadata exists, and the terminal renderer mirrors the folder and mail pane order for RTL locales. Translations, bidi text handling, overlay mirroring and full RTL layout are not implemented.
 - Two themes exist (`default` and `high-contrast`) and are selected from configuration or stored preferences; there is no theme picker in the TUI. Other theme values fall back to `default`.
 
 **Not implemented:**
@@ -241,7 +242,7 @@ Phase 1 delivered the secure foundation. Phase 2 adds the terminal interface, lo
 - No real email account, network transport, OAuth, token rotation, plugin loader or AI provider exists.
 - Local storage is encrypted, has explicit plaintext migration, and has CLI key backup, recovery and rotation verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks, including process-crash recovery and release app builds (run 51053316458). Transport encryption, PGP and end-to-end encryption do not exist. Do not store real mail.
 - Terminal UI visual layout and keyboard flows were checked with TestBackend snapshots, session tests and Linux pseudo-terminal runs only. Platform path rules and BackTab/release key handling have unit tests. CI runs 51017968280 and 51053316458 ran formatting, lint, build and tests on macOS (ARM64 and x86_64) and Windows, and run 51053316458 built the release app on macOS and Windows, but real terminal runs on macOS and Windows are still needed. See [docs/terminal-ui.md](docs/terminal-ui.md).
-- Full RTL layout, accessibility verification and translations beyond English are not implemented.
+- Full RTL layout, accessibility verification and translations beyond English are not implemented. Initial keyboard-only tests, a high-contrast review and an RTL pane-layout test exist; see [docs/accessibility-and-rtl.md](docs/accessibility-and-rtl.md).
 - Attachment sandboxing, malware scanning and HTML email rendering are not implemented.
 - The prompt firewall baseline is not a complete injection defence.
 - Basic storage latency was measured once on a temporary debug build; it is not a benchmark or guarantee.

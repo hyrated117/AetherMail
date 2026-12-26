@@ -35,13 +35,14 @@ any current gate.
 
 ### Encryption before real mail access
 
-No real mailbox account, token or message may be accessed or stored by
-AetherMail until encrypted local storage is implemented and verified. The
-current SQLite store is plaintext and must not hold real mail. Mail work
-before that point uses fixed test data only.
+Encrypted local storage uses SQLCipher with a key in the OS credential store.
+It is verified on Linux and native macOS and Windows CI. No real mailbox
+account, token or message may be accessed or stored by AetherMail until the
+open slice 3 entry gates close and the slice 3 plan is approved. The store
+must not hold real mail before then. Mail work uses fixed test data only.
 
-Encrypted local storage slice 3 stays behind its other entry gates. This
-document does not approve slice 3, its plan or any of its gates.
+Slice 3 stays behind its open entry gates. This document does not approve
+slice 3, its plan or any of its gates.
 
 ### AI safety gates
 

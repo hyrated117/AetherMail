@@ -24,6 +24,18 @@ CHECKS = (
         [PYTHON, "scripts/check-slice-3-email-packet.py"],
     ),
     (
+        "Licence packet snapshots and known drift baseline",
+        [PYTHON, "scripts/check-licence-packet.py"],
+    ),
+    (
+        "Licence baseline guard tests",
+        [PYTHON, "scripts/test-check-licence-packet.py"],
+    ),
+    (
+        "Release verifier tests",
+        [PYTHON, "scripts/test-verify-release.py"],
+    ),
+    (
         "CI docs match workflow jobs and timeouts",
         [PYTHON, "scripts/check-ci-docs.py"],
     ),

@@ -56,7 +56,7 @@ Result snippets, subjects, senders and all message text pass through the UI safe
 
 ## Privacy
 
-The search query is not written to the audit log, log files or error messages. The core guard audit detail contains only the operation name, account id and result limit. The TUI does not print search text in diagnostics.
+The search query is not written to the audit log, log files or error messages. Core guard audit records for search use only the `storage_read` event with fixed result values and omit the account ID, folder name, query and limit. The TUI does not print search text in diagnostics.
 
 ## Tests
 

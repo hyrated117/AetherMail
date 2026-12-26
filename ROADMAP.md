@@ -180,10 +180,16 @@ runs `python3 scripts/check-workflow-policy.py`, `actionlint` and `zizmor`.
 The `docs-links` job runs
 `python3 scripts/check-docs-links.py` to check relative Markdown links and
 heading anchors, `python3 scripts/check-status-docs.py` to keep this page,
-`SECURITY.md` and the review status index aligned with code features,
-`python3 scripts/check-slice-3-email-packet.py` to check the slice 3 email
-packet matches its bundle note, and `python3 scripts/check-ci-docs.py` to check
-the documented workflow jobs and timeouts against the workflow YAML.
+`SECURITY.md` and the review status index aligned with code features and free
+of stale claims, `python3 scripts/check-slice-3-email-packet.py` to check the
+slice 3 email packet matches its bundle note,
+`python3 scripts/check-licence-packet.py` to check generated Cargo.lock crate
+lists and notice candidates against Cargo.lock, the existing packet
+inventories and the pinned known drift baseline,
+`python3 scripts/test-check-licence-packet.py` and
+`python3 scripts/test-verify-release.py` to test the licence guard and release
+verifier, and `python3 scripts/check-ci-docs.py` to check the documented
+workflow jobs and timeouts against the workflow YAML.
 `.github/workflows/native.yml` runs formatting,
 lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on

@@ -1,0 +1,113 @@
+# Release Rehearsal and Verification
+
+Status: **Manual rehearsal mode is added to the release workflow. No rehearsal
+run, tag push or public release is recorded.** This note approves no gate and
+does not make a release. The [pre-release verification
+checklist](pre-release-verification-checklist.md) stays the source for release
+gates.
+
+## Why a rehearsal
+
+The [release workflow](../.github/workflows/release.yml) builds and signs files
+for a `v*` tag push, then a separate tag-only job can publish them. A first tag
+push would exercise that path for the first time. Use the manual rehearsal path
+before any public tag.
+
+## Run a manual rehearsal
+
+1. In GitHub, open **Actions → Release → Run workflow**.
+2. Select the branch to test and start the workflow. Manual mode has no input.
+3. Wait for the `build` job to finish. The `publish` job is skipped.
+
+Manual mode runs the build, sign and verify steps:
+
+- Generates the SPDX JSON SBOM with Syft and validates it against `Cargo.lock`.
+- Runs the workspace tests and `cargo deny check`.
+- Builds the Linux x86_64 release binary.
+- Creates `SHA256SUMS` for the binary and SBOM.
+- Signs the binary, SBOM and checksum file with keyless Sigstore.
+- Runs `scripts/verify-release.py` to check the checksums, SBOM and every
+  cosign bundle with the workflow identity for the current ref.
+- Uploads the `dist/` files as the Actions artifact
+  `release-artifacts-<run id>-<run attempt>` for 7 days.
+
+Manual mode cannot publish. The workflow uses two jobs with separate
+permissions:
+
+- `build` has `contents: read` and `id-token: write`. It has no write access to
+  repository contents. It runs for manual dispatch and tag pushes.
+- `publish` has `contents: write` and `actions: read`. It runs only when this
+  condition is true:
+
+```yaml
+if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+```
+
+A manual run has the event name `workflow_dispatch`, even if it starts from a
+tag. Therefore GitHub does not start the `publish` job in manual mode. Only a
+push of a `v*` tag can start it. The publish job downloads the uploaded
+artifacts, re-runs the checksum, SBOM and signature checks with the tag
+workflow identity, and then creates or updates the GitHub release.
+
+## Where the rehearsal result stays
+
+The rehearsal files stay in the repository's GitHub Actions artifact storage.
+They are not attached to a release and are not published. Access follows
+repository read access. If the repository becomes public, repository artifacts
+can become visible, so do not treat a rehearsal artifact as a secret. The
+artifact has no real mailbox data or credentials.
+
+## Verify a downloaded release
+
+Use [scripts/verify-release.py](../scripts/verify-release.py) after downloading
+the release files into one directory. Install `cosign` first and put it in
+`PATH`, or pass its path with `--cosign`.
+
+```sh
+python3 scripts/verify-release.py --dir dist --tag v0.1.0
+```
+
+The script:
+
+- Checks that `aethermail-linux-x86_64`,
+  `aethermail-linux-x86_64.spdx.json`, `SHA256SUMS` and all three
+  `.sigstore.json` bundles exist and are regular files.
+- Parses `SHA256SUMS`, rejects unsafe names and verifies every listed SHA-256
+  hash.
+- Checks that the SBOM is SPDX 2.3 JSON with one `sqlcipher-src` entry and one
+  `openssl-src` entry, each with a version.
+- Runs `cosign verify-blob` for each signed file with issuer
+  `https://token.actions.githubusercontent.com` and the exact release workflow
+  identity for the given tag.
+- Prints fixed progress lines and a clear error. It does not print file
+  contents, keys or cosign output.
+
+Help and options:
+
+```sh
+python3 scripts/verify-release.py --help
+```
+
+- `--tag v0.1.0` is required for a normal release verification. It pins the
+  identity to that release tag.
+- `--identity` takes an exact certificate identity instead. For a rehearsal
+  built from `main`, the identity is
+  `https://github.com/hyared117/AetherMail/.github/workflows/release.yml@refs/heads/main`.
+- You must pass `--tag` or `--identity`. The script does not accept any `v*`
+  tag by wildcard.
+- `--repo owner/name` changes the repository used by the tag identity.
+- `--cosign path` selects a specific cosign executable.
+
+The script checks the files in the directory you pass. It does not prove that
+the release code is free of bugs or malware. It makes the supplied checksums,
+SBOM and signatures easy to confirm.
+
+## Verification limits
+
+- The manual rehearsal workflow has not run in this workspace. No GitHub
+  environment is available here to start it.
+- No release exists and no release workflow run is recorded.
+- The release verifier was checked locally with synthetic files and a fake
+  `cosign` command. Its unit tests run in `scripts/test-verify-release.py`.
+  Real keyless verification needs a real signed release or rehearsal artifact
+  and a real `cosign` install.

@@ -29,10 +29,11 @@ seven components remain undecided.
 - A public place for comments and answers is chosen for each request. Record
   the exact URL in the request and in its public review record.
 - The request still names no reviewer and commits no reviewer to take part.
-- The hard preconditions in each request still apply. Real mailbox accounts,
-  tokens and messages stay blocked until encrypted local storage is
-  implemented and verified. Keep all existing gate records and open status
-  unchanged.
+- The hard preconditions in each request still apply. Encrypted local storage
+  exists and is verified on Linux and native macOS and Windows CI. Real
+  mailbox accounts, tokens and messages stay blocked until the open slice 3
+  entry gates close and the slice 3 plan is approved. Keep all existing gate
+  records and open status unchanged.
 - Security reports do not go in the public thread. Send them through the
   private process in [SECURITY.md](../SECURITY.md).
 - No personal data, private mailbox data or secrets are posted.

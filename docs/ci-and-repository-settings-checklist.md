@@ -4,7 +4,7 @@ Status: **Draft checklist. Repository settings are not verified. This checklist
 is the source for current workflow jobs, job timeouts and the latest recorded
 run status.**
 
-Date: 2026-12-25
+Date: 2026-12-26
 
 This checklist gathers the pending CI checks and repository settings from
 [docs/security/controls.md](security/controls.md),
@@ -26,6 +26,13 @@ and each workflow has a top-level `permissions` block that grants no write
 access. A job may add explicit permissions, including write scopes, when it
 needs them. Update the workflow and this table together.
 
+CI, Native CI, CodeQL and DCO set `concurrency` with
+`cancel-in-progress: true`, so a new push to the same pull request or branch
+cancels the older run. Release sets `cancel-in-progress: false` so a real tag
+publish is not cancelled. Release uses two jobs: `build` has `contents: read`
+and `id-token: write`, and the tag-only `publish` job has `contents: write`
+and `actions: read`. Manual rehearsal dispatch cannot start `publish`.
+
 | Workflow file | Job ID | Timeout |
 | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | `rust` | 15 minutes |
@@ -39,7 +46,8 @@ needs them. Update the workflow and this table together.
 | [native.yml](../.github/workflows/native.yml) | `platform-tests` | 60 minutes |
 | [codeql.yml](../.github/workflows/codeql.yml) | `analyze` | 30 minutes |
 | [dco.yml](../.github/workflows/dco.yml) | `signoff` | 10 minutes |
-| [release.yml](../.github/workflows/release.yml) | `release` | 60 minutes |
+| [release.yml](../.github/workflows/release.yml) | `build` | 60 minutes |
+| [release.yml](../.github/workflows/release.yml) | `publish` | 15 minutes |
 
 ## Workflow run status
 
@@ -51,7 +59,7 @@ Last recorded commit: `89495f7`.
 | [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51833532249 on pull request #6 passed all 3 jobs. | Native checks passed in run 51053316458 before the split. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51833532303 on pull request #6 passed. | Run 51074757496 failed at upload because code scanning is not enabled for this private repository. The workflow sets `upload: never` and saves the `codeql-rust-sarif` artifact. Run 51833532303 is the first passing CodeQL run recorded. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51833532329 on pull request #6 passed. | DCO run 51071762424 passed on pull request #3 before the timeout was added. |
-| [Release](../.github/workflows/release.yml) | Push to a `v*` tag. | No run is recorded. | No release has been made. |
+| [Release](../.github/workflows/release.yml) | Push to a `v*` tag (publish path) or manual dispatch (rehearsal only, cannot publish). | No run is recorded. | No release has been made. A manual rehearsal has not run. |
 
 The billing block is fixed. Runs for commit `89495f7` passed on pull request #6; earlier failures came from the billing block, not workflow errors.
 
@@ -133,7 +141,7 @@ yet.
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
 | Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
-| Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves, `python3 scripts/check-status-docs.py` checks status documents match code features, `python3 scripts/check-slice-3-email-packet.py` checks the slice 3 email packet matches its bundle note, and `python3 scripts/check-ci-docs.py` checks this checklist's documented jobs and timeouts against the workflow YAML. |
+| Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks relative links and anchors, `scripts/check-status-docs.py` checks status documents and stale claims, `scripts/check-slice-3-email-packet.py` checks the slice 3 packet, `scripts/check-licence-packet.py` checks generated licence inventories and the pinned drift baseline, `scripts/test-check-licence-packet.py` and `scripts/test-verify-release.py` test the licence guard and release verifier, and `scripts/check-ci-docs.py` checks documented jobs and timeouts against the workflow YAML. |
 
 ### Required-check setup
 
@@ -155,12 +163,15 @@ administrator can change these settings.
 
 ## Maintenance
 
-- Last reviewed: 2026-12-25.
-- Next review: 2027-01-25, or after any workflow or checklist change.
+- Last reviewed: 2026-12-26.
+- Next review: 2027-01-26, or after any workflow or checklist change.
 - Run `python3 scripts/check-local.py` before each commit that changes
   workflows or this checklist.
 - Run `python3 scripts/check-pr-runs.py` to print the run IDs for pull request
   #6. It needs `GITHUB_TOKEN` and does not change anything.
+- Run `python3 scripts/report-ci-minutes.py` to read job wall-clock minutes by
+  workflow and branch, or `python3 scripts/report-ci-minutes.py --run-id <ID>`
+  for one run. It needs `GITHUB_TOKEN` and does not change anything.
 - Configure required checks only after the billing block is fixed and one run
   passes. See [Required-check setup](#required-check-setup).
 
@@ -169,6 +180,32 @@ administrator can change these settings.
 - Native CI is the largest cost. It runs on three operating systems and has a
   60-minute timeout.
 - CI has 9 jobs. The Rust test jobs are the main cost.
+- Cancellation: CI, Native CI, CodeQL and DCO cancel an older run when the same
+  workflow gets a new push on the same branch or pull request. Release does
+  not cancel in progress, to protect the tag publish path.
+- Rust caching: the pinned `setup-rust-toolchain` action caches by default.
+  Native CI and the `cross-platform` job set cache keys to separate the OS or
+  target. Release sets `cache: "false"` because it builds the published
+  artifacts.
+- Measurement: `python3 scripts/report-ci-minutes.py` reports the sum of
+  finished job durations as wall-clock job minutes. This is not billed
+  minutes. The GitHub billing API returns `403 Resource not accessible by
+  personal access token` for the project token, so billed minutes need an
+  owner token with billing access.
+- Before baseline from recorded runs on commit `89495f7`: run `51833532419`
+  (CI, 9 jobs, 12.3 minutes), run `51833532249` (Native CI, 3 jobs, 40.2
+  minutes), run `51833532303` (CodeQL, 1 job, 11.1 minutes) and run
+  `51833532329` (DCO, 1 job, 0.1 minutes). Total: 14 timed jobs, 63.6
+  wall-clock job minutes. Reproduce it with:
+
+  ```sh
+  python3 scripts/report-ci-minutes.py --run-id 51833532419 \
+    --run-id 51833532249 --run-id 51833532303 --run-id 51833532329
+  ```
+
+- After measurement is pending. Run the same command on the new workflow runs
+  after they execute and compare totals. Do not claim a saving before this
+  measurement exists.
 - Keep the GitHub Actions budget at $5 with **Stop usage when budget limit is
   reached**.
 

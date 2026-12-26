@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "lock_packages": 375,
+  "packet_rows": 147,
+  "matched_pairs": 143,
+  "missing_pairs": 232,
+  "stale_pairs": 4,
+  "lock_fingerprint": "0ea14c9fd52ca30918ce20c735afc5dab932bd9929ef80c770c92d9ad90ea602",
+  "missing_fingerprint": "7d18de11d3118dc8402f83cc292830a14adbbf465ed08081cc0cb1aef0cb9d35",
+  "stale_fingerprint": "6eafd2fd390942ac71d8abfa6cc8b309fa97d9c9355f96be74354c170bb8d899"
+}

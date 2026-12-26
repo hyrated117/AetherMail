@@ -101,7 +101,7 @@ All untrusted text is escaped by `aethermail-ui::safe_text` before rendering. C0
 
 ## Localisation
 
-All visible labels, errors, help sections and status messages come from `aethermail-localization` keys. English is the default. Missing keys render as empty text and tests render the screens to show gaps. Arabic RTL metadata exists, but full RTL layout is not implemented. Colour and layout are not yet verified by accessibility experts.
+All visible labels, errors, help sections and status messages come from `aethermail-localization` keys. English is the default. Missing keys render as empty text and tests render the screens to show gaps. Arabic RTL metadata exists, and the terminal renderer mirrors the folder and mail pane order for RTL locales. Translations, bidi text handling, overlay mirroring and full RTL layout are not implemented. Colour and layout are not yet verified by accessibility experts. See [accessibility and RTL work](accessibility-and-rtl.md).
 
 ## Verification
 
@@ -164,4 +164,4 @@ Known limits and unverified areas:
 - A hard kill, terminal window close, or a panic with abort enabled skips the drop guard and can leave the terminal unrestored. Normal exit, handled keys and unwind panics run the guard.
 - Terminals without alternate-screen or ANSI support are not supported.
 - Wide characters and combining marks use Ratatui cell widths; complex grapheme rendering is not specially tested.
-- No mouse support, no RTL layout, no screen reader verification.
+- No mouse support, no full RTL layout, no screen reader verification.

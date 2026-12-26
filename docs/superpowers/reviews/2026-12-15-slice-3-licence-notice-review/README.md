@@ -14,7 +14,8 @@ only.
 
 **Not covered by this packet:** the OpenSSL provider review, native macOS and
 Windows spike runs, and the slice 2 key contract. Those remain separate entry
-gates and are not approved here. Slice 3 encryption is not implemented.
+gates and are not approved here. Slice 3 encryption exists and is verified on
+Linux and native macOS and Windows CI. The slice 3 entry gates stay open.
 
 The [slice 3 entry-gate closure checklist](../2026-12-16-slice-3-entry-gate-closure-checklist.md)
 lists the records and approvals still needed to close all open entry gates.
@@ -45,6 +46,15 @@ lists the records and approvals still needed to close all open entry gates.
 uses `sqlite-wasm-rs 0.7.0` and `sqlcipher-src 421.0.0`. The
 [D1 narrow exception dry run](evidence/d1-narrow-exception-dry-run.md) records
 the same finding. This note records no decision.
+
+**Machine check and pinned drift (2026-12-26):** `python3 scripts/check-licence-packet.py`
+checks the generated snapshots and the pinned known drift in
+[`inventory/known-drift-baseline.json`](inventory/known-drift-baseline.json).
+The pin records 232 `Cargo.lock` packages absent from the packet inventories and
+4 packet versions absent from `Cargo.lock`. `--write` does not update the pin
+and fails when the drift changes. Update the pin only after legal review with
+`python3 scripts/check-licence-packet.py --pin-baseline`. The pin records the
+known gap and approves nothing.
 
 ## Measured package counts
 
@@ -215,7 +225,8 @@ changes in this packet.
 - No code, dependency, lockfile or workflow changes are made.
 - The OpenSSL provider review gate, native macOS/Windows spike runs and slice 2
   key contract gate remain open.
-- This packet makes no statement that slice 3 encryption is implemented.
+- The packet records licence and notice evidence only. It approves no gate and
+  closes none.
 
 ## Approval block
 

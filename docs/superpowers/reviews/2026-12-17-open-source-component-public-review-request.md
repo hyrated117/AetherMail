@@ -74,8 +74,10 @@ remain undecided. The slice 3 entry gates stay open except the design amendment
 gate, which the
 [closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md) records
 as closed. `sync/` is a planning name only, with no folder, crate or code. AI
-stays denied by default. Real mailbox data, accounts, tokens and messages stay
-blocked until encrypted local storage is implemented and verified.
+stays denied by default. Encrypted local storage exists and is verified on
+Linux and native macOS and Windows CI. Real mailbox data, accounts, tokens and
+messages stay blocked until the open slice 3 entry gates close and the slice 3
+plan is approved.
 
 ## Reviewers needed
 

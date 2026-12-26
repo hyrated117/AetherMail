@@ -3,12 +3,16 @@
 Status: **Draft checklist. Every item is not verified. No approval or gate status
 is recorded here.**
 
-Date: 2026-12-17
+Date: 2026-12-26
 
 This checklist covers the release requirements in [ROADMAP.md](../ROADMAP.md)
 and the prepared [release workflow](../.github/workflows/release.yml). The
-workflow has not run and no public release has been made. It triggers on a
-push to any `v*` tag.
+workflow has not run and no public release has been made. It has a `build` job
+for manual rehearsal and tag pushes, and a separate `publish` job that runs
+only on a push to a `v*` tag. A manual dispatch is a rehearsal only and cannot
+start the `publish` job. Use the [release rehearsal and verification
+note](release-rehearsal.md) for manual rehearsal steps and local checks of
+downloaded release files.
 
 Use real workflow output and release evidence to confirm each item. Record the
 date and a link to the evidence. Do not mark an item verified without evidence.
@@ -22,7 +26,7 @@ This checklist approves nothing and changes no gate status.
 | Release notes | The release has notes that describe the release. The workflow uses `gh release create ... --generate-notes`. No release exists. | Not verified | [Roadmap](../ROADMAP.md), [release workflow](../.github/workflows/release.yml) |
 | Notices | A final root `THIRD_PARTY_NOTICES.md` exists with the exact licence texts from recorded decisions. `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md` are attached to release assets and source archives. Notice links are updated and the existing trademark text in `NOTICE` stays. No final notice file exists, the [placement draft](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/notice-drafts/placement.draft.md) is not applied, and the workflow does not copy notice files into `dist/`. | Not verified | [Roadmap](../ROADMAP.md), [release workflow](../.github/workflows/release.yml), [licence and notice packet](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/README.md), [placement draft](superpowers/reviews/2026-12-15-slice-3-licence-notice-review/notice-drafts/placement.draft.md) |
 | Security scan | A security scan result is recorded for the release. The roadmap requires it. The release workflow has test and `cargo deny` steps but no CodeQL or `cargo audit` job. Workflow run status is in the [CI and repository settings checklist](ci-and-repository-settings-checklist.md#workflow-run-status). No security scan result is recorded. | Not verified | [Roadmap](../ROADMAP.md), [release workflow](../.github/workflows/release.yml) |
-| Release approval | A real release approval record exists under [GOVERNANCE.md](../GOVERNANCE.md). Release tag creation is restricted or the release environment needs approval. No release approval is recorded, tag protection and release environment approval still need repository settings, and the release workflow starts on a `v*` tag push. | Not verified | [Roadmap](../ROADMAP.md), [security controls](security/controls.md), [release workflow](../.github/workflows/release.yml) |
+| Release approval | A real release approval record exists under [GOVERNANCE.md](../GOVERNANCE.md). Release tag creation is restricted or the release environment needs approval. No release approval is recorded, tag protection and release environment approval still need repository settings, and the release workflow starts the tag-only `publish` job on a `v*` tag push; manual dispatch cannot start `publish`. | Not verified | [Roadmap](../ROADMAP.md), [security controls](security/controls.md), [release workflow](../.github/workflows/release.yml) |
 | Release workflow run | The full release workflow completed on a real tag. The release assets contain the binary, SBOM, checksums, signatures and notice files. No workflow run is recorded and no release exists. | Not verified | [Roadmap](../ROADMAP.md), [release workflow](../.github/workflows/release.yml) |
 
 No item is verified. This checklist records no approval and changes no gate
