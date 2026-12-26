@@ -55,4 +55,4 @@ These are repository settings, not files:
 - Enable secret scanning and push protection.
 - Enable private vulnerability reporting.
 - Restrict who can create release tags, or require approval for the release environment.
-- Resolve the GitHub billing or spending-limit block for Actions. Then enable code scanning for this private repository, or make the repository public, update the CodeQL workflow to upload SARIF, and rerun CodeQL.
+- Resolve the GitHub billing or spending-limit block for Actions. Then enable code scanning for this private repository, or make the repository public, and rerun CodeQL.

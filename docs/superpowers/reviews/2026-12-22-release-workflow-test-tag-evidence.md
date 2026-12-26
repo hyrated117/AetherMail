@@ -57,7 +57,7 @@ edit can fix them.
 | Earlier recorded CodeQL run | Run `51575715407` on pull request #3, dated 2026-12-24, did not start. Its check annotation says: “The job was not started because recent account payments have failed or your spending limit needs to be increased.” Job `159405115507` had zero steps and an empty runner name; its log was not available. |
 | Earlier CodeQL run on `main` | Run `50793600288` on `main`, dated 2026-12-21, ran its steps and failed at `Analyze` with: “Code scanning is not enabled for this repository. Please enable code scanning in the repository settings.” |
 | Code scanning alerts API | Returned that code scanning is not enabled for the repository and GitHub Advanced Security must be enabled to use code scanning features. |
-| CodeQL workflow file | [`.github/workflows/codeql.yml`](../../../.github/workflows/codeql.yml) uses pinned `codeql-action` commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` (v4.39.7) with `build-mode: none`, uploads SARIF to code scanning when code scanning is enabled, and saves a `codeql-rust-sarif` artifact. No passing CodeQL run is recorded; later runs are in the [CI and repository settings checklist](../../ci-and-repository-settings-checklist.md#workflow-run-status). |
+| CodeQL workflow file | [`.github/workflows/codeql.yml`](../../../.github/workflows/codeql.yml) uses pinned `codeql-action` commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c` (v4.39.7) with `build-mode: none`, and uploads SARIF to code scanning when code scanning is enabled. No passing CodeQL run is recorded; later runs are in the [CI and repository settings checklist](../../ci-and-repository-settings-checklist.md#workflow-run-status). |
 
 ## Pull request #5 run observations on 2026-12-25 (commit `ac6c087`)
 

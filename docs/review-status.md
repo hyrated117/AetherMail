@@ -154,8 +154,8 @@ no gate status.
   job depends on it, has only `contents: read` and `id-token: write`, and runs
   `cargo deny check`. A separate `publish` job has only `contents: write` and
   runs only for a release from a `v*` tag. Both scans check locked dependencies
-  and do not replace CodeQL. The CodeQL workflow sets `upload: never`, so it
-  must change to upload SARIF after code scanning is enabled. Read-only checks
+  and do not replace CodeQL. The CodeQL workflow now uploads SARIF when code scanning is enabled, so it
+  only needs code scanning enabled and a rerun. Read-only checks
   found a GitHub billing or spending-limit block for Actions and code scanning
   not enabled for this private repository. The workflow has a manual `dry-run`
   mode; no Release workflow run, security scan result, test tag, signing result
