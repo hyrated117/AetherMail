@@ -1,10 +1,12 @@
 # CI and Repository Settings Checklist
 
-Status: **Draft checklist. Repository settings are not verified. This checklist
-is the source for current workflow jobs, job timeouts and the latest recorded
-run status.**
+Status: **Draft checklist. Some repository settings are verified via GitHub
+API; workflow runs and release items are still not verified. This checklist is
+the source for current workflow jobs, job timeouts and the latest recorded run
+status.**
 
 Date: 2026-12-25
+Checked: 2026-12-27
 
 This checklist gathers the pending CI checks and repository settings from
 [docs/security/controls.md](security/controls.md),
@@ -112,12 +114,12 @@ repository is made private again.
 
 | Item | What to verify | Status | Source |
 | --- | --- | --- | --- |
-| Branch protection on `main` | Require pull requests before merge. | Not verified | [Security controls](security/controls.md) |
-| Code owner review | Require review from code owners. | Not verified | [Security controls](security/controls.md) |
-| Required CI and DCO checks | Require the CI and DCO checks listed below on pull requests. CodeQL is required now that code scanning is enabled. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
+| Branch protection on `main` | Require pull requests before merge. | Enabled (verified via GitHub API on 2026-12-27): pull requests required, force pushes and branch deletion blocked, stale reviews dismissed. Administrator bypass stays allowed. | [Security controls](security/controls.md) |
+| Code owner review | Require review from code owners. | Enabled (verified via GitHub API on 2026-12-27): review from code owners required, one approving review required. | [Security controls](security/controls.md) |
+| Required CI and DCO checks | Require the CI and DCO checks listed below on pull requests. CodeQL is required now that code scanning is enabled. | Enabled (verified via GitHub API on 2026-12-27): the 11 checks listed below are required on `main`. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
 | Secret scanning | Enable secret scanning for the repository. | Enabled (verified via GitHub API). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Push protection | Enable secret scanning push protection. | Enabled (verified via GitHub API). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
-| Private vulnerability reporting | Enable private vulnerability reporting. | Not verified | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
+| Private vulnerability reporting | Enable private vulnerability reporting. | Enabled (verified via GitHub API on 2026-12-27). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | CodeQL code scanning | The repository is public and the advanced CodeQL workflow uploads SARIF. Default code scanning setup remains not configured. | Verified: run 51869963106 succeeded with SARIF uploaded (analysis 2488130984, 0 results, 27 rules). | [Security controls](security/controls.md) |
 | Release tags and environment | Restrict who can create release tags, or require approval for the release environment. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
 
@@ -128,8 +130,8 @@ The target from [ROADMAP.md](../ROADMAP.md) is formatting, lint, tests,
 supports the required DCO check named in
 [docs/security/controls.md](security/controls.md). Confirm the exact check
 names that GitHub shows after the first successful run before you select them
-as required checks. None of the checks below is configured as a required check
-yet.
+as required checks. The checks below are configured as required checks on
+`main` (verified via GitHub API on 2026-12-27).
 
 CodeQL code scanning runs through the advanced workflow on the now-public
 repository (run 51869963106, SARIF uploaded, 0 results). The release
@@ -145,6 +147,7 @@ source code or the release binary and do not replace CodeQL.
 | --- | --- | --- |
 | Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and `cargo test --workspace --doc --locked`. |
 | Rust 1.89.0 minimum version | [ci.yml](../.github/workflows/ci.yml), `rust-minimum` job | `cargo test --workspace --all-targets --locked` with Rust 1.89.0. |
+| Generate and validate SPDX SBOM | [ci.yml](../.github/workflows/ci.yml), `sbom` job | Syft v1.57.2 generates `dist/aethermail-linux-x86_64.spdx.json` and `python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json` validates it. |
 | Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |
 | Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. |
 | Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.89.0 through the pinned `cargo-deny-action`. |
@@ -156,9 +159,10 @@ source code or the release binary and do not replace CodeQL.
 
 ### Required-check setup
 
-Configure required checks only after the billing block is fixed and a run has
-passed, so GitHub lists the exact check names. Only a repository owner or
-administrator can change these settings.
+These steps are complete for `main`; they remain as a reference for a future
+change. Configure required checks only after the billing block is fixed and a
+run has passed, so GitHub lists the exact check names. Only a repository owner
+or administrator can change these settings.
 
 1. Open the repository **Settings → Branches** (or **Settings → Rules →
    Rulesets**) and add a rule for `main`.
