@@ -12,7 +12,7 @@ AetherMail AI aims to be a trusted, privacy-conscious, accessible and reliable e
 
 Prerequisites:
 
-- Rust stable (edition 2024, minimum Rust 1.89) with `cargo`, `rustfmt` and `clippy`.
+- Rust stable (edition 2024, minimum Rust 1.94) with `cargo`, `rustfmt` and `clippy`.
 - Linux, macOS or Windows.
 - No mail account, credential or network connection is needed.
 
