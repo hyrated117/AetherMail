@@ -57,6 +57,37 @@ repository read access. If the repository becomes public, repository artifacts
 can become visible, so do not treat a rehearsal artifact as a secret. The
 artifact has no real mailbox data or credentials.
 
+## Check readiness before a tag
+
+Run the read-only readiness check before you create a `v*` tag. It needs a
+`GITHUB_TOKEN` that can read Actions runs for the repository.
+
+```sh
+python3 scripts/check-release-readiness.py --tag v0.1.0
+```
+
+The [readiness script](../scripts/check-release-readiness.py):
+
+- Reads `crates/app/Cargo.toml` and resolves `version.workspace` from
+  `Cargo.toml`. The tag must equal `v<version>`.
+- Uses the current `HEAD` commit by default. Pass `--commit <full SHA>` to
+  check another commit.
+- Reads the latest `CI` and `CodeQL` runs for the commit from GitHub Actions.
+- Requires both runs to be complete and successful. It also requires every
+  named job in `CI` and `CodeQL`, including the licence inventory, licence
+  packet guard, SBOM, cargo-deny and audit checks, to be successful.
+- Fails closed when the tag or commit is wrong, the token is missing, a run is
+  missing or unfinished, a required job is missing, or a check did not pass.
+- Prints only the matched version, commit, workflow paths and run IDs. It never
+  creates a tag, pushes, signs or publishes a release.
+
+`--repo owner/name` selects a different repository. The default is
+`GITHUB_REPOSITORY` or `hyrated117/AetherMail`.
+
+The readiness check has not run against GitHub from this workspace. Its tests
+in [scripts/test-check-release-readiness.py](../scripts/test-check-release-readiness.py)
+use synthetic run data.
+
 ## Verify a downloaded release
 
 Use [scripts/verify-release.py](../scripts/verify-release.py) after downloading

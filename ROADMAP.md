@@ -186,14 +186,19 @@ slice 3 email packet matches its bundle note,
 `python3 scripts/check-licence-packet.py` to check generated Cargo.lock crate
 lists and notice candidates against Cargo.lock, the existing packet
 inventories and the pinned known drift baseline,
-`python3 scripts/test-check-licence-packet.py` and
-`python3 scripts/test-verify-release.py` to test the licence guard and release
-verifier, and `python3 scripts/check-ci-docs.py` to check the documented
-workflow jobs and timeouts against the workflow YAML. The `rust` job runs
+`python3 scripts/test-check-licence-packet.py`,
+`python3 scripts/test-verify-release.py` and
+`python3 scripts/test-check-release-readiness.py` to test the licence guard,
+release verifier and pre-tag release readiness check, and
+`python3 scripts/check-ci-docs.py` to check the documented workflow jobs and
+timeouts against the workflow YAML. The `rust` job runs
 `python3 scripts/check-licence-packet-inventories.py` to check the four
 licence packet inventories and all licence files against `Cargo.lock` and the
 cached crate archives. The `docs-links` job runs
 `python3 scripts/test-check-licence-packet-inventories.py` to test that check.
+Run `python3 scripts/check-release-readiness.py --tag v0.1.0` before a release
+tag to check the tag against the app version and the commit against the
+required GitHub Actions checks.
 `.github/workflows/native.yml` runs formatting,
 lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on

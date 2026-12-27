@@ -210,5 +210,8 @@ jobs:
       - name: Test release verifier
         run: python3 scripts/test-verify-release.py
 
+      - name: Test release readiness check
+        run: python3 scripts/test-check-release-readiness.py
+
       - name: Check CI docs match workflow jobs and timeouts
         run: python3 scripts/check-ci-docs.py

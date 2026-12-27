@@ -44,6 +44,10 @@ CHECKS = (
         [PYTHON, "scripts/test-verify-release.py"],
     ),
     (
+        "Release readiness check tests",
+        [PYTHON, "scripts/test-check-release-readiness.py"],
+    ),
+    (
         "CI docs match workflow jobs and timeouts",
         [PYTHON, "scripts/check-ci-docs.py"],
     ),
