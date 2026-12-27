@@ -53,12 +53,13 @@ pub use migration::{
     read_storage_recovery_phrase, read_storage_recovery_phrase_with_secret_store,
     recover_storage_key_from_file, recover_storage_key_from_file_with_secret_store,
     recover_storage_key_from_phrase, recover_storage_key_from_phrase_with_secret_store,
-    rotate_storage_key, rotate_storage_key_with_secret_store,
+    rotate_storage_key, rotate_storage_key_with_secret_store, update_key_backup_time,
+    update_key_backup_time_with_secret_store,
 };
 pub use palette::{PaletteCommand, filtered_commands};
 pub use preferences::{
-    KEY_LAST_VIEW, KEY_LOCALE, KEY_SELECTED_ACCOUNT, KEY_SELECTED_FOLDER, KEY_THEME,
-    UserPreferences,
+    KEY_KEY_BACKUP_AT, KEY_LAST_VIEW, KEY_LOCALE, KEY_SELECTED_ACCOUNT, KEY_SELECTED_FOLDER,
+    KEY_THEME, UserPreferences,
 };
 pub use state::{
     Action, AppError, AppMode, AppState, ComposeField, FOLDERS, FocusedPane, Notification,

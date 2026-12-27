@@ -19,6 +19,8 @@ pub const KEY_THEME: &str = "theme";
 pub const KEY_LAST_VIEW: &str = "last_view";
 /// Last selected local account identifier.
 pub const KEY_SELECTED_ACCOUNT: &str = "selected_account";
+/// Unix timestamp in seconds of the last successful key backup.
+pub const KEY_KEY_BACKUP_AT: &str = "key_backup_at";
 
 const ALLOWED_VIEWS: [&str; 6] = ["inbox", "message", "search", "compose", "palette", "help"];
 const ALLOWED_THEMES: [&str; 2] = ["default", "high-contrast"];
@@ -36,6 +38,8 @@ pub struct UserPreferences {
     pub last_view: String,
     /// Selected local account identifier, or empty when not set.
     pub selected_account: String,
+    /// Unix timestamp in seconds of the last successful key backup.
+    pub last_key_backup_at: Option<u64>,
 }
 
 impl Default for UserPreferences {
@@ -46,6 +50,7 @@ impl Default for UserPreferences {
             theme: "default".to_owned(),
             last_view: "inbox".to_owned(),
             selected_account: String::new(),
+            last_key_backup_at: None,
         }
     }
 }
@@ -102,6 +107,11 @@ impl UserPreferences {
             preferences.selected_account = account.clone();
         }
 
+        preferences.last_key_backup_at = stored
+            .get(KEY_KEY_BACKUP_AT)
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|timestamp| *timestamp > 0);
+
         preferences
     }
 
@@ -116,6 +126,9 @@ impl UserPreferences {
             KEY_SELECTED_ACCOUNT.to_owned(),
             self.selected_account.clone(),
         );
+        if let Some(timestamp) = self.last_key_backup_at {
+            map.insert(KEY_KEY_BACKUP_AT.to_owned(), timestamp.to_string());
+        }
         map
     }
 }
@@ -137,7 +150,7 @@ fn valid_account_id(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{UserPreferences, valid_account_id, valid_locale};
+    use super::{KEY_KEY_BACKUP_AT, UserPreferences, valid_account_id, valid_locale};
     use std::collections::BTreeMap;
 
     #[test]
@@ -148,6 +161,7 @@ mod tests {
         stored.insert("theme".to_owned(), "bad theme!".to_owned());
         stored.insert("last_view".to_owned(), "other".to_owned());
         stored.insert("selected_account".to_owned(), "bad account".to_owned());
+        stored.insert(KEY_KEY_BACKUP_AT.to_owned(), "not a timestamp".to_owned());
 
         let preferences = UserPreferences::from_stored(&stored, false, "en", "default");
         assert_eq!(preferences, UserPreferences::default());
@@ -161,6 +175,7 @@ mod tests {
         stored.insert("theme".to_owned(), "high-contrast".to_owned());
         stored.insert("last_view".to_owned(), "message".to_owned());
         stored.insert("selected_account".to_owned(), "account-1".to_owned());
+        stored.insert(KEY_KEY_BACKUP_AT.to_owned(), "1700000000".to_owned());
 
         assert_eq!(
             UserPreferences::from_stored(&stored, true, "fr", "high-contrast"),
@@ -184,5 +199,19 @@ mod tests {
         stored.insert("selected_account".to_owned(), "account-1".to_owned());
         let preferences = UserPreferences::from_stored(&stored, false, "en", "default");
         assert_eq!(preferences.to_map(), stored);
+
+        stored.insert(KEY_KEY_BACKUP_AT.to_owned(), "1700000000".to_owned());
+        let preferences = UserPreferences::from_stored(&stored, false, "en", "default");
+        assert_eq!(preferences.last_key_backup_at, Some(1_700_000_000));
+        assert_eq!(preferences.to_map(), stored);
+    }
+
+    #[test]
+    fn empty_backup_timestamp_is_treated_as_no_backup() {
+        let mut stored = BTreeMap::new();
+        stored.insert(KEY_KEY_BACKUP_AT.to_owned(), String::new());
+        let preferences = UserPreferences::from_stored(&stored, false, "en", "default");
+        assert_eq!(preferences.last_key_backup_at, None);
+        assert!(!preferences.to_map().contains_key(KEY_KEY_BACKUP_AT));
     }
 }

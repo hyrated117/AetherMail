@@ -334,6 +334,24 @@ impl App {
             .map_err(StorageAccessError::Storage)
     }
 
+    /// Record or clear the last successful key backup timestamp.
+    ///
+    /// The timestamp is non-sensitive metadata stored in the encrypted
+    /// preferences table. Passing `None` clears it after key rotation because
+    /// older backups no longer match the active database key.
+    pub async fn set_key_backup_time_async(
+        &self,
+        backup_at: Option<u64>,
+    ) -> Result<(), StorageAccessError> {
+        let mut preferences = self.load_preferences_async().await?;
+        let value = backup_at.map(|timestamp| timestamp.to_string());
+        preferences.insert(
+            crate::preferences::KEY_KEY_BACKUP_AT.to_owned(),
+            value.unwrap_or_default(),
+        );
+        self.save_preferences_async(&preferences).await
+    }
+
     fn authorize_phase2(
         &self,
         action: AuditAction,

@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use aethermail_security::DatabaseKey;
 use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use zeroize::Zeroizing;
 
 use crate::error::{StorageError, from_io, from_sqlite};
@@ -146,6 +146,90 @@ fn open_encrypted_unlocked(path: &Path, key: &DatabaseKey) -> Result<Database, S
             }
         }
     }
+}
+
+/// Set one preference row on an existing encrypted database without taking
+/// the storage lock.
+///
+/// The caller must hold the shared or exclusive storage lock. This narrow
+/// helper does not create or migrate a database.
+pub fn set_encrypted_preference_unlocked(
+    path: &Path,
+    key: &DatabaseKey,
+    name: &str,
+    value: &str,
+) -> Result<(), StorageError> {
+    let connection = open_preference_connection_unlocked(path, key)?;
+    connection
+        .execute(
+            "INSERT INTO preferences (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+            [name, value],
+        )
+        .map_err(from_sqlite)?;
+    connection
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+        .map_err(from_sqlite)?;
+    close_preference_connection_unlocked(path, connection)
+}
+
+/// Read one preference row on an existing encrypted database without taking
+/// the storage lock.
+///
+/// The caller must hold the shared or exclusive storage lock. This narrow
+/// helper does not create or migrate a database.
+pub fn get_encrypted_preference_unlocked(
+    path: &Path,
+    key: &DatabaseKey,
+    name: &str,
+) -> Result<Option<String>, StorageError> {
+    let connection = open_preference_connection_unlocked(path, key)?;
+    let value = connection
+        .query_row(
+            "SELECT value FROM preferences WHERE key = ?1",
+            [name],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(from_sqlite)?;
+    close_preference_connection_unlocked(path, connection)?;
+    Ok(value)
+}
+
+fn open_preference_connection_unlocked(
+    path: &Path,
+    key: &DatabaseKey,
+) -> Result<Connection, StorageError> {
+    validate_parent(path)?;
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.file_type().is_file() => {
+            return Err(StorageError::InvalidPath);
+        }
+        Ok(_) => {}
+        Err(_) => return Err(StorageError::Unreadable),
+    }
+    restrict_sidecar_permissions(path)?;
+    let connection = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(from_sqlite)?;
+    setup_keyed_connection(&connection, key)?;
+    configure_wal_and_sync(&connection)?;
+    Ok(connection)
+}
+
+fn close_preference_connection_unlocked(
+    path: &Path,
+    connection: Connection,
+) -> Result<(), StorageError> {
+    connection
+        .close()
+        .map_err(|(_, error)| from_sqlite(error))?;
+    restrict_sidecar_permissions(path)?;
+    Ok(())
 }
 
 fn create_new_encrypted(path: &Path, key: &DatabaseKey) -> Result<Database, StorageError> {

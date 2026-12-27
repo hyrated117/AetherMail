@@ -3,6 +3,8 @@
 
 //! Bottom status bar with mode, folder, shortcuts and recovery indicators.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use aethermail_core::{AppMode, AppState, FocusedPane, NotificationKind, StorageStatus};
 use aethermail_localization::Translator;
 use ratatui::Frame;
@@ -42,6 +44,9 @@ pub fn render_status_bar(
         }
         .to_owned(),
     );
+    if let Some(backup) = backup_label(state, translator) {
+        parts.push(backup);
+    }
 
     let shortcut_key = if state.mode == AppMode::Inbox && state.focused_pane == FocusedPane::Folders
     {
@@ -83,4 +88,27 @@ pub fn render_status_bar(
         Paragraph::new(Line::from(Span::styled(content, style))),
         area,
     );
+}
+
+fn backup_label(state: &AppState, translator: &Translator) -> Option<String> {
+    if state.safe_mode || state.storage_status != StorageStatus::Available {
+        return None;
+    }
+    let name = t(translator, "status.backup");
+    let age = match state.last_key_backup_at {
+        None => t(translator, "status.backup_never").to_owned(),
+        Some(timestamp) => {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0);
+            let days = now.saturating_sub(timestamp) / 86_400;
+            if days == 0 {
+                t(translator, "status.backup_today").to_owned()
+            } else {
+                format!("{days}{}", t(translator, "status.backup_days_ago"))
+            }
+        }
+    };
+    Some(format!("{name}: {age}"))
 }

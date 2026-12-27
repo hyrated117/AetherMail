@@ -24,9 +24,11 @@ mod migrations;
 mod phase2;
 mod query;
 
-pub use database::Database;
+pub use database::{
+    Database, get_encrypted_preference_unlocked, set_encrypted_preference_unlocked,
+};
 pub use error::StorageError;
-pub use lock::{STORAGE_LOCK_FILE_NAME, StorageLock, acquire_exclusive};
+pub use lock::{STORAGE_LOCK_FILE_NAME, StorageLock, acquire_exclusive, acquire_shared};
 pub use message::{
     MailboxCursor, MailboxPage, MessageRepository, MessageSummary, NewMessage, SearchHit,
     StoredMessage,

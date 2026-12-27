@@ -249,6 +249,8 @@ pub enum Action {
     Notify(Notification),
     /// Update the local storage status indicator.
     SetStorageStatus(StorageStatus),
+    /// Update the last successful key backup timestamp.
+    SetKeyBackupAt(Option<u64>),
     /// Toggle the read flag on the selected or open message.
     ToggleUnread,
     /// Toggle the star flag on the selected or open message.
@@ -328,6 +330,7 @@ impl fmt::Display for Action {
             Self::SessionLoaded { .. } => "SessionLoaded",
             Self::Notify(_) => "Notify",
             Self::SetStorageStatus(_) => "SetStorageStatus",
+            Self::SetKeyBackupAt(_) => "SetKeyBackupAt",
             Self::ToggleUnread => "ToggleUnread",
             Self::ToggleStar => "ToggleStar",
             Self::RequestDelete => "RequestDelete",
@@ -457,6 +460,8 @@ pub struct AppState {
     pub status: Option<&'static str>,
     /// Local storage status.
     pub storage_status: StorageStatus,
+    /// Unix timestamp in seconds of the last successful key backup.
+    pub last_key_backup_at: Option<u64>,
     /// Whether safe mode is active.
     pub safe_mode: bool,
     /// Offline/local-only indicator.
@@ -506,6 +511,7 @@ impl AppState {
             quit_requested: false,
             status: None,
             storage_status: StorageStatus::Available,
+            last_key_backup_at: None,
             safe_mode: false,
             offline: true,
             account_id: "local".to_owned(),
@@ -1080,6 +1086,9 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
         }
         Action::SetStorageStatus(status) => {
             next.storage_status = status;
+        }
+        Action::SetKeyBackupAt(timestamp) => {
+            next.last_key_backup_at = timestamp;
         }
         Action::ToggleUnread | Action::ToggleStar => {
             if next.mode == AppMode::Inbox && next.current_folder == "Drafts" {

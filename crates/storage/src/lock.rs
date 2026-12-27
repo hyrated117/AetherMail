@@ -21,7 +21,10 @@ pub struct StorageLock {
 }
 
 /// Take a shared lock for a normal storage session.
-pub(crate) fn acquire_shared(data_dir: &Path) -> Result<StorageLock, StorageError> {
+///
+/// Use this when a caller needs to block migration and key rotation while it
+/// reads or writes storage without opening the synchronous [`crate::Database`].
+pub fn acquire_shared(data_dir: &Path) -> Result<StorageLock, StorageError> {
     acquire(data_dir, false)
 }
 

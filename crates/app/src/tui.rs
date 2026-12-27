@@ -198,6 +198,7 @@ impl Session {
             safe_mode,
             storage_available,
         });
+        self.apply(Action::SetKeyBackupAt(preferences.last_key_backup_at));
         if account_resolved {
             self.load_current_folder().await;
         } else if storage_available {
@@ -1119,6 +1120,42 @@ mod tests {
             config: ApplicationConfig::factory(),
         };
         Session::new(started, demo).await
+    }
+
+    #[tokio::test]
+    async fn backup_status_persists_and_survives_preference_saves() {
+        let dir = temp_dir("backup-status");
+        let session = new_session(&dir, false, false).await;
+        assert_eq!(session.state.last_key_backup_at, None);
+        session
+            .app
+            .set_key_backup_time_async(Some(1_700_000_000))
+            .await
+            .expect("record backup time");
+        session.app.close_async().await;
+        drop(session);
+
+        let mut reopened = new_session(&dir, false, false).await;
+        assert_eq!(reopened.state.last_key_backup_at, Some(1_700_000_000));
+        press(&mut reopened, TermKeyCode::Char('g'), KeyModifiers::NONE).await;
+        press(&mut reopened, TermKeyCode::Char('s'), KeyModifiers::NONE).await;
+        reopened.app.close_async().await;
+        drop(reopened);
+
+        let cleared = new_session(&dir, false, false).await;
+        assert_eq!(cleared.state.last_key_backup_at, Some(1_700_000_000));
+        cleared
+            .app
+            .set_key_backup_time_async(None)
+            .await
+            .expect("clear backup time");
+        cleared.app.close_async().await;
+        drop(cleared);
+
+        let closed = new_session(&dir, false, false).await;
+        assert_eq!(closed.state.last_key_backup_at, None);
+        closed.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
     }
 
     async fn press(session: &mut Session, code: TermKeyCode, modifiers: KeyModifiers) {

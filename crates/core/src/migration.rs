@@ -6,6 +6,7 @@
 use std::error::Error;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use aethermail_security::{
     AuditAction, AuditCount, AuditEntry, AuditError, AuditLog, AuditReason, AuditResult,
@@ -339,8 +340,13 @@ pub fn read_storage_recovery_phrase_with_secret_store(
     let slot = open_secret_store_slot(provided_store)
         .map_err(|error| MigrationError::Startup(store_error(error)))?;
     recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+    let storage_lock =
+        aethermail_storage::acquire_shared(&data_dir).map_err(MigrationError::Storage)?;
     let key = resolve_database_key(&data_dir, true, &audit, Some(slot.store()), "backup")?;
-    Ok(recovery_phrase(&key))
+    let phrase = recovery_phrase(&key);
+    record_key_backup_status(&data_dir, &key, &audit, now_unix_seconds());
+    drop(storage_lock);
+    Ok(phrase)
 }
 
 /// Restore a database key from a recovery phrase.
@@ -386,10 +392,186 @@ pub fn backup_storage_key_file_with_secret_store(
     let slot = open_secret_store_slot(provided_store)
         .map_err(|error| MigrationError::Startup(store_error(error)))?;
     recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+    let storage_lock =
+        aethermail_storage::acquire_shared(&data_dir).map_err(MigrationError::Storage)?;
     let key = resolve_database_key(&data_dir, true, &audit, Some(slot.store()), "backup")?;
     export_backup_file(&key, passphrase, path)
         .map_err(|_| MigrationError::Storage(StorageError::IoFailed))?;
+    record_key_backup_status(&data_dir, &key, &audit, now_unix_seconds());
+    drop(storage_lock);
     Ok(())
+}
+
+/// Update only the encrypted backup timestamp preference.
+///
+/// This narrow helper does not start [`crate::App`], open message tables, run
+/// migrations or write `app_started` and `storage_opened` events. It holds the
+/// shared storage lock while it checks the database and updates the
+/// preference, so it cannot race a migration or key rotation. It checks the
+/// policy, writes a storage write audit event, and uses the active database
+/// key. Passing `None` clears the timestamp after key rotation.
+pub fn update_key_backup_time(
+    config: AppConfig,
+    policy: PolicyEngine,
+    backup_at: Option<u64>,
+) -> Result<(), MigrationError> {
+    run_update_key_backup_time(config, policy, backup_at, None)
+}
+
+/// Update only the encrypted backup timestamp preference with an injected
+/// secret store. Tests use an in-memory store.
+pub fn update_key_backup_time_with_secret_store(
+    config: AppConfig,
+    policy: PolicyEngine,
+    backup_at: Option<u64>,
+    secret_store: &dyn SecretStore,
+) -> Result<(), MigrationError> {
+    run_update_key_backup_time(config, policy, backup_at, Some(secret_store))
+}
+
+fn run_update_key_backup_time(
+    config: AppConfig,
+    policy: PolicyEngine,
+    backup_at: Option<u64>,
+    provided_store: Option<&dyn SecretStore>,
+) -> Result<(), MigrationError> {
+    let (data_dir, mode) = prepare_context(&config, &policy)?;
+    let audit =
+        AuditLog::open_for_mode(&data_dir, mode == RuntimeMode::Safe).map_err(audit_error)?;
+    if policy.check(Capability::MailSync) == Decision::Deny {
+        let reason = if mode == RuntimeMode::Safe {
+            AuditReason::SafeMode
+        } else {
+            AuditReason::PolicyDenied
+        };
+        audit
+            .append(AuditEntry::denied(AuditAction::StorageDenied, reason))
+            .map_err(audit_error)?;
+        return Err(MigrationError::Denied {
+            operation: "backup_status",
+            capability: Capability::MailSync,
+        });
+    }
+
+    let database_path = data_dir.join(DATABASE_FILE_NAME);
+    let slot = open_secret_store_slot(provided_store)
+        .map_err(|error| MigrationError::Startup(store_error(error)))?;
+    recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+
+    let storage_lock =
+        aethermail_storage::acquire_shared(&data_dir).map_err(MigrationError::Storage)?;
+    let state = inspect_migration_state(&database_path).map_err(MigrationError::Storage)?;
+    match state {
+        MigrationState::Encrypted => {}
+        MigrationState::Plaintext => {
+            return Err(MigrationError::Startup(StartupError::PlaintextStore));
+        }
+        MigrationState::Missing => {
+            return Err(MigrationError::Storage(StorageError::Unreadable));
+        }
+        _ => return Err(MigrationError::Startup(StartupError::MigrationIncomplete)),
+    }
+    let key = resolve_database_key(&data_dir, true, &audit, Some(slot.store()), "preferences")?;
+    let update = write_key_backup_time(&database_path, &key, &audit, backup_at);
+    let _ = audit.checkpoint();
+    drop(storage_lock);
+    update
+}
+
+/// Write or clear the backup timestamp in encrypted preferences.
+///
+/// The caller must hold the storage lock. This narrow helper only updates one
+/// preference row with the active database key. It does not start
+/// [`crate::App`], open message tables or run migrations.
+fn write_key_backup_time(
+    database_path: &Path,
+    key: &DatabaseKey,
+    audit: &AuditLog,
+    backup_at: Option<u64>,
+) -> Result<(), MigrationError> {
+    let value = backup_at
+        .map(|timestamp| timestamp.to_string())
+        .unwrap_or_default();
+    match aethermail_storage::set_encrypted_preference_unlocked(
+        database_path,
+        key,
+        crate::preferences::KEY_KEY_BACKUP_AT,
+        &value,
+    ) {
+        Ok(()) => {
+            audit
+                .append(AuditEntry::ok(AuditAction::StorageWrite))
+                .map_err(audit_error)?;
+            Ok(())
+        }
+        Err(error) => {
+            let _ = audit.append(AuditEntry::failed(
+                AuditAction::StorageWrite,
+                migration_audit_reason(error),
+            ));
+            Err(MigrationError::Storage(error))
+        }
+    }
+}
+
+/// Record the backup timestamp after a key backup. A metadata failure must not
+/// hide a completed backup. The failure does not stop the command, and it
+/// records a failed audit event when the database write fails.
+pub(crate) fn record_key_backup_status(
+    data_dir: &Path,
+    key: &DatabaseKey,
+    audit: &AuditLog,
+    backup_at: u64,
+) {
+    let database_path = data_dir.join(DATABASE_FILE_NAME);
+    let _ = write_key_backup_time(&database_path, key, audit, Some(backup_at));
+    let _ = audit.checkpoint();
+}
+
+/// Result of clearing the backup timestamp after a key rotation or recovery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClearBackupStatus {
+    /// The timestamp is now empty.
+    Cleared,
+    /// The write failed, but no backup timestamp was stored.
+    FailedWithoutTimestamp,
+    /// The write failed and an old backup timestamp still exists.
+    FailedTimestampRemains,
+}
+
+/// Clear the backup timestamp after a key rotation or rotation recovery.
+///
+/// A failed clear with no stored timestamp is a harmless metadata failure. If
+/// an old timestamp remains or its state cannot be read, the caller must keep
+/// recovery pending so the app does not open with a stale backup status.
+pub(crate) fn clear_key_backup_status(
+    data_dir: &Path,
+    key: &DatabaseKey,
+    audit: &AuditLog,
+) -> ClearBackupStatus {
+    let database_path = data_dir.join(DATABASE_FILE_NAME);
+    let existing = aethermail_storage::get_encrypted_preference_unlocked(
+        &database_path,
+        key,
+        crate::preferences::KEY_KEY_BACKUP_AT,
+    );
+    let write_result = write_key_backup_time(&database_path, key, audit, None);
+    let _ = audit.checkpoint();
+    match write_result {
+        Ok(()) => ClearBackupStatus::Cleared,
+        Err(_) => match existing {
+            Ok(Some(value)) if !value.is_empty() => ClearBackupStatus::FailedTimestampRemains,
+            Ok(_) => ClearBackupStatus::FailedWithoutTimestamp,
+            Err(_) => ClearBackupStatus::FailedTimestampRemains,
+        },
+    }
+}
+
+fn now_unix_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
 }
 
 /// Restore a database key from a passphrase-encrypted backup file.
@@ -625,6 +807,18 @@ pub fn rotate_storage_key_with_secret_store(
         return Err(MigrationError::Startup(store_error(error)));
     }
 
+    // The active key is saved, so old backups no longer match. Clear the
+    // timestamp before cleanup. If an existing timestamp cannot be cleared,
+    // keep rotation recovery pending so the next run retries before the app
+    // can open with a stale backup status.
+    if clear_key_backup_status(&data_dir, &new_key, &audit)
+        == ClearBackupStatus::FailedTimestampRemains
+    {
+        record_rotation_failure(&audit, AuditReason::RotationRecoveryRequired);
+        return Err(MigrationError::Storage(
+            StorageError::RotationRecoveryRequired,
+        ));
+    }
     if let Err(error) = finish_key_rotation(&database_path) {
         record_rotation_failure(&audit, migration_audit_reason(error));
         return Err(MigrationError::Storage(error));
@@ -767,6 +961,80 @@ mod tests {
             safe_mode: false,
             data_dir: Some(dir.path().to_path_buf()),
         }
+    }
+
+    fn block_preference_writes(path: &Path, key: &DatabaseKey) {
+        // Block row changes only. Rotation still needs to count preferences.
+        let encoded = key.encode();
+        let literal = format!("x'{}'", encoded.expose().trim_start_matches("v1:"));
+        let connection = rusqlite::Connection::open(path).expect("open raw encrypted database");
+        connection
+            .pragma_update(None, "cipher_log_level", "NONE")
+            .expect("disable cipher logs");
+        connection
+            .key(Some("main"), literal.as_bytes(), false)
+            .expect("set raw key");
+        connection
+            .execute_batch(
+                "CREATE TRIGGER block_preferences_insert BEFORE INSERT ON preferences
+                 BEGIN SELECT RAISE(FAIL, 'blocked'); END;
+                 CREATE TRIGGER block_preferences_update BEFORE UPDATE ON preferences
+                 BEGIN SELECT RAISE(FAIL, 'blocked'); END;",
+            )
+            .expect("block preference writes");
+    }
+
+    fn unblock_preference_writes(path: &Path, key: &DatabaseKey) {
+        let encoded = key.encode();
+        let literal = format!("x'{}'", encoded.expose().trim_start_matches("v1:"));
+        let connection = rusqlite::Connection::open(path).expect("open raw encrypted database");
+        connection
+            .pragma_update(None, "cipher_log_level", "NONE")
+            .expect("disable cipher logs");
+        connection
+            .key(Some("main"), literal.as_bytes(), false)
+            .expect("set raw key");
+        connection
+            .execute_batch(
+                "DROP TRIGGER block_preferences_insert;
+                 DROP TRIGGER block_preferences_update;",
+            )
+            .expect("unblock preference writes");
+        connection.close().expect("close raw encrypted database");
+    }
+
+    fn audit_events(path: &Path) -> Vec<serde_json::Value> {
+        fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("audit JSON"))
+            .collect()
+    }
+
+    fn assert_one_storage_write(audit_path: &Path, before: usize, result: &str) {
+        let events = audit_events(audit_path);
+        let new_events = &events[before..];
+        let writes: Vec<_> = new_events
+            .iter()
+            .filter(|event| event["event"] == "storage_write")
+            .collect();
+        assert_eq!(writes.len(), 1, "expected one storage_write event");
+        assert_eq!(writes[0]["result"], result);
+    }
+
+    fn assert_one_ok_storage_write(audit_path: &Path, before: usize) {
+        assert_one_storage_write(audit_path, before, "ok");
+    }
+
+    fn assert_one_failed_storage_write(audit_path: &Path, before: usize) {
+        assert_one_storage_write(audit_path, before, "failed");
+    }
+
+    fn assert_only_storage_write(audit_path: &Path, before: usize, result: &str) {
+        let events = audit_events(audit_path);
+        assert_eq!(events.len(), before + 1, "expected one new audit event");
+        assert_eq!(events[before]["event"], "storage_write");
+        assert_eq!(events[before]["result"], result);
     }
 
     fn contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -1147,6 +1415,942 @@ mod tests {
             .expect("get")
             .expect("key");
         assert_eq!(original, restored);
+    }
+
+    #[tokio::test]
+    async fn backup_time_update_uses_only_preferences() {
+        use super::{
+            migrate_plaintext_storage_with_secret_store, update_key_backup_time_with_secret_store,
+        };
+        use crate::{App, KEY_KEY_BACKUP_AT, UserPreferences};
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("backup-time");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        create_plaintext_fixture(&dir.path().join("aethermail.sqlite"));
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+        update_key_backup_time_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(1_700_000_000),
+            &store,
+        )
+        .expect("record backup time");
+        assert_only_storage_write(&audit_path, before, "ok");
+
+        let exclusive = aethermail_storage::acquire_exclusive(dir.path()).expect("exclusive lock");
+        let refused = update_key_backup_time_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(1_700_000_001),
+            &store,
+        )
+        .expect_err("exclusive lock blocks backup status update");
+        assert!(matches!(
+            refused,
+            MigrationError::Storage(aethermail_storage::StorageError::InUse)
+        ));
+        drop(exclusive);
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store).expect("open app");
+        let preferences = app
+            .load_preferences_async()
+            .await
+            .expect("load preferences");
+        assert_eq!(
+            preferences.get(KEY_KEY_BACKUP_AT).map(String::as_str),
+            Some("1700000000")
+        );
+        app.close_async().await;
+
+        let before = audit_events(&audit_path).len();
+        update_key_backup_time_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            None,
+            &store,
+        )
+        .expect("clear backup time");
+        assert_only_storage_write(&audit_path, before, "ok");
+        let app = App::start_with_secret_store(standard_config(&dir), &store).expect("open app");
+        let preferences = app
+            .load_preferences_async()
+            .await
+            .expect("load preferences");
+        let parsed = UserPreferences::from_stored(&preferences, false, "en", "default");
+        assert_eq!(parsed.last_key_backup_at, None);
+        app.close_async().await;
+    }
+
+    #[test]
+    fn backup_time_update_recovers_pending_rotation_secret() {
+        use super::{
+            migrate_plaintext_storage_with_secret_store, update_key_backup_time_with_secret_store,
+        };
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("backup-time-pending-rotation");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        create_plaintext_fixture(&dir.path().join("aethermail.sqlite"));
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let pending_id = key_id.rotation_pending_secret_id();
+        let active = store
+            .get(&key_id.secret_id())
+            .expect("read active key")
+            .expect("active key");
+        store
+            .set(&pending_id, &active)
+            .expect("write pending rotation key");
+
+        update_key_backup_time_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(1_700_000_002),
+            &store,
+        )
+        .expect("update backup time");
+
+        assert!(
+            store
+                .get(&pending_id)
+                .expect("read pending rotation key")
+                .is_none()
+        );
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("\"reason\":\"completed\""));
+    }
+
+    #[tokio::test]
+    async fn backup_commands_record_timestamp_and_rotation_clears_it() {
+        use super::{
+            backup_storage_key_file_with_secret_store, migrate_plaintext_storage_with_secret_store,
+            now_unix_seconds, read_storage_recovery_phrase_with_secret_store,
+            rotate_storage_key_with_secret_store,
+        };
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::{StorageError, acquire_exclusive, acquire_shared};
+
+        let dir = TestDir::new("command-backup-time");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let old_key =
+            DatabaseKey::decode(&store.get(&key_id.secret_id()).expect("get").expect("key"))
+                .expect("decode key");
+        let audit_path = dir.path().join("audit.jsonl");
+
+        let exclusive = acquire_exclusive(dir.path()).expect("exclusive lock");
+        let refused = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect_err("exclusive lock blocks phrase backup");
+        assert!(matches!(
+            refused,
+            MigrationError::Storage(StorageError::InUse)
+        ));
+        let refused = backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &dir.path().join("blocked-backup.bin"),
+            Some(&store),
+        )
+        .expect_err("exclusive lock blocks file backup");
+        assert!(matches!(
+            refused,
+            MigrationError::Storage(StorageError::InUse)
+        ));
+        drop(exclusive);
+
+        let before = audit_events(&audit_path).len();
+        let earliest = now_unix_seconds();
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("read phrase");
+        let latest = now_unix_seconds();
+        assert_eq!(phrase.split_whitespace().count(), 24);
+        let timestamp: u64 = stored_backup_time_with_key(&path, &old_key)
+            .await
+            .expect("phrase backup records a timestamp")
+            .parse()
+            .expect("backup timestamp is numeric");
+        assert!(
+            (earliest..=latest).contains(&timestamp),
+            "phrase backup stores the current timestamp"
+        );
+        assert_one_ok_storage_write(&audit_path, before);
+
+        let backup_path = dir.path().join("backup.bin");
+        let before = audit_events(&audit_path).len();
+        let earliest = now_unix_seconds();
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("backup file");
+        let latest = now_unix_seconds();
+        let timestamp: u64 = stored_backup_time_with_key(&path, &old_key)
+            .await
+            .expect("file backup records a timestamp")
+            .parse()
+            .expect("backup timestamp is numeric");
+        assert!(
+            (earliest..=latest).contains(&timestamp),
+            "file backup stores the current timestamp"
+        );
+        assert_one_ok_storage_write(&audit_path, before);
+
+        let shared = acquire_shared(dir.path()).expect("shared lock");
+        let refused = rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect_err("shared lock blocks rotation");
+        assert!(matches!(
+            refused,
+            MigrationError::Storage(StorageError::InUse)
+        ));
+        drop(shared);
+
+        let before = audit_events(&audit_path).len();
+        rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("rotate");
+        let new_key =
+            DatabaseKey::decode(&store.get(&key_id.secret_id()).expect("get").expect("key"))
+                .expect("decode new key");
+        assert_eq!(
+            stored_backup_time_with_key(&path, &new_key).await,
+            None,
+            "rotation clears the timestamp"
+        );
+        assert_one_ok_storage_write(&audit_path, before);
+    }
+
+    #[tokio::test]
+    async fn backup_status_write_failure_logs_only_failed_event() {
+        use super::{
+            backup_storage_key_file_with_secret_store, migrate_plaintext_storage_with_secret_store,
+            read_storage_recovery_phrase_with_secret_store,
+            update_key_backup_time_with_secret_store,
+        };
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new("backup-status-failure");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let key = DatabaseKey::decode(&store.get(&key_id.secret_id()).expect("get").expect("key"))
+            .expect("decode key");
+        block_preference_writes(&path, &key);
+        let audit_path = dir.path().join("audit.jsonl");
+
+        let before = audit_events(&audit_path).len();
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("phrase backup still succeeds");
+        assert_eq!(phrase.split_whitespace().count(), 24);
+        assert_eq!(
+            stored_backup_time_with_key(&path, &key).await,
+            None,
+            "failed status write stores no backup timestamp"
+        );
+        assert_one_failed_storage_write(&audit_path, before);
+
+        let before = audit_events(&audit_path).len();
+        let backup_path = dir.path().join("backup.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("file backup still succeeds");
+        assert!(backup_path.exists());
+        assert_eq!(
+            stored_backup_time_with_key(&path, &key).await,
+            None,
+            "failed status write stores no backup timestamp"
+        );
+        assert_one_failed_storage_write(&audit_path, before);
+
+        let before = audit_events(&audit_path).len();
+        let error = update_key_backup_time_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(1_700_000_000),
+            &store,
+        )
+        .expect_err("helper reports the status write failure");
+        assert!(matches!(error, MigrationError::Storage(_)));
+        assert_eq!(
+            stored_backup_time_with_key(&path, &key).await,
+            None,
+            "failed status write stores no backup timestamp"
+        );
+        assert_only_storage_write(&audit_path, before, "failed");
+    }
+
+    #[tokio::test]
+    async fn rotation_status_write_failure_logs_only_failed_event() {
+        use super::{
+            migrate_plaintext_storage_with_secret_store, rotate_storage_key_with_secret_store,
+        };
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::{KeyRotationState, inspect_key_rotation};
+
+        let dir = TestDir::new("rotation-status-failure");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let old_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let old_key = DatabaseKey::decode(&old_secret).expect("decode key");
+        block_preference_writes(&path, &old_key);
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+
+        let outcome = rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("rotation still succeeds");
+        assert_eq!(outcome.schema_version, 2);
+        let new_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        assert_ne!(new_secret, old_secret);
+        let new_key = DatabaseKey::decode(&new_secret).expect("decode new key");
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::None
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_none()
+        );
+        assert_eq!(
+            stored_backup_time_with_key(&path, &new_key).await,
+            None,
+            "failed status write stores no backup timestamp"
+        );
+
+        assert_one_failed_storage_write(&audit_path, before);
+        let events = audit_events(&audit_path);
+        assert_eq!(
+            events[before..]
+                .iter()
+                .filter(|event| event["result"] == "failed")
+                .count(),
+            1,
+            "rotation logs one failed audit event"
+        );
+        assert!(events[before..].iter().any(|event| {
+            event["event"] == "migration_completed" && event["reason"] == "rotation"
+        }));
+    }
+
+    #[tokio::test]
+    async fn rotation_existing_timestamp_clear_failure_keeps_recovery_pending() {
+        use super::rotate_storage_key_with_secret_store;
+        use crate::App;
+        use aethermail_storage::StorageError;
+
+        let (dir, path, store, old_key, _) =
+            create_backed_up_key("rotation-existing-status-failure");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let old_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let old_timestamp = stored_backup_time_with_key(&path, &old_key)
+            .await
+            .expect("fixture has a backup timestamp");
+        block_preference_writes(&path, &old_key);
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+
+        let error = rotate_storage_key_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect_err("rotation waits until the stale timestamp is cleared");
+        assert!(matches!(
+            error,
+            MigrationError::Storage(StorageError::RotationRecoveryRequired)
+        ));
+        assert_eq!(error.to_string(), "key rotation needs recovery");
+
+        let new_secret = store.get(&key_id.secret_id()).expect("get").expect("key");
+        assert_ne!(new_secret, old_secret);
+        let new_key = DatabaseKey::decode(&new_secret).expect("decode new key");
+        assert_stale_timestamp_keeps_rotation_pending(
+            &dir,
+            &path,
+            &store,
+            &key_id,
+            &new_key,
+            &old_timestamp,
+        )
+        .await;
+        assert_failed_clear_audit(&audit_path, before);
+
+        unblock_preference_writes(&path, &new_key);
+        let before_retry = audit_events(&audit_path).len();
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes recovery after write unblock");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        app.close_async().await;
+        drop(app);
+
+        assert_clear_retry_completed(
+            &dir,
+            &path,
+            &store,
+            &key_id,
+            &new_key,
+            &audit_path,
+            before_retry,
+        )
+        .await;
+    }
+
+    async fn stored_backup_time_with_key(path: &Path, key: &DatabaseKey) -> Option<String> {
+        use crate::KEY_KEY_BACKUP_AT;
+        let store = aethermail_storage::SqliteStore::new_encrypted(path, key);
+        let preferences = store.get_preferences().await.expect("load preferences");
+        store.close().await;
+        preferences
+            .get(KEY_KEY_BACKUP_AT)
+            .filter(|value| !value.is_empty())
+            .cloned()
+    }
+
+    fn create_key_fixture(
+        label: &str,
+    ) -> (
+        TestDir,
+        PathBuf,
+        aethermail_security::MemorySecretStore,
+        DatabaseKey,
+        DatabaseKey,
+    ) {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+
+        let dir = TestDir::new(label);
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let old_key =
+            DatabaseKey::decode(&store.get(&key_id.secret_id()).expect("get").expect("key"))
+                .expect("decode old key");
+        (
+            dir,
+            path,
+            store,
+            old_key,
+            DatabaseKey::from_fixed_bytes_for_tests([0x7c; 32]),
+        )
+    }
+
+    fn create_backed_up_key(
+        label: &str,
+    ) -> (
+        TestDir,
+        PathBuf,
+        aethermail_security::MemorySecretStore,
+        DatabaseKey,
+        DatabaseKey,
+    ) {
+        use super::backup_storage_key_file_with_secret_store;
+
+        let (dir, path, store, old_key, new_key) = create_key_fixture(label);
+        let backup_path = dir.path().join("backup.bin");
+        backup_storage_key_file_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            "passphrase",
+            &backup_path,
+            Some(&store),
+        )
+        .expect("backup file");
+        (dir, path, store, old_key, new_key)
+    }
+
+    fn prepare_rotation_recovery(
+        dir: &TestDir,
+        path: &Path,
+        store: &aethermail_security::MemorySecretStore,
+        old_key: &DatabaseKey,
+        new_key: &DatabaseKey,
+    ) -> aethermail_security::StorageKeyId {
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let lock = aethermail_storage::acquire_exclusive(dir.path()).expect("exclusive lock");
+        store
+            .set(&key_id.rotation_pending_secret_id(), &new_key.encode())
+            .expect("store pending key");
+        aethermail_storage::begin_key_rotation(path, old_key, new_key).expect("begin rotation");
+        store
+            .set(&key_id.secret_id(), &new_key.encode())
+            .expect("save new active key");
+        drop(lock);
+        key_id
+    }
+
+    async fn assert_stale_timestamp_keeps_rotation_pending(
+        dir: &TestDir,
+        path: &Path,
+        store: &aethermail_security::MemorySecretStore,
+        key_id: &aethermail_security::StorageKeyId,
+        new_key: &DatabaseKey,
+        old_timestamp: &str,
+    ) {
+        assert_eq!(
+            stored_backup_time_with_key(path, new_key).await.as_deref(),
+            Some(old_timestamp),
+            "failed clear keeps the old timestamp until the retry succeeds"
+        );
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get active key"),
+            Some(new_key.encode())
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_some()
+        );
+        assert_eq!(
+            aethermail_storage::inspect_key_rotation(path).expect("rotation state"),
+            aethermail_storage::KeyRotationState::ActiveWithOld
+        );
+        assert!(dir.path().join("aethermail.sqlite.rotation-old").exists());
+    }
+
+    fn assert_failed_clear_audit(audit_path: &Path, before: usize) {
+        let events = audit_events(audit_path);
+        let failed: Vec<_> = events[before..]
+            .iter()
+            .filter(|event| event["event"] == "migration_failed" && event["result"] == "failed")
+            .collect();
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0]["reason"], "rotation_recovery_required");
+        assert_one_failed_storage_write(audit_path, before);
+        assert!(
+            !events[before..]
+                .iter()
+                .any(|event| event["event"] == "migration_completed"),
+            "failed clear must not record completion"
+        );
+    }
+
+    async fn assert_clear_retry_completed(
+        dir: &TestDir,
+        path: &Path,
+        store: &aethermail_security::MemorySecretStore,
+        key_id: &aethermail_security::StorageKeyId,
+        new_key: &DatabaseKey,
+        audit_path: &Path,
+        before_retry: usize,
+    ) {
+        assert_eq!(
+            stored_backup_time_with_key(path, new_key).await,
+            None,
+            "successful retry clears the stale timestamp"
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_none()
+        );
+        assert_eq!(
+            aethermail_storage::inspect_key_rotation(path).expect("rotation state"),
+            aethermail_storage::KeyRotationState::None
+        );
+        assert!(!dir.path().join("aethermail.sqlite.rotation-old").exists());
+        assert_one_ok_storage_write(audit_path, before_retry);
+        let events = audit_events(audit_path);
+        assert!(events[before_retry..].iter().any(|event| {
+            event["event"] == "migration_completed" && event["reason"] == "completed"
+        }));
+    }
+
+    #[tokio::test]
+    async fn rotation_recovery_completion_clears_backup_timestamp() {
+        use crate::App;
+        use aethermail_storage::{KeyRotationState, inspect_key_rotation};
+
+        let (dir, path, store, old_key, new_key) = create_backed_up_key("recovery-clear");
+        let key_id = prepare_rotation_recovery(&dir, &path, &store, &old_key, &new_key);
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::ActiveWithOld
+        );
+        assert!(stored_backup_time_with_key(&path, &new_key).await.is_some());
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes rotation");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        app.close_async().await;
+        drop(app);
+
+        assert_clear_retry_completed(&dir, &path, &store, &key_id, &new_key, &audit_path, before)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn rotation_recovery_status_write_failure_logs_only_failed_event() {
+        use crate::App;
+        use aethermail_storage::{KeyRotationState, inspect_key_rotation};
+
+        let (dir, path, store, old_key, new_key) = create_key_fixture("recovery-status-failure");
+        let key_id = prepare_rotation_recovery(&dir, &path, &store, &old_key, &new_key);
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::ActiveWithOld
+        );
+        assert_eq!(
+            stored_backup_time_with_key(&path, &new_key).await,
+            None,
+            "fixture starts with no backup timestamp"
+        );
+        block_preference_writes(&path, &new_key);
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes rotation");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        app.close_async().await;
+        drop(app);
+
+        assert_eq!(
+            stored_backup_time_with_key(&path, &new_key).await,
+            None,
+            "failed clear stores no false backup timestamp"
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_none()
+        );
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::None
+        );
+        assert!(!dir.path().join("aethermail.sqlite.rotation-old").exists());
+        let events = audit_events(&audit_path);
+        assert_eq!(
+            events[before..]
+                .iter()
+                .filter(|event| event["result"] == "failed")
+                .count(),
+            1,
+            "recovery logs one failed audit event"
+        );
+        assert_one_failed_storage_write(&audit_path, before);
+        assert!(events[before..].iter().any(|event| {
+            event["event"] == "migration_completed" && event["reason"] == "completed"
+        }));
+    }
+
+    #[tokio::test]
+    async fn rotation_recovery_existing_timestamp_clear_failure_keeps_recovery_pending() {
+        use crate::{App, StartupError};
+        use aethermail_storage::StorageError;
+
+        let (dir, path, store, old_key, new_key) =
+            create_backed_up_key("recovery-existing-status-failure");
+        let key_id = prepare_rotation_recovery(&dir, &path, &store, &old_key, &new_key);
+        let old_timestamp = stored_backup_time_with_key(&path, &new_key)
+            .await
+            .expect("fixture has a backup timestamp");
+        block_preference_writes(&path, &new_key);
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+
+        let error = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect_err("startup waits until the stale timestamp is cleared");
+        assert!(matches!(
+            error,
+            StartupError::Storage(StorageError::RotationRecoveryRequired)
+        ));
+        assert_eq!(error.to_string(), "key rotation needs recovery");
+
+        assert_stale_timestamp_keeps_rotation_pending(
+            &dir,
+            &path,
+            &store,
+            &key_id,
+            &new_key,
+            &old_timestamp,
+        )
+        .await;
+        assert_failed_clear_audit(&audit_path, before);
+
+        unblock_preference_writes(&path, &new_key);
+        let before_retry = audit_events(&audit_path).len();
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes recovery after write unblock");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        app.close_async().await;
+        drop(app);
+
+        assert_clear_retry_completed(
+            &dir,
+            &path,
+            &store,
+            &key_id,
+            &new_key,
+            &audit_path,
+            before_retry,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rotation_recovery_pending_cleanup_clears_backup_timestamp() {
+        use crate::App;
+        use aethermail_storage::{KeyRotationState, finish_key_rotation, inspect_key_rotation};
+
+        let (dir, path, store, old_key, new_key) = create_backed_up_key("recovery-pending");
+        let key_id = prepare_rotation_recovery(&dir, &path, &store, &old_key, &new_key);
+        finish_key_rotation(&path).expect("finish rotation");
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::None
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_some()
+        );
+        assert!(stored_backup_time_with_key(&path, &new_key).await.is_some());
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes pending cleanup");
+        app.close_async().await;
+        drop(app);
+
+        assert_clear_retry_completed(&dir, &path, &store, &key_id, &new_key, &audit_path, before)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn rotation_recovery_pending_cleanup_existing_timestamp_failure_keeps_recovery_pending() {
+        use crate::{App, StartupError};
+        use aethermail_storage::{
+            KeyRotationState, StorageError, finish_key_rotation, inspect_key_rotation,
+        };
+
+        let (dir, path, store, old_key, new_key) =
+            create_backed_up_key("recovery-pending-status-failure");
+        let key_id = prepare_rotation_recovery(&dir, &path, &store, &old_key, &new_key);
+        finish_key_rotation(&path).expect("finish rotation");
+        let old_timestamp = stored_backup_time_with_key(&path, &new_key)
+            .await
+            .expect("fixture has a backup timestamp");
+        block_preference_writes(&path, &new_key);
+        let audit_path = dir.path().join("audit.jsonl");
+        let before = audit_events(&audit_path).len();
+
+        let error = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect_err("startup waits until the stale timestamp is cleared");
+        assert!(matches!(
+            error,
+            StartupError::Storage(StorageError::RotationRecoveryRequired)
+        ));
+        assert_eq!(error.to_string(), "key rotation needs recovery");
+
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::None
+        );
+        assert_eq!(
+            stored_backup_time_with_key(&path, &new_key)
+                .await
+                .as_deref(),
+            Some(old_timestamp.as_str()),
+            "failed clear keeps the old timestamp until the retry succeeds"
+        );
+        assert_eq!(
+            store.get(&key_id.secret_id()).expect("get active key"),
+            Some(new_key.encode())
+        );
+        assert!(
+            store
+                .get(&key_id.rotation_pending_secret_id())
+                .expect("get pending")
+                .is_some()
+        );
+        assert_failed_clear_audit(&audit_path, before);
+
+        unblock_preference_writes(&path, &new_key);
+        let before_retry = audit_events(&audit_path).len();
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup completes recovery after write unblock");
+        app.close_async().await;
+        drop(app);
+
+        assert_clear_retry_completed(
+            &dir,
+            &path,
+            &store,
+            &key_id,
+            &new_key,
+            &audit_path,
+            before_retry,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn rotation_recovery_rollback_keeps_backup_timestamp() {
+        use crate::App;
+        use aethermail_storage::{
+            KeyRotationState, acquire_exclusive, begin_key_rotation, inspect_key_rotation,
+        };
+
+        let (dir, path, store, old_key, new_key) = create_backed_up_key("recovery-keep");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let lock = acquire_exclusive(dir.path()).expect("exclusive lock");
+        store
+            .set(&key_id.rotation_pending_secret_id(), &new_key.encode())
+            .expect("store pending key");
+        begin_key_rotation(&path, &old_key, &new_key).expect("begin rotation");
+        drop(lock);
+        fs::remove_file(&path).expect("simulate crash between renames");
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::OldWithoutActive
+        );
+
+        let app = App::start_with_secret_store(standard_config(&dir), &store)
+            .expect("startup rolls back rotation");
+        app.close_async().await;
+        drop(app);
+
+        assert!(
+            stored_backup_time_with_key(&path, &old_key).await.is_some(),
+            "rollback keeps the timestamp for the active old key"
+        );
+        assert_eq!(
+            inspect_key_rotation(&path).expect("rotation state"),
+            KeyRotationState::None
+        );
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("\"reason\":\"rolled_back\""));
     }
 
     #[test]
@@ -2258,6 +3462,48 @@ mod tests {
             fx.start_next_run();
             fx.assert_completed();
             fx.assert_recovery("completed");
+        }
+
+        #[tokio::test]
+        async fn committed_rotation_clears_backup_time_before_cleanup() {
+            use super::super::backup_storage_key_file_with_secret_store;
+            use crate::KEY_KEY_BACKUP_AT;
+            use aethermail_storage::SqliteStore;
+
+            let fx = fixture("interrupt-clear-backup-time");
+            let backup_path = fx.dir.path().join("backup.bin");
+            backup_storage_key_file_with_secret_store(
+                standard_config(&fx.dir),
+                PolicyEngine::builtin(RuntimeMode::Standard),
+                "passphrase",
+                &backup_path,
+                Some(&fx.store),
+            )
+            .expect("backup records timestamp");
+            let old_key = DatabaseKey::decode(&fx.active_secret()).expect("decode old key");
+            let store = SqliteStore::new_encrypted(&fx.path, &old_key);
+            let preferences = store.get_preferences().await.expect("read preferences");
+            store.close().await;
+            assert!(
+                preferences
+                    .get(KEY_KEY_BACKUP_AT)
+                    .is_some_and(|value| !value.is_empty()),
+                "backup timestamp is set before rotation"
+            );
+
+            let error = fx.rotate_with_fault(Fault::FinishCleanup);
+            assert!(matches!(
+                error,
+                MigrationError::Storage(StorageError::RotationCleanupFailed)
+            ));
+            let new_key = DatabaseKey::decode(&fx.active_secret()).expect("decode new key");
+            let store = SqliteStore::new_encrypted(&fx.path, &new_key);
+            let preferences = store.get_preferences().await.expect("read preferences");
+            store.close().await;
+            assert_eq!(
+                preferences.get(KEY_KEY_BACKUP_AT).map(String::as_str),
+                Some("")
+            );
         }
     }
 }
