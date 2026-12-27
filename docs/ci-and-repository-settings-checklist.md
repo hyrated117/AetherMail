@@ -121,7 +121,7 @@ repository is made private again.
 | Push protection | Enable secret scanning push protection. | Enabled (verified via GitHub API). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Private vulnerability reporting | Enable private vulnerability reporting. | Enabled (verified via GitHub API on 2026-12-27). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | CodeQL code scanning | The repository is public and the advanced CodeQL workflow uploads SARIF. Default code scanning setup remains not configured. | Verified: run 51869963106 succeeded with SARIF uploaded (analysis 2488130984, 0 results, 27 rules). | [Security controls](security/controls.md) |
-| Release tags and environment | Restrict who can create release tags, or require approval for the release environment. | Not verified | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
+| Release tags and environment | Restrict who can create release tags, or require approval for the release environment. | Enabled (verified via GitHub API on 2026-12-27): active tag ruleset `Protect v* release tags` targets `refs/tags/v*` and restricts creation, update and deletion, and blocks force pushes. The repository owner is the only bypass actor. The `release` environment requires approval from the repository owner and allows only tags matching `v*`; administrator bypass stays allowed. The `publish` job uses the `release` environment. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
 
 ## Required checks to configure
 
@@ -198,11 +198,13 @@ The `security-audit` job runs `cargo audit`; the `release` job depends on it
 and runs the same checks, SBOM generation, release build, checksum creation and
 keyless cosign signing steps as a release, then uploads the signed files as a
 7-day workflow artifact. The separate `publish` job depends on `release`, has
-only `contents: write`, and runs only for a `v*` tag push or a manual
-`mode=release` run from a `v*` tag ref. It downloads the artifact and publishes
-the GitHub release. A dry-run run skips `publish` and creates no tag, release
-or release asset. You need repository write access to start the workflow. No
-dry-run or release run is recorded yet.
+only `contents: write`, uses the protected `release` environment, and runs only
+for a `v*` tag push or a manual `mode=release` run from a `v*` tag ref. The
+environment requires approval from the repository owner before the job starts.
+The job downloads the artifact and publishes the GitHub release. A dry-run run
+skips `publish` and creates no tag, release or release asset. You need
+repository write access to start the workflow. No dry-run or release run is
+recorded yet.
 
 ## Release requirements
 
