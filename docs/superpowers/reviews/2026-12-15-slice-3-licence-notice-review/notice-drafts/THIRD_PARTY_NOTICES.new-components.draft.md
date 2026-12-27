@@ -7,12 +7,12 @@
 > README). The exact upstream files are copied in
 > [`licence-files/`](../licence-files/).
 
-## SQLCipher 4.21.0 (Community Edition)
+## SQLCipher 4.20.0 (Community Edition)
 
 Bundled C source in `sqlcipher-src`; selected SQLCipher provider is OpenSSL.
 Declared licence: BSD-3-Clause.
 
-File: `licence-files/release/sqlcipher-src-421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2/sqlcipher/LICENSE-sqlcipher`
+File: `licence-files/release/sqlcipher-src-420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2/sqlcipher/LICENSE-sqlcipher`
 
 ```text
 Copyright (c) 2025, ZETETIC LLC
@@ -41,13 +41,13 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## sqlcipher-src 421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2
+## sqlcipher-src 420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2
 
 Crate wrapper and build script for the bundled SQLCipher source.
 Declared package licence: `MIT AND BSD-3-Clause AND blessing AND WTFPL`. The
 wrapper's own `LICENSE` file is MIT.
 
-File: `licence-files/release/sqlcipher-src-421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2/LICENSE`
+File: `licence-files/release/sqlcipher-src-420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2/LICENSE`
 
 ```text
 MIT License
@@ -99,7 +99,7 @@ slice 3 runtime provider is OpenSSL, not LibTomCrypt. Decide whether to include
 this dual-licence notice in the binary notice file or record a written
 omission. Declared licence: public domain or WTFPL.
 
-File: `licence-files/release/sqlcipher-src-421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2/sqlcipher/LICENSE-libtomcrypt`
+File: `licence-files/release/sqlcipher-src-420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2/sqlcipher/LICENSE-libtomcrypt`
 
 ```text
 LibTomCrypt is licensed under DUAL licensing terms.

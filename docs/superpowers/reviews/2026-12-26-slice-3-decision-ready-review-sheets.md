@@ -26,16 +26,14 @@ without that record.
 
 ## Fact check before sign-off
 
-The source records describe the licence packet with `sqlcipher-src
-421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2` and
-`sqlite-wasm-rs 0.7.0`, with a drift note for `sqlcipher-src 422.0.0` and
-`sqlite-wasm-rs 0.7.1`. On 2026-12-26, the workspace
-[`Cargo.lock`](../../../Cargo.lock) locks
-`sqlcipher-src 420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2` and
-`sqlite-wasm-rs 0.6.3`. The workspace [`Cargo.toml`](../../../Cargo.toml)
-already selects `bundled-sqlcipher-vendored-openssl`, while the provider
-review still calls that change planned. Freeze and review one exact lockfile
-before sign-off. Item E1 covers this gap. This note records no decision.
+The licence packet was refreshed on 2026-12-27 from the current workspace
+[`Cargo.lock`](../../../Cargo.lock). The packet inventories now match the
+lockfile with 0 missing and 0 stale rows. The lockfile contains
+`sqlcipher-src 420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2`,
+`sqlite-wasm-rs 0.6.3`, `openssl-src 300.6.1+3.6.3` and
+`openssl-sys 0.9.118`. The workspace [`Cargo.toml`](../../../Cargo.toml)
+selects `bundled-sqlcipher-vendored-openssl`. Item E1 records the remaining
+maintainer sign-off for the frozen baseline. This note records no decision.
 
 ## Summary
 
@@ -111,7 +109,7 @@ D2 sign-off — Legal reviewer: <name>, Maintainer reviewer: <name>, Date: <YYYY
   runtime provider. If legal chooses omission, record the written reason.
 - **Evidence:** [D1–D5 decision note](2026-12-16-slice-3-licence-notice-decisions.md),
   [licence packet](2026-12-15-slice-3-licence-notice-review/README.md),
-  [exact LibTomCrypt licence text](2026-12-15-slice-3-licence-notice-review/licence-files/release/sqlcipher-src-421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2/sqlcipher/LICENSE-libtomcrypt),
+  [exact LibTomCrypt licence text](2026-12-15-slice-3-licence-notice-review/licence-files/release/sqlcipher-src-420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2/sqlcipher/LICENSE-libtomcrypt),
   [OpenSSL provider review](2026-12-15-openssl-provider-review.md) and
   [closure checklist](2026-12-16-slice-3-entry-gate-closure-checklist.md).
 - **Copy-ready sign-off line:**
@@ -126,15 +124,16 @@ D3 sign-off — Legal reviewer: <name>, Maintainer reviewer: <name>, Date: <YYYY
   packages and the Perl build helper?
 - **Proposed accountable owner:** Maintainer reviewer.
 - **Required co-signer:** Legal reviewer.
-- **Recommended answer:** Approve the existing scope rule only after E1
-  refreshes the inventory to the exact release lockfile: include every release
+- **Recommended answer:** Approve the existing scope rule using the
+  refreshed inventory for the current release lockfile: include every release
   component in the x86 binary notice file, including existing dependencies;
-  exclude the four lockfile-only packages (`rsqlite-vfs`, `sqlite-wasm-rs`,
-  `thiserror`, `thiserror-impl`) and the `openssl-src` Perl
-  `Text-Template` build helper with written reasons. Keep all excluded items in
-  the packet and SBOM record. Record that `rsqlite-vfs` has no licence file and
-  must be reviewed before any release that ships it. These exclusions hold only
-  while every shipped target excludes them.
+  record a written treatment for components with no licence file, including
+  `bitcoin_hashes`; exclude the 102 lockfile-only packages and the
+  `openssl-src` Perl `Text-Template` build helper with written reasons. Keep
+  all excluded items in the packet and SBOM record. Record that `rsqlite-vfs`
+  and the other packages with no licence file must be reviewed before any
+  release that ships them. These exclusions hold only while every shipped
+  target excludes them.
 - **Evidence:** [D1–D5 decision note](2026-12-16-slice-3-licence-notice-decisions.md),
   [whole-binary notice index draft](2026-12-15-slice-3-licence-notice-review/notice-drafts/THIRD_PARTY_NOTICES.whole-binary-index.draft.md),
   [release crate inventory](2026-12-15-slice-3-licence-notice-review/inventory/release-crates.md),
@@ -145,7 +144,7 @@ D3 sign-off — Legal reviewer: <name>, Maintainer reviewer: <name>, Date: <YYYY
 - **Copy-ready sign-off line:**
 
 ```text
-D4 sign-off — Maintainer reviewer: <name>, Legal reviewer: <name>, Date: <YYYY-MM-DD>, Scope: D4 whole-binary notice set for the refreshed release lockfile at commit <sha>, Decision: include every x86 release component in the refreshed inventory (<N> components after refresh; 143 in the current packet) in THIRD_PARTY_NOTICES.md, including existing dependencies; exclude the four lockfile-only packages (rsqlite-vfs, sqlite-wasm-rs, thiserror, thiserror-impl) and the openssl-src Perl Text-Template build helper with written reasons; keep excluded items in the packet and SBOM; record that rsqlite-vfs has no licence file and must be reviewed before any release ships it; exclusions hold only while shipped targets exclude the items; Evidence: <review record link>, Outcome: <reviewers' own words>, Conditions: <text or none>.
+D4 sign-off — Maintainer reviewer: <name>, Legal reviewer: <name>, Date: <YYYY-MM-DD>, Scope: D4 whole-binary notice set for the refreshed release lockfile at commit <sha>, Decision: include every x86 release component in the refreshed inventory (273 components in the current packet) in THIRD_PARTY_NOTICES.md, including existing dependencies; record a written treatment for components with no licence file, including bitcoin_hashes; exclude the 102 lockfile-only packages and the openssl-src Perl Text-Template build helper with written reasons; keep excluded items in the packet and SBOM; record that rsqlite-vfs and the other packages with no licence file must be reviewed before any release ships them; exclusions hold only while shipped targets exclude the items; Evidence: <review record link>, Outcome: <reviewers' own words>, Conditions: <text or none>.
 ```
 
 ### L5 — D5: notice placement and final files
@@ -206,11 +205,13 @@ rsqlite-vfs licence sign-off — Legal reviewer: <name>, Date: <YYYY-MM-DD>, Sco
   refresh the packet inventories and notice candidates from its `Cargo.lock`.
   Rerun the checks that version changes require, including `cargo deny`, SBOM
   and affected native checks. Send any changed licence terms back to the legal
-  reviewer. On 2026-12-26 the workspace lockfile also differs from both the
-  packet and the drift note, as recorded in "Fact check before sign-off", so
-  this item comes before L4, O1 and N1 sign-off.
+  reviewer. On 2026-12-27 the packet inventories, licence files and notice
+  candidates were refreshed from the workspace `Cargo.lock` with 0 missing and
+  0 stale rows. Maintainer sign-off for the frozen baseline remains open. The
+  refreshed packet still needs review before L4, O1 and N1 sign-off.
 - **Evidence:** [review status index](../../review-status.md),
-  [licence packet drift note](2026-12-15-slice-3-licence-notice-review/README.md),
+  [licence packet](2026-12-15-slice-3-licence-notice-review/README.md),
+  [lockfile refresh record](2026-12-15-slice-3-licence-notice-review/evidence/lockfile-refresh-2026-12-27.md),
   [D1 narrow-exception dry run](2026-12-15-slice-3-licence-notice-review/evidence/d1-narrow-exception-dry-run.md),
   [lockfile-only crate inventory](2026-12-15-slice-3-licence-notice-review/inventory/lockfile-only-crates.md),
   [workspace `Cargo.lock`](../../../Cargo.lock),

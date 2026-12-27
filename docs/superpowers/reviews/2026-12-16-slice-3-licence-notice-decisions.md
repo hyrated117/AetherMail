@@ -12,11 +12,11 @@ No licence, notice, dependency or code change is approved by this note.
 
 ## Current position
 
-The planned SQLCipher build adds seven packages to the lockfile. The release
-set has 141 normal packages plus `sqlcipher-src` and `openssl-src`: 143
-components for the x86 binaries. Four packages are in the lockfile but not in
-those release trees. The current `deny.toml` allows only `Apache-2.0`, `MIT`
-and `Unicode-3.0`. No `THIRD_PARTY_NOTICES.md` exists yet.
+The refreshed packet covers all 375 third-party packages in the current
+`Cargo.lock`. The release set has 271 normal packages plus `sqlcipher-src` and
+`openssl-src`: 273 components for the x86 binaries. 102 packages are in the
+lockfile but not in those release trees. The current `deny.toml` allows only
+`Apache-2.0`, `MIT` and `Unicode-3.0`. No `THIRD_PARTY_NOTICES.md` exists yet.
 
 ## D1 — Licence policy for `sqlcipher-src`
 
@@ -89,12 +89,14 @@ binaries?
 
 **Trade-offs:**
 
-- The proposed set has all 143 release components. It matches the code linked
+- The proposed set has all 273 release components. It matches the code linked
   into the binaries and covers existing dependencies, not only new packages.
-- The four lockfile-only packages are not in the Linux, macOS or Windows
+- The 102 lockfile-only packages are not in the Linux, macOS or Windows
   release trees. Including them would add notices for software that is not
-  shipped. `rsqlite-vfs` also has no licence file in its crate archive, so its
-  notice text is not available.
+  shipped. Nine lockfile-only packages, including `rsqlite-vfs`, have no
+  licence file in their crate archives. The release component `bitcoin_hashes`
+  also has no licence file in its archive, so its notice treatment needs a
+  written decision.
 - The `openssl-src` Perl `Text-Template` licence covers a build helper for
   OpenSSL configuration. It is not linked into the binary. The exact file can
   stay in the packet and build-source record.
@@ -102,14 +104,18 @@ binaries?
   A later wasm release or a source bundle that ships these files needs a new
   review.
 
-**Recommendation:** Approve the 143 release components for
-`THIRD_PARTY_NOTICES.md`. Exclude the four lockfile-only packages and the Perl
-`Text-Template` build helper from the binary notice file, with these reasons
-recorded. Keep their details and files in the packet and software bill of
-materials record. Record that `rsqlite-vfs` lacks a licence file and must be
-reviewed before any release that ships it. See the
+**Recommendation:** Approve the 273 release components for
+`THIRD_PARTY_NOTICES.md`. Record a written treatment for `bitcoin_hashes` and
+any other component with no licence file. Exclude the 102 lockfile-only
+packages and the Perl `Text-Template` build helper from the binary notice file,
+with these reasons recorded. Keep their details and files in the packet and
+software bill of materials record. Record that `rsqlite-vfs` and the other
+packages with no licence file must be reviewed before any release that ships
+them. See the
+[lockfile refresh record](2026-12-15-slice-3-licence-notice-review/evidence/lockfile-refresh-2026-12-27.md)
+and the
 [rsqlite-vfs licence gap evidence](2026-12-15-slice-3-licence-notice-review/evidence/rsqlite-vfs-licence-gap.md)
-for the archive and upstream repository facts.
+for the archive facts.
 
 ## D5 — Notice placement and final files
 
@@ -139,8 +145,9 @@ release assets and source archives. Do not replace required texts with links.
 - **D1:** Narrow `sqlcipher-src` exceptions; keep the global allow list.
 - **D2:** Include the proposed SQLite public-domain statement.
 - **D3:** Include the exact LibTomCrypt text and label the provider correctly.
-- **D4:** Include 143 release components; exclude the four lockfile-only
-  packages and the Perl build helper with written reasons.
+- **D4:** Include 273 release components; exclude the 102 lockfile-only
+  packages and the Perl build helper with written reasons, and record a
+treatment for packages with no licence file.
 - **D5:** Approve the placement plan as written.
 
 These are recommendations only. Slice 3 stays blocked until legal and
@@ -162,8 +169,9 @@ Decisions: **Open. None selected.** Mark one choice for each item after review.
   - [ ] Include exact dual-licence text (recommended)
   - [ ] Omit with written reason
 - D4 (whole-binary notice set): open
-  - [ ] 143 release components; exclude the four lockfile-only packages and
-        Perl build helper with written reasons (recommended)
+  - [ ] 273 release components; exclude the 102 lockfile-only packages and
+        Perl build helper with written reasons, and record a treatment for
+        packages with no licence file (recommended)
   - [ ] Include lockfile-only packages
   - [ ] Include Perl build helper
   - [ ] Change scope

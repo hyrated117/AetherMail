@@ -33,9 +33,9 @@ are true:
   also records the SQLite `blessing` notice and the LibTomCrypt notice.
 - Maintainers and legal reviewers approve the whole-binary third-party notice
   set and its placement (D4 and D5), including existing dependencies, not only
-  the new packages. This covers the 143 release components in the packet and
-  records the D4 decisions for the four lockfile-only packages and the Perl
-  `Text-Template` build-helper file. The draft
+  the new packages. This covers the 273 release components in the refreshed
+  packet and records the D4 decisions for the 102 lockfile-only packages and
+  the Perl `Text-Template` build-helper file. The draft
   [D1-D5 decision note](../reviews/2026-12-16-slice-3-licence-notice-decisions.md)
   lists the trade-offs and recommendations. It leaves the decisions open.
 - Maintainers record the explicit OpenSSL provider review. It confirms the
@@ -226,13 +226,13 @@ Do this step only after the entry gates pass.
 2. Regenerate `Cargo.lock` without upgrading unrelated packages. Compare the
    seven added packages, their versions and licences with the approved slice 3
    licence and notice packet (`inventory/`), not only with the spike report. The
-   packet records 143 release components and four lockfile-only packages. Stop
+   packet records 273 release components and 102 lockfile-only packages. Stop
    if a package, version or licence is not in the approved packet or if an
    unrelated package changes.
 3. Update `deny.toml` with the approved identifiers or scoped exceptions from
    D1. Do not add identifiers that legal review did not approve.
 4. Review the whole release-binary notice set using the approved packet's
-   143-component inventory, not only the new packages. Use `cargo metadata`
+   273-component inventory, not only the new packages. Use `cargo metadata`
    and `cargo tree --locked -p aethermail-cli --edges normal --target <triple>`
    for the Linux, macOS and Windows x86_64 targets. `cargo tree` has no
    `--release` flag. `--edges normal` omits the bundled source build
@@ -240,7 +240,7 @@ Do this step only after the entry gates pass.
    `cargo tree --locked -p aethermail-cli --edges normal,build -i sqlcipher-src --target <triple>`
    and
    `cargo tree --locked -p aethermail-cli --edges normal,build -i openssl-src --target <triple>`.
-   Confirm all 143 release components and follow D4 for the four lockfile-only
+   Confirm all 273 release components and follow D4 for the 102 lockfile-only
    packages and the Perl `Text-Template` file. If a target build is not
    available, record that and review the complete normal dependency set for
    that target conservatively. Add every notice text that approved D4 requires

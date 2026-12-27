@@ -3,21 +3,22 @@
 # SPDX-License-Identifier: Apache-2.0
 """Generate and check licence-packet inventories from Cargo.lock.
 
-The existing slice 3 licence packet is an older legal-evidence snapshot. This
-script does not edit that snapshot. It writes two clearly marked
-machine-generated files beside the packet inventories and fails when they no
-longer match Cargo.lock or the existing inventory coverage:
+The slice 3 licence packet inventories are refreshed from Cargo.lock. This
+script writes two clearly marked machine-generated files beside the packet
+inventories and fails when they no longer match Cargo.lock or the packet
+inventory coverage:
 
 - cargo-lock-crates.generated.csv: all third-party packages in Cargo.lock.
 - notice-candidates.generated.md: review candidates whose name and version are
-  absent from the existing release and lockfile-only packet inventories, plus
-  packet rows whose name and version are absent from Cargo.lock.
+  absent from the release and lockfile-only packet inventories, plus packet
+  rows whose name and version are absent from Cargo.lock.
 
-The check also verifies that each existing Markdown inventory matches its CSV
-inventory. It pins the current known drift in inventory/known-drift-baseline.json
-so new Cargo.lock or packet drift fails even after --write. Run without arguments
-to check. Run with --write to regenerate snapshots only when the drift matches
-the pinned baseline. Run with --pin-baseline to record a reviewed baseline change.
+The check also verifies that each Markdown inventory matches its CSV inventory.
+It pins the current drift in inventory/known-drift-baseline.json so new
+Cargo.lock or packet drift fails even after --write. The refreshed packet has
+zero missing and zero stale rows. Run without arguments to check. Run with
+--write to regenerate snapshots only when the drift matches the pinned
+baseline. Run with --pin-baseline to record a refreshed baseline after review.
 """
 
 from __future__ import annotations
@@ -364,9 +365,9 @@ def render_candidates_markdown(
         f"> **{GENERATED_NOTICE}**",
         ">",
         "> This is a machine-generated review aid. It is not a notice file, legal",
-        "> advice or approval. The existing [release-crates.csv](release-crates.csv)",
-        "> and [lockfile-only-crates.csv](lockfile-only-crates.csv) inventories are",
-        "> an older legal-evidence snapshot and stay unchanged.",
+        "> advice or approval. The [release-crates.csv](release-crates.csv) and",
+        "> [lockfile-only-crates.csv](lockfile-only-crates.csv) inventories are",
+        "> checked against Cargo.lock.",
         "",
         "## Summary",
         "",
@@ -427,9 +428,9 @@ def render_candidates_markdown(
             "- This check compares package names and versions with `Cargo.lock`.",
             "- It does not decide which packages link into a release binary or which",
             "  licence text is required.",
-            "- Matching a packet row does not approve it or confirm that the older",
-            "  snapshot covers the current release tree.",
-            "- The current known drift is pinned in `known-drift-baseline.json`.",
+            "- Matching a packet row does not approve it or confirm that the",
+            "  inventories cover the current release tree.",
+            "- The current drift is pinned in `known-drift-baseline.json`.",
             "  `--write` does not update that pin.",
             "- Release target and feature changes still need a separate review before",
             "  decisions D1-D5 can close.",
@@ -468,11 +469,11 @@ def warning_for_stale_packet(
     if missing == 0 and stale == 0:
         return None
     return (
-        f"Warning: the existing legal packet is stale: {missing} Cargo.lock "
-        f"package(s) are absent from the packet inventories and {stale} packet "
-        "version(s) are absent from Cargo.lock. This known drift is pinned in "
-        "known-drift-baseline.json. This check proves snapshot and baseline "
-        "consistency, not legal packet coverage."
+        f"Warning: the packet inventories do not match Cargo.lock: {missing} "
+        f"Cargo.lock package(s) are absent from the packet inventories and "
+        f"{stale} packet version(s) are absent from Cargo.lock. This drift is "
+        "pinned in known-drift-baseline.json. This check proves snapshot and "
+        "baseline consistency, not legal packet coverage."
     )
 
 
@@ -598,7 +599,7 @@ def main() -> int:
     if differences:
         errors.append(
             "current drift differs from pinned known-drift-baseline.json; "
-            "update the pin only after legal review"
+            "refresh the packet evidence and update the pin after review"
         )
     for path, expected in generated:
         try:
@@ -628,8 +629,8 @@ def main() -> int:
         for line in counts:
             print(line, file=sys.stderr)
         print(
-            "The existing legal packet is an older snapshot. The generated "
-            "files and pinned baseline show the known drift without approving it.",
+                            "The packet inventories do not match Cargo.lock. The generated "
+                "files and pinned baseline show the drift without approving it.",
             file=sys.stderr,
         )
         return 1

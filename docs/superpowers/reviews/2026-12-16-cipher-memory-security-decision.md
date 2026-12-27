@@ -11,7 +11,7 @@ requires a written reason.
 
 ## What the option controls
 
-The pinned build is SQLCipher 4.21.0. SQLCipher always locks and wipes its
+The pinned build is SQLCipher 4.20.0. SQLCipher always locks and wipes its
 internal allocations for cryptographic operations, including key material.
 `PRAGMA cipher_memory_security = ON` extends locking and wiping to all memory
 allocated by SQLCipher. This includes the page cache, row values and SQLite
@@ -52,7 +52,7 @@ Costs and limits:
 - The setting is process-wide and cannot be turned off after it is enabled.
   Every SQLite connection in the process is affected.
 - An older Windows problem caused a stack overflow when a lock failed during a
-  log write. SQLCipher 4.18.0 fixed this, and the pinned 4.21.0 includes the
+  log write. SQLCipher 4.18.0 fixed this, and the pinned 4.20.0 includes the
   fix. Lock limits are still a separate limit.
 
 ### Disabled (`OFF`, the SQLCipher default)

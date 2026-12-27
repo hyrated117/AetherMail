@@ -62,12 +62,12 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled-sq
 Planned dependency path:
 
 ```text
-aethermail-cli
+aethermail-app
   -> aethermail-core
     -> aethermail-storage
-      -> rusqlite 0.44.0
-        -> libsqlite3-sys 0.41.0
-          -> build-dependency: sqlcipher-src 421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2
+      -> rusqlite 0.43.0
+        -> libsqlite3-sys 0.40.0
+          -> build-dependency: sqlcipher-src 420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2
           -> normal optional dependency: openssl-sys 0.9.118 (feature: vendored)
             -> build-dependency: openssl-src 300.6.1+3.6.3
 ```
@@ -76,10 +76,10 @@ Pinned versions and checksums from the spike and packet:
 
 | Component | Pinned version | Role | Crate archive SHA-256 |
 | --- | --- | --- | --- |
-| SQLCipher | 4.21.0 community | Bundled cipher implementation | In `sqlcipher-src` below |
+| SQLCipher | 4.20.0 community | Bundled cipher implementation | In `sqlcipher-src` below |
 | SQLite | 3.54.1 | SQLite inside SQLCipher | In `sqlcipher-src` below |
 | LibTomCrypt | 1.18.2 | Source shipped in `sqlcipher-src`; not the selected runtime provider | In `sqlcipher-src` below |
-| `sqlcipher-src` | `421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2` | Build dependency that supplies SQLCipher source | `dbcf02307df45f68565e0dcba007c21db0973d911f1fd5956b24a2cea3f3f899` |
+| `sqlcipher-src` | `420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2` | Build dependency that supplies SQLCipher source | `fd6b5280ed2593d07b2816ec531821c15c306903bcca224716f1fbcc2bbfedfe` |
 | OpenSSL | 3.6.3 (9 Jun 2026) | Bundled crypto provider | In `openssl-src` below |
 | `openssl-src` | `300.6.1+3.6.3` | Build dependency that supplies OpenSSL source | `46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846` |
 | `openssl-sys` | `0.9.118` | OpenSSL FFI linked into the release binary | `19c413d6ec9ebaf5e1c829d355cb3e9f783778d700f135be0921d52fce3c60ae` |
@@ -94,18 +94,18 @@ exists.
 Build facts:
 
 - The scratch `Cargo.lock` added exactly seven packages and removed none.
-- `rusqlite` stayed at `0.44.0` and `libsqlite3-sys` stayed at `0.41.0`.
+- The current `Cargo.lock` uses `rusqlite 0.43.0` and `libsqlite3-sys 0.40.0`.
 - The feature does not use the `sqlcipher` system-library feature.
 - The feature does not use a system OpenSSL library. OpenSSL comes from the
   vendored `openssl-src` build.
 - `sqlcipher-src` and `openssl-src` are build dependencies whose C sources are
   compiled into the release binary.
-- The packet counts 143 release components for notice review across Linux,
-  macOS and Windows: 141 normal packages plus the two bundled source
+- The refreshed packet counts 273 release components for notice review across
+  Linux, macOS and Windows: 271 normal packages plus the two bundled source
   components. `openssl-sys` is in all three normal release trees.
-- `rsqlite-vfs 0.2.0`, `sqlite-wasm-rs 0.7.0`, `thiserror 2.0.21` and
-  `thiserror-impl 2.0.21` are lockfile-only additions and are not in the x86
-  release trees.
+- The refreshed packet has 102 lockfile-only packages, including
+  `rsqlite-vfs 0.2.0`, `sqlite-wasm-rs 0.6.3`, `thiserror 1.0.69` and
+  `thiserror-impl 1.0.69`. They are not in the x86 release trees.
 - The Linux spike reported these compile options:
   `ENABLE_FTS5`, `HAS_CODEC`, `MAX_MMAP_SIZE=0x7fff0000`, `TEMP_STORE=2` and
   `THREADSAFE=1`.
@@ -129,7 +129,7 @@ The Linux spike test reports:
 | Check | Value |
 | --- | --- |
 | `sqlite_version` | `3.54.1` |
-| `cipher_version` | `4.21.0 community` |
+| `cipher_version` | `4.20.0 community` |
 | `cipher_provider` | `openssl` |
 | `cipher_provider_version` | `OpenSSL 3.6.3 9 Jun 2026` |
 | `cipher_settings` | `kdf_iter=256000`, page size `4096`, HMAC enabled, plaintext header size `0`, HMAC-SHA512, PBKDF2-HMAC-SHA512 |
@@ -168,7 +168,7 @@ records what is present and what still needs a legal decision.
 | `openssl-src 300.6.1+3.6.3` | `MIT/Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE`, plus the OpenSSL file above and `openssl/external/perl/Text-Template-1.56/LICENSE` | Whole-binary scope D4 must decide whether the Perl build-helper licence is included in the binary notice file. |
 | `openssl-sys 0.9.118` | `MIT` | `LICENSE-MIT` | Include in the approved whole-binary notice set. |
 | `sqlcipher-src` | `MIT AND BSD-3-Clause AND blessing AND WTFPL` | `LICENSE`, `sqlcipher/LICENSE-sqlcipher`, `sqlcipher/LICENSE-libtomcrypt` | D1 must approve the licence identifiers or scoped exceptions. |
-| SQLCipher 4.21.0 | BSD-3-Clause | `sqlcipher/LICENSE-sqlcipher` | Full copyright, conditions and disclaimer must be in the notice file. |
+| SQLCipher 4.20.0 | BSD-3-Clause | `sqlcipher/LICENSE-sqlcipher` | Full copyright, conditions and disclaimer must be in the notice file. |
 | SQLite 3.54.1 | `blessing` declared in crate metadata | No separate blessing file exists | D2 must approve wording or a written omission. |
 | LibTomCrypt 1.18.2 | Public domain or WTFPL dual licence | `sqlcipher/LICENSE-libtomcrypt` | D3 must decide whether to include the notice or record an omission. The provider is OpenSSL, not LibTomCrypt. |
 
@@ -188,7 +188,7 @@ Current pins:
 
 - `openssl-src` `300.6.1+3.6.3` pins OpenSSL 3.6.3.
 - `openssl-sys` is pinned at `0.9.118`.
-- `sqlcipher-src` is pinned to SQLCipher 4.21.0, SQLite 3.54.1 and
+- `sqlcipher-src` is pinned to SQLCipher 4.20.0, SQLite 3.54.1 and
   LibTomCrypt 1.18.2.
 - Release and CI builds use the committed `Cargo.lock` and `--locked`.
 

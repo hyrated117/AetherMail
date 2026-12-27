@@ -46,13 +46,15 @@ Record in the approval block of the
 Use the same packet approval block and reviewer approvals as section 1.
 Record:
 
-- [ ] D4 decision: approve the 143 release components for the x86 binary
-      notice file, including existing dependencies.
-- [ ] D4 decision for the four lockfile-only packages (`rsqlite-vfs`,
-      `sqlite-wasm-rs`, `thiserror`, `thiserror-impl`): include them or exclude
-      them with a written reason. Record that `rsqlite-vfs` has no licence
-      file in its archive and must be reviewed before any release that ships
-      it. Keep the four packages in the packet and SBOM record.
+- [ ] D4 decision: approve the 273 release components for the x86 binary
+      notice file, including existing dependencies. Record how to handle the
+      release component with no licence file in its archive
+      (`bitcoin_hashes 0.14.101`).
+- [ ] D4 decision for the 102 lockfile-only packages: include them or exclude
+      them with a written reason. Record that nine of them have no licence
+      file in their archives, including `rsqlite-vfs 0.2.0`, and that each must
+      be reviewed before any release that ships it. Keep all 102 packages in
+      the packet and SBOM record.
 - [ ] D4 decision for the `openssl-src` Perl `Text-Template` build-helper
       licence: include it or exclude it with a written reason. Keep the file
       in the packet and build-source record.

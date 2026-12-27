@@ -4,13 +4,13 @@
 
 This packet supports the two remaining slice 3 licence and notice entry gates:
 
-1. licence review for SQLCipher, SQLite, LibTomCrypt, OpenSSL and the new crates;
+1. licence review for SQLCipher, SQLite, LibTomCrypt, OpenSSL and the current crates;
 2. whole-binary notice review and notice placement.
 
 It does not change code, `Cargo.toml`, `Cargo.lock`, `deny.toml`, `NOTICE`,
 `storage/`, `core/`, `cli/` or any other entry gate. The final
 `THIRD_PARTY_NOTICES.md` is not created here. The packet is a review artifact
-only.
+only. All open decisions and gates stay open.
 
 **Not covered by this packet:** the OpenSSL provider review, native macOS and
 Windows spike runs, and the slice 2 key contract. Those remain separate entry
@@ -22,76 +22,64 @@ lists the records and approvals still needed to close all open entry gates.
 
 ## Snapshot and method
 
-- Base: local commit `6fcd5d0`, clean working tree.
-- Toolchain: `cargo 1.100.1`, `rustc 1.100.1`.
-- A scratch copy was made from `git archive HEAD` under the ignored
-  `target/review-packet/workspace/`.
-- The only source change in that scratch copy is one line in root `Cargo.toml`:
-  `rusqlite` feature `bundled` becomes `bundled-sqlcipher-vendored-openssl`.
-- Scratch `cargo fetch` added exactly seven packages to `Cargo.lock`. No package
-  was removed. `rusqlite` stays at `0.44.0` and `libsqlite3-sys` at `0.41.0`.
+- Snapshot refreshed on 2026-12-27 from the current `Cargo.lock` on branch
+  `freebuff/7e7ed2226c5739699d3000d2`, commit `165252f`.
+- `Cargo.lock` did not change. It contains 375 third-party packages.
 - Release trees were measured with
-  `cargo tree --locked -p aethermail-cli --edges normal` for
+  `cargo tree --locked -p aethermail-app --edges normal` for
   `x86_64-unknown-linux-gnu`, `x86_64-apple-darwin` and
-  `x86_64-pc-windows-msvc`. Build-source reachability was checked with
-  `--edges normal,build -i <crate>`.
-- All 147 crate archives (143 release components plus 4 lockfile-only packages)
-  were read from the Cargo cache. Every `.crate` archive SHA-256 in the
-  inventory matches its `Cargo.lock` checksum where one exists. Licence files
-  were copied byte for byte with their upstream relative paths. No licence text
-  was rewritten.
-
-**Lockfile drift note (2026-12-17):** a fresh unlocked `cargo fetch` resolves
-`sqlite-wasm-rs 0.7.1` and `sqlcipher-src 422.0.0`, while this packet snapshot
-uses `sqlite-wasm-rs 0.7.0` and `sqlcipher-src 421.0.0`. The
-[D1 narrow exception dry run](evidence/d1-narrow-exception-dry-run.md) records
-the same finding. This note records no decision.
-
-**Machine check and pinned drift (2026-12-26):** `python3 scripts/check-licence-packet.py`
-checks the generated snapshots and the pinned known drift in
-[`inventory/known-drift-baseline.json`](inventory/known-drift-baseline.json).
-The pin records 232 `Cargo.lock` packages absent from the packet inventories and
-4 packet versions absent from `Cargo.lock`. `--write` does not update the pin
-and fails when the drift changes. Update the pin only after legal review with
-`python3 scripts/check-licence-packet.py --pin-baseline`. The pin records the
-known gap and approves nothing.
+  `x86_64-pc-windows-msvc`. Bundled source reachability was checked with
+  `--edges normal,build -i sqlcipher-src` and `-i openssl-src`.
+- The refreshed inventories cover all 375 `Cargo.lock` packages:
+  273 release components and 102 lockfile-only packages.
+- Every `.crate` archive SHA-256 in the inventory matches its `Cargo.lock`
+  checksum. Licence files were copied byte for byte with their upstream relative
+  paths. No licence text was rewritten.
+- The previous 2026-12-15 snapshot is in git history. The
+  [2026-12-27 refresh record](evidence/lockfile-refresh-2026-12-27.md) lists the
+  old and new versions and the method.
+- `python3 scripts/check-licence-packet.py` checks the generated snapshots and
+  the baseline in
+  [`inventory/known-drift-baseline.json`](inventory/known-drift-baseline.json).
+  The refreshed baseline has 0 missing rows and 0 stale rows. `--write` does
+  not update the pin and fails when the drift changes. Update the pin only
+  after review with `python3 scripts/check-licence-packet.py --pin-baseline`.
+  The pin records the checked state and approves nothing.
 
 ## Measured package counts
 
 | Scope | Linux | macOS | Windows | Union |
 | --- | ---: | ---: | ---: | ---: |
-| Third-party packages in normal release tree | 127 | 44 | 48 | 141 |
+| Third-party packages in normal release tree | 256 | 209 | 208 | 271 |
 | Bundled C source build dependencies compiled into the binary | 2 | 2 | 2 | 2 |
-| Total release components for notice review | 129 | 46 | 50 | 143 |
+| Total release components for notice review | 258 | 211 | 210 | 273 |
 
-The 141 normal packages include 10 proc-macro packages. The two bundled source
-components are `sqlcipher-src` (build dependency of `libsqlite3-sys`) and
-`openssl-src` (build dependency of `openssl-sys`). `openssl-sys` is itself in
-all three normal release trees.
+The 271 union normal packages include 23 proc-macro packages. The two bundled
+source components are `sqlcipher-src` (build dependency of `libsqlite3-sys`)
+and `openssl-src` (build dependency of `openssl-sys`). `openssl-sys` is itself
+in all three normal release trees.
 
-Four new lockfile packages are not in the x86 release trees:
-`rsqlite-vfs 0.2.0`, `sqlite-wasm-rs 0.7.0`, `thiserror 2.0.21` and
-`thiserror-impl 2.0.21`.
+The 102 lockfile-only packages are not in the x86 release trees. They include
+`rsqlite-vfs 0.2.0`, `sqlite-wasm-rs 0.6.3`, `thiserror 1.0.69` and
+`thiserror-impl 1.0.69`. `thiserror 2.0.21` and `thiserror-impl 2.0.21` are in
+the current release trees.
 
-## New packages and exact files
+## Current SQLCipher and OpenSSL packages
 
-All seven added packages and the checksums used for their archives:
-
-| Package | Version | Role in planned graph | Declared licence | Exact files copied |
+| Package | Version | Role in current graph | Declared licence | Exact files copied |
 | --- | --- | --- | --- | --- |
-| `sqlcipher-src` | `421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2` | Bundled SQLCipher source; build dependency | `MIT AND BSD-3-Clause AND blessing AND WTFPL` | `LICENSE`, `sqlcipher/LICENSE-sqlcipher`, `sqlcipher/LICENSE-libtomcrypt` |
+| `sqlcipher-src` | `420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2` | Bundled SQLCipher source; build dependency | `MIT AND BSD-3-Clause AND blessing AND WTFPL` | `LICENSE`, `sqlcipher/LICENSE-sqlcipher`, `sqlcipher/LICENSE-libtomcrypt` |
 | `openssl-src` | `300.6.1+3.6.3` | Bundled OpenSSL source; build dependency | `MIT/Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE`, `openssl/LICENSE.txt`, `openssl/external/perl/Text-Template-1.56/LICENSE` |
 | `openssl-sys` | `0.9.118` | OpenSSL FFI, in all three normal trees | `MIT` | `LICENSE-MIT` |
-| `rsqlite-vfs` | `0.2.0` | Lockfile-only via wasm | `MIT` | **None in `.crate` archive** |
-| `sqlite-wasm-rs` | `0.7.0` | Lockfile-only via wasm | `MIT` | `LICENSE` |
-| `thiserror` | `2.0.21` | Lockfile-only via wasm | `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
-| `thiserror-impl` | `2.0.21` | Lockfile-only proc-macro | `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
+| `rusqlite` | `0.43.0` | SQLCipher SQLite wrapper, in all three normal trees | `MIT` | `LICENSE` |
+| `libsqlite3-sys` | `0.40.0` | SQLCipher binding, in all three normal trees | `MIT` | `LICENSE` |
 
 Archive SHA-256 values are in
 [`inventory/release-crates.csv`](inventory/release-crates.csv) and
 [`inventory/lockfile-only-crates.csv`](inventory/lockfile-only-crates.csv).
-The full package table with exact file paths is in
-[`inventory/release-crates.md`](inventory/release-crates.md).
+The full package tables with exact file paths are in
+[`inventory/release-crates.md`](inventory/release-crates.md) and
+[`inventory/lockfile-only-crates.md`](inventory/lockfile-only-crates.md).
 
 ## Facts that need a review decision
 
@@ -115,13 +103,23 @@ The full package table with exact file paths is in
 5. **`openssl-src` contains a build-helper licence:** the archive also contains
    `openssl/external/perl/Text-Template-1.56/LICENSE`. It is copied exactly.
    The draft does not put it in the binary notice by default (D4).
-6. **Existing dependency licence expressions:** current packages include
+6. **Missing licence files in other archives:** the refreshed packet marks ten
+   packages with no licence-like file in their crate archives. One is a release
+   component: `bitcoin_hashes 0.14.101` (`CC0-1.0`). Nine are lockfile-only:
+   `r-efi 5.3.0` and `7.2.0` (`MIT OR Apache-2.0 OR LGPL-2.1-or-later`),
+   `ratatui-termina 0.1.0`, `rsqlite-vfs 0.2.0`, `valuable 0.1.1`,
+   `vtparse 0.6.2` and `wezterm-input-types 0.1.0` (`MIT`), and
+   `winapi-i686-pc-windows-gnu 0.4.0` and
+   `winapi-x86_64-pc-windows-gnu 0.4.0` (`MIT/Apache-2.0`). These gaps need a
+   written D4 decision before slice 3 starts. No decision is recorded here.
+7. **Existing dependency licence expressions:** current packages include
    `MIT OR Apache-2.0`, `Apache-2.0 OR MIT`, `MIT/Apache-2.0`,
    `Unlicense OR MIT`, `(MIT OR Apache-2.0) AND Unicode-3.0` and
-   `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`. Exact files for all
-   141 normal packages are copied, including `LICENSE-THIRD-PARTY`, `COPYING`,
-   `UNLICENSE` and `COPYRIGHT` files. The current `deny.toml` passes on the OR
-   expressions by allowing MIT, Apache-2.0 and Unicode-3.0.
+   `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`. Exact files for the
+   current release and lockfile-only packages are copied where the archive has
+   them, including `LICENSE-THIRD-PARTY`, `COPYING`, `UNLICENSE` and `COPYRIGHT`
+   files. The current `deny.toml` passes on the OR expressions by allowing MIT,
+   Apache-2.0 and Unicode-3.0.
 
 ## Decision list
 
@@ -159,27 +157,28 @@ is the selected runtime provider. The source is shipped in the
 
 ### D4 — Whole-binary notice set
 
-Approve the package set for the shipped x86 binaries: all 141 normal release
-packages plus `sqlcipher-src` and `openssl-src` (143 components). Decide two
-scope questions:
+Approve the package set for the shipped x86 binaries: all 273 release
+components. Decide two scope questions:
 
-- whether the four lockfile-only packages (`rsqlite-vfs`, `sqlite-wasm-rs`,
-  `thiserror`, `thiserror-impl`) are excluded from the binary notice file with
-  a recorded reason, or included anyway;
+- whether the 102 lockfile-only packages are excluded from the binary notice
+  file with a recorded reason, or included anyway;
 - whether the `openssl-src` Perl `Text-Template` build-helper licence is
   excluded from the binary notice file, or included anyway.
 
-Proposed default: include the 143 release components, exclude the four
-lockfile-only packages and the Perl build helper from the binary notice file,
-and keep all of them in the packet and SBOM record. `rsqlite-vfs` still needs a
-recorded decision for its missing licence file.
+Also decide how to handle the ten packages that have no licence file in
+their crate archives, including release component `bitcoin_hashes 0.14.101`.
+Proposed default: include the 273 release components with a written treatment
+for `bitcoin_hashes`, exclude the 102 lockfile-only packages and the Perl build
+helper from the binary notice file, and keep all of them in the packet and SBOM
+record. `rsqlite-vfs` and each other package with no licence file still need a
+recorded decision.
 
 ### D5 — Notice placement and final artifact
 
 Approve the final file and placement plan in
-[`notice-drafts/placement.draft.md`](notice-drafts/placement.draft.md):
-create root `THIRD_PARTY_NOTICES.md` from the approved exact texts, add a pointer
-to `NOTICE`, link it from `README.md`, `storage/README.md` and
+[`notice-drafts/placement.draft.md`](notice-drafts/placement.draft.md): create
+root `THIRD_PARTY_NOTICES.md` from the approved exact texts, add a pointer to
+`NOTICE`, link it from `README.md`, `storage/README.md` and
 `docs/security/controls.md`, attach `LICENSE`, `NOTICE` and
 `THIRD_PARTY_NOTICES.md` to release assets and source archives, and link it from
 release notes. These are slice 3 implementation changes after approval, not
@@ -190,16 +189,18 @@ changes in this packet.
 - [`README.md`](README.md): this file, findings, decision list and approval
   block.
 - [`inventory/release-crates.md`](inventory/release-crates.md): readable table of
-  all 143 release components, declared licences and exact licence file paths.
+  all 273 release components, declared licences and exact licence file paths.
 - [`inventory/release-crates.csv`](inventory/release-crates.csv): same data plus
   archive names and SHA-256 checksums.
 - [`inventory/lockfile-only-crates.md`](inventory/lockfile-only-crates.md) and
   [`inventory/lockfile-only-crates.csv`](inventory/lockfile-only-crates.csv):
-  the four lockfile-only packages and the missing `rsqlite-vfs` licence file.
+  the 102 lockfile-only packages and the packages with no licence file.
 - [`licence-files/release/`](licence-files/release/): exact licence files for
-  all 143 release components, grouped by package and version.
+  the current release components, grouped by package and version.
 - [`licence-files/lockfile-only/`](licence-files/lockfile-only/): exact licence
-  files for the lockfile-only packages that have them.
+  files for the current lockfile-only packages that have them.
+- [`evidence/lockfile-refresh-2026-12-27.md`](evidence/lockfile-refresh-2026-12-27.md):
+  method and version changes for this refresh.
 - [`notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md`](notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md):
   full notice draft for the new components, with optional SQLite and
   LibTomCrypt sections marked.
@@ -210,10 +211,11 @@ changes in this packet.
 - [`notice-drafts/placement.draft.md`](notice-drafts/placement.draft.md):
   placement, release asset and source archive plan.
 - [`evidence/sqlcipher-src-README.md`](evidence/sqlcipher-src-README.md): exact
-  README copied from the `sqlcipher-src` crate, including its public-domain
-  statement for SQLite.
+  README copied from an earlier `sqlcipher-src` crate, including its
+  public-domain statement for SQLite. Historical evidence only.
 - [`evidence/d1-narrow-exception-dry-run.md`](evidence/d1-narrow-exception-dry-run.md):
   scratch test of the narrow `sqlcipher-src` exception in `deny.toml`.
+  Historical evidence only.
 - [`evidence/rsqlite-vfs-licence-gap.md`](evidence/rsqlite-vfs-licence-gap.md):
   archive and upstream repository evidence for the missing `rsqlite-vfs`
   licence file.
@@ -245,6 +247,7 @@ legal and maintainer approval are recorded.
 - D4 decision (notice set and exclusions): ___________________
   - Lockfile-only packages: __________________________________
   - Perl Text-Template helper: ______________________________
+  - Packages with no licence file: ___________________________
 - D5 decision (placement and final files): ___________________
 - Outcome in each reviewer's own words:
   ____________________________________________________________
