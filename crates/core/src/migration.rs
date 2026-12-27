@@ -8,10 +8,10 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use aethermail_security::{
-    AuditAction, AuditError, AuditLog, BackupError, Capability, DatabaseKey, Decision,
-    PolicyEngine, RuntimeMode, STORAGE_KEY_ID_FILE_NAME, SecretStore, SecretStoreError,
-    export_backup_file, import_backup_file, read_storage_key_id, recover_from_phrase,
-    recovery_phrase,
+    AuditAction, AuditCount, AuditEntry, AuditError, AuditLog, AuditReason, AuditResult,
+    BackupError, Capability, DatabaseKey, Decision, PolicyEngine, RuntimeMode,
+    STORAGE_KEY_ID_FILE_NAME, SecretStore, SecretStoreError, export_backup_file,
+    import_backup_file, read_storage_key_id, recover_from_phrase, recovery_phrase,
 };
 use aethermail_storage::{
     KeyRotationState, MigrationOutcome, MigrationPreview, MigrationState, StorageError,
@@ -23,8 +23,8 @@ use aethermail_storage::{
 use crate::rotation::{recover_interrupted_rotation_with_store, rotation_recovery_pending};
 use crate::storage::DATABASE_FILE_NAME;
 use crate::{
-    AppConfig, StartupError, VERSION, default_data_dir, open_secret_store_slot,
-    resolve_database_key, validate_config,
+    AppConfig, StartupError, default_data_dir, open_secret_store_slot, resolve_database_key,
+    validate_config,
 };
 
 /// Errors from previewing or running plaintext migration.
@@ -103,11 +103,12 @@ fn store_error(error: SecretStoreError) -> StartupError {
     }
 }
 
-fn store_reason(error: &SecretStoreError) -> &'static str {
+fn store_audit_reason(error: &SecretStoreError) -> AuditReason {
     match error {
-        SecretStoreError::Unavailable(_) => "unavailable",
-        SecretStoreError::Denied(_) => "denied",
-        _ => "failed",
+        SecretStoreError::Unavailable(_) => AuditReason::CredentialStoreUnavailable,
+        SecretStoreError::Denied(_) => AuditReason::CredentialStoreDenied,
+        SecretStoreError::InvalidId => AuditReason::CredentialIdInvalid,
+        SecretStoreError::Backend(_) => AuditReason::CredentialStoreFailed,
     }
 }
 
@@ -134,13 +135,13 @@ fn prepare_context(
 }
 
 fn open_audit(data_dir: &Path, mode: RuntimeMode) -> Result<AuditLog, MigrationError> {
-    let audit = AuditLog::open(data_dir).map_err(audit_error)?;
-    audit
-        .append(
-            AuditAction::AppStarted,
-            &format!("version={VERSION}; mode={}", mode.as_str()),
-        )
-        .map_err(audit_error)?;
+    let safe_mode = mode == RuntimeMode::Safe;
+    let audit = AuditLog::open_for_mode(data_dir, safe_mode).map_err(audit_error)?;
+    let mut entry = AuditEntry::ok(AuditAction::AppStarted);
+    if safe_mode {
+        entry = entry.with_reason(AuditReason::SafeMode);
+    }
+    audit.append(entry).map_err(audit_error)?;
     Ok(audit)
 }
 
@@ -150,15 +151,13 @@ fn authorize_migration(
     mode: RuntimeMode,
 ) -> Result<(), MigrationError> {
     if policy.check(Capability::MailSync) == Decision::Deny {
+        let reason = if mode == RuntimeMode::Safe {
+            AuditReason::SafeMode
+        } else {
+            AuditReason::PolicyDenied
+        };
         audit
-            .append(
-                AuditAction::StorageDenied,
-                &format!(
-                    "operation=migrate; capability={}; mode={}",
-                    Capability::MailSync,
-                    mode.as_str()
-                ),
-            )
+            .append(AuditEntry::denied(AuditAction::StorageDenied, reason))
             .map_err(audit_error)?;
         return Err(MigrationError::Denied {
             operation: "migrate",
@@ -214,20 +213,16 @@ fn run_migration(
     policy: PolicyEngine,
     provided_store: Option<&dyn SecretStore>,
 ) -> Result<MigrationOutcome, MigrationError> {
-    let (data_dir, mode, audit) = open_authorized(&config, &policy)?;
+    let (data_dir, _mode, audit) = open_authorized(&config, &policy)?;
     let database_path = data_dir.join(DATABASE_FILE_NAME);
     let state = match inspect_migration_state(&database_path) {
         Ok(state) => state,
         Err(StorageError::RotationRecoveryRequired) => {
             let slot = open_secret_store_slot(provided_store).map_err(|error| {
-                let _ = audit.append(
+                let _ = audit.append(AuditEntry::failed(
                     AuditAction::MigrationFailed,
-                    &format!(
-                        "stage=recovery; mode={}; reason=credential_store_{}",
-                        mode.as_str(),
-                        store_reason(&error)
-                    ),
-                );
+                    store_audit_reason(&error),
+                ));
                 MigrationError::Startup(store_error(error))
             })?;
             recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
@@ -243,10 +238,10 @@ fn run_migration(
         MigrationState::EncryptedWithOld => (true, "recovery"),
         MigrationState::RecoveryRequired => {
             audit
-                .append(
+                .append(AuditEntry::denied(
                     AuditAction::MigrationBlocked,
-                    "stage=migration; reason=recovery_required",
-                )
+                    AuditReason::RecoveryRequired,
+                ))
                 .map_err(audit_error)?;
             return Err(MigrationError::Storage(
                 StorageError::MigrationRecoveryRequired,
@@ -266,74 +261,63 @@ fn run_migration(
         Some(slot.store()),
         "migration",
     )?;
-    audit
-        .append(
-            AuditAction::MigrationStarted,
-            &format!("stage={stage}; format_version=1"),
-        )
-        .map_err(audit_error)?;
+    let mut started = AuditEntry::new(AuditAction::MigrationStarted, AuditResult::Started);
+    if stage == "recovery" {
+        started = started.with_reason(AuditReason::Recovery);
+    }
+    audit.append(started).map_err(audit_error)?;
 
     match migrate_plaintext_database(&database_path, &key) {
         Ok(outcome) => {
             let counts = outcome.counts;
-            audit
-                .append(
-                    AuditAction::MigrationCompleted,
-                    &format!(
-                        "format_version=1; schema={}; messages={}; accounts={}; folders={}; drafts={}; preferences={}; attachments={}",
-                        outcome.schema_version,
-                        counts.messages,
-                        counts.accounts,
-                        counts.folders,
-                        counts.drafts,
-                        counts.preferences,
-                        counts.attachments
-                    ),
-                )
-                .map_err(audit_error)?;
+            let mut completed = AuditEntry::ok(AuditAction::MigrationCompleted)
+                .with_count(AuditCount::from_count(counts.messages));
+            completed = match outcome.schema_version {
+                1 => completed.with_reason(AuditReason::SchemaV1),
+                2 => completed.with_reason(AuditReason::SchemaV2),
+                _ => completed,
+            };
+            audit.append(completed).map_err(audit_error)?;
             Ok(outcome)
         }
         Err(error) => {
             audit
-                .append(
+                .append(AuditEntry::failed(
                     AuditAction::MigrationFailed,
-                    &format!("stage=migrate; reason={}", migration_reason(error)),
-                )
+                    migration_audit_reason(error),
+                ))
                 .map_err(audit_error)?;
             Err(MigrationError::Storage(error))
         }
     }
 }
 
-fn record_rotation_failure(audit: &AuditLog, reason: &str) {
-    let _ = audit.append(
-        AuditAction::MigrationFailed,
-        &format!("stage=rotation; reason={reason}"),
-    );
+fn record_rotation_failure(audit: &AuditLog, reason: AuditReason) {
+    let _ = audit.append(AuditEntry::failed(AuditAction::MigrationFailed, reason));
 }
 
 fn record_rotation_store_failure(audit: &AuditLog, error: &SecretStoreError) {
-    record_rotation_failure(audit, &format!("credential_store_{}", store_reason(error)));
+    record_rotation_failure(audit, store_audit_reason(error));
 }
 
-fn migration_reason(error: StorageError) -> &'static str {
+fn migration_audit_reason(error: StorageError) -> AuditReason {
     match error {
-        StorageError::Unreadable => "storage_unreadable",
-        StorageError::InUse => "storage_in_use",
-        StorageError::InvalidPath => "invalid_path",
-        StorageError::TempStoreFailed => "temp_store_failed",
-        StorageError::IoFailed => "io_failed",
-        StorageError::OperationFailed => "operation_failed",
-        StorageError::MigrationFailed { .. } => "schema_migration_failed",
-        StorageError::SchemaMismatch { .. } => "schema_mismatch",
-        StorageError::SchemaTooNew { .. } => "schema_too_new",
-        StorageError::MigrationNotNeeded => "migration_not_needed",
-        StorageError::MigrationSourceInvalid => "migration_source_invalid",
-        StorageError::MigrationRecoveryRequired => "migration_recovery_required",
-        StorageError::MigrationNotCompleted => "migration_not_completed",
-        StorageError::MigrationCleanupFailed => "migration_cleanup_failed",
-        StorageError::RotationRecoveryRequired => "rotation_recovery_required",
-        StorageError::RotationCleanupFailed => "rotation_cleanup_failed",
+        StorageError::Unreadable => AuditReason::StorageUnreadable,
+        StorageError::InUse => AuditReason::StorageInUse,
+        StorageError::InvalidPath => AuditReason::InvalidPath,
+        StorageError::TempStoreFailed => AuditReason::TempStoreFailed,
+        StorageError::IoFailed => AuditReason::IoFailed,
+        StorageError::OperationFailed => AuditReason::OperationFailed,
+        StorageError::MigrationFailed { .. } => AuditReason::SchemaMigrationFailed,
+        StorageError::SchemaMismatch { .. } => AuditReason::SchemaMismatch,
+        StorageError::SchemaTooNew { .. } => AuditReason::SchemaTooNew,
+        StorageError::MigrationNotNeeded => AuditReason::MigrationNotNeeded,
+        StorageError::MigrationSourceInvalid => AuditReason::MigrationSourceInvalid,
+        StorageError::MigrationRecoveryRequired => AuditReason::MigrationRecoveryRequired,
+        StorageError::MigrationNotCompleted => AuditReason::MigrationNotCompleted,
+        StorageError::MigrationCleanupFailed => AuditReason::MigrationCleanupFailed,
+        StorageError::RotationRecoveryRequired => AuditReason::RotationRecoveryRequired,
+        StorageError::RotationCleanupFailed => AuditReason::RotationCleanupFailed,
     }
 }
 
@@ -446,23 +430,20 @@ fn store_recovered_key(
     let slot = open_secret_store_slot(provided_store)
         .map_err(|error| MigrationError::Startup(store_error(error)))?;
     recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
-    audit
-        .append(
-            AuditAction::MigrationStarted,
-            &format!("stage=recovery; mode={}", mode.as_str()),
-        )
-        .map_err(audit_error)?;
+    let mut started = AuditEntry::new(AuditAction::MigrationStarted, AuditResult::Started)
+        .with_reason(AuditReason::Recovery);
+    if mode == RuntimeMode::Safe {
+        started = started.with_reason(AuditReason::SafeMode);
+    }
+    audit.append(started).map_err(audit_error)?;
 
     let database_path = data_dir.join(DATABASE_FILE_NAME);
     if verify_encrypted_database(&database_path, &key).is_err() {
         audit
-            .append(
+            .append(AuditEntry::failed(
                 AuditAction::MigrationFailed,
-                &format!(
-                    "stage=recovery; mode={}; reason=key_mismatch",
-                    mode.as_str()
-                ),
-            )
+                AuditReason::KeyMismatch,
+            ))
             .map_err(audit_error)?;
         return Err(MigrationError::RecoveryMismatch);
     }
@@ -471,10 +452,7 @@ fn store_recovered_key(
         .set(&key_id.secret_id(), &key.encode())
         .map_err(|error| MigrationError::Startup(store_error(error)))?;
     audit
-        .append(
-            AuditAction::MigrationCompleted,
-            &format!("stage=recovery; mode={}", mode.as_str()),
-        )
+        .append(AuditEntry::ok(AuditAction::MigrationCompleted).with_reason(AuditReason::Recovery))
         .map_err(audit_error)?;
     Ok(())
 }
@@ -536,7 +514,7 @@ pub fn check_storage_key_file_with_secret_store(
 
 fn verify_key_against_active(
     data_dir: &Path,
-    mode: RuntimeMode,
+    _mode: RuntimeMode,
     audit: &AuditLog,
     key: DatabaseKey,
     provided_store: Option<&dyn SecretStore>,
@@ -555,18 +533,15 @@ fn verify_key_against_active(
     let active = resolve_database_key(data_dir, true, audit, Some(slot.store()), "verify")?;
     if active.encode() == key.encode() {
         audit
-            .append(
-                AuditAction::MigrationCompleted,
-                &format!("stage=verify; mode={}; result=match", mode.as_str()),
-            )
+            .append(AuditEntry::ok(AuditAction::MigrationCompleted).with_reason(AuditReason::Match))
             .map_err(audit_error)?;
         Ok(())
     } else {
         audit
-            .append(
+            .append(AuditEntry::failed(
                 AuditAction::MigrationFailed,
-                &format!("stage=verify; mode={}; reason=key_mismatch", mode.as_str()),
-            )
+                AuditReason::KeyMismatch,
+            ))
             .map_err(audit_error)?;
         Err(MigrationError::KeyMismatch)
     }
@@ -604,7 +579,7 @@ pub fn rotate_storage_key_with_secret_store(
     let _lock = match aethermail_storage::acquire_exclusive(&data_dir) {
         Ok(lock) => lock,
         Err(error) => {
-            record_rotation_failure(&audit, migration_reason(error));
+            record_rotation_failure(&audit, migration_audit_reason(error));
             return Err(MigrationError::Storage(error));
         }
     };
@@ -615,8 +590,8 @@ pub fn rotate_storage_key_with_secret_store(
 
     audit
         .append(
-            AuditAction::MigrationStarted,
-            "stage=rotation; format_version=1",
+            AuditEntry::new(AuditAction::MigrationStarted, AuditResult::Started)
+                .with_reason(AuditReason::Rotation),
         )
         .map_err(audit_error)?;
     let pending_id = key_id.rotation_pending_secret_id();
@@ -631,7 +606,7 @@ pub fn rotate_storage_key_with_secret_store(
             if inspect_key_rotation(&database_path).ok() == Some(KeyRotationState::None) {
                 let _ = secret_store.delete(&pending_id);
             }
-            record_rotation_failure(&audit, migration_reason(error));
+            record_rotation_failure(&audit, migration_audit_reason(error));
             return Err(MigrationError::Storage(error));
         }
     };
@@ -651,7 +626,7 @@ pub fn rotate_storage_key_with_secret_store(
     }
 
     if let Err(error) = finish_key_rotation(&database_path) {
-        record_rotation_failure(&audit, migration_reason(error));
+        record_rotation_failure(&audit, migration_audit_reason(error));
         return Err(MigrationError::Storage(error));
     }
     if let Err(error) = secret_store.delete(&pending_id) {
@@ -661,17 +636,9 @@ pub fn rotate_storage_key_with_secret_store(
 
     audit
         .append(
-            AuditAction::MigrationCompleted,
-            &format!(
-                "format_version=1; schema={}; messages={}; accounts={}; folders={}; drafts={}; preferences={}; attachments={}",
-                outcome.schema_version,
-                outcome.counts.messages,
-                outcome.counts.accounts,
-                outcome.counts.folders,
-                outcome.counts.drafts,
-                outcome.counts.preferences,
-                outcome.counts.attachments
-            ),
+            AuditEntry::ok(AuditAction::MigrationCompleted)
+                .with_reason(AuditReason::Rotation)
+                .with_count(AuditCount::from_count(outcome.counts.messages)),
         )
         .map_err(audit_error)?;
     Ok(outcome)
@@ -741,7 +708,7 @@ mod tests {
         assert!(!dir.path().join("storage.lock").exists());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("storage_denied"));
-        assert!(audit.contains("operation=migrate"));
+        assert!(audit.contains("\"reason\":\"safe_mode\""));
     }
 
     #[test]
@@ -870,7 +837,8 @@ mod tests {
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("migration_started"));
         assert!(audit.contains("migration_completed"));
-        assert!(audit.contains("format_version=1; schema=2; messages=1"));
+        assert!(audit.contains("\"reason\":\"schema_v2\""));
+        assert!(audit.contains("\"count\":\"1\""));
         assert!(!audit.contains("Migration marker"));
         assert!(!audit.contains(secret.expose()));
         assert!(!audit.contains(&key_id.encode()));
@@ -915,7 +883,7 @@ mod tests {
         assert!(!dir.path().join("storage.lock").exists());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("storage_denied"));
-        assert!(audit.contains("operation=migrate"));
+        assert!(audit.contains("\"reason\":\"safe_mode\""));
         assert!(!audit.contains("migration_started"));
     }
 
@@ -951,7 +919,7 @@ mod tests {
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("migration_started"));
         assert!(audit.contains("migration_failed"));
-        assert!(audit.contains("reason=migration_source_invalid"));
+        assert!(audit.contains("\"reason\":\"migration_source_invalid\""));
         assert!(!audit.contains("Migration marker"));
     }
 
@@ -1004,8 +972,7 @@ mod tests {
         assert!(old.exists());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("key_failure"));
-        assert!(audit.contains("stage=migration"));
-        assert!(audit.contains("reason=key_missing"));
+        assert!(audit.contains("\"reason\":\"key_missing\""));
         assert!(!audit.contains(secret.expose()));
 
         store
@@ -1056,8 +1023,7 @@ mod tests {
         assert!(path.is_file());
         assert!(!old.exists());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("stage=recovery"));
-        assert!(audit.contains("reason=migration_not_completed"));
+        assert!(audit.contains("\"reason\":\"migration_not_completed\""));
 
         let outcome = migrate_plaintext_storage_with_secret_store(
             standard_config(&dir),
@@ -1132,7 +1098,7 @@ mod tests {
         assert_eq!(fs::read(&path).expect("read plaintext"), before);
         assert!(!dir.path().join("aethermail.sqlite.encrypt-tmp").exists());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("reason=credential_store_unavailable"));
+        assert!(audit.contains("\"reason\":\"credential_store_unavailable\""));
         assert!(!audit.contains("test detail"));
     }
 
@@ -1479,7 +1445,7 @@ mod tests {
         let db = Database::open_encrypted(&path, &new_key).expect("new key works after recovery");
         drop(db);
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("stage=rotation-recovery; result=completed"));
+        assert!(audit.contains("\"reason\":\"completed\""));
     }
 
     #[test]
@@ -1545,7 +1511,7 @@ mod tests {
             KeyRotationState::None
         );
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("stage=rotation-recovery; result=rolled_back"));
+        assert!(audit.contains("\"reason\":\"rolled_back\""));
     }
 
     #[test]
@@ -1611,7 +1577,7 @@ mod tests {
         );
         assert!(Database::open_encrypted(&path, &old_key).is_err());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("stage=rotation-recovery; result=completed"));
+        assert!(audit.contains("\"reason\":\"completed\""));
     }
 
     #[test]
@@ -1658,8 +1624,7 @@ mod tests {
         );
 
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("stage=recovery"));
-        assert!(audit.contains("reason=key_mismatch"));
+        assert!(audit.contains("\"reason\":\"key_mismatch\""));
         assert!(!audit.contains(&wrong_phrase));
 
         let other = TestDir::new("recovery-backup-source");
@@ -1765,8 +1730,7 @@ mod tests {
             secret_before
         );
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("stage=verify"));
-        assert!(audit.contains("result=match"));
+        assert!(audit.contains("\"reason\":\"match\""));
         assert!(!audit.contains(&phrase));
     }
 
@@ -1836,8 +1800,7 @@ mod tests {
         .expect_err("old file must not match");
         assert!(matches!(file_error, MigrationError::KeyMismatch));
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("stage=verify"));
-        assert!(audit.contains("reason=key_mismatch"));
+        assert!(audit.contains("\"reason\":\"key_mismatch\""));
         assert!(!audit.contains(&phrase));
     }
 
@@ -1879,7 +1842,7 @@ mod tests {
         assert!(!dir.path().join("aethermail.sqlite").exists());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("storage_denied"));
-        assert!(audit.contains("mode=safe_mode"));
+        assert!(audit.contains("\"reason\":\"safe_mode\""));
     }
 
     #[test]
@@ -2198,14 +2161,13 @@ mod tests {
             }
 
             fn assert_recovery(&self, result: &str) {
-                assert!(
-                    self.audit()
-                        .contains(&format!("stage=rotation-recovery; result={result}"))
-                );
+                assert!(self.audit().contains(&format!("\"reason\":\"{result}\"")));
             }
 
             fn assert_no_recovery(&self) {
-                assert!(!self.audit().contains("stage=rotation-recovery"));
+                let audit = self.audit();
+                assert!(!audit.contains("\"reason\":\"completed\""));
+                assert!(!audit.contains("\"reason\":\"rolled_back\""));
             }
         }
 

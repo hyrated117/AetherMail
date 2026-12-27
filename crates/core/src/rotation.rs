@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use aethermail_security::{
-    AuditAction, AuditLog, DatabaseKey, STORAGE_KEY_ID_FILE_NAME, SecretId, SecretStore,
-    SecretValue, StorageKeyId, read_storage_key_id,
+    AuditAction, AuditEntry, AuditLog, AuditReason, DatabaseKey, STORAGE_KEY_ID_FILE_NAME,
+    SecretId, SecretStore, SecretValue, StorageKeyId, read_storage_key_id,
 };
 use aethermail_storage::{
     KeyRotationState, StorageError, finish_key_rotation, inspect_key_rotation,
@@ -145,7 +145,7 @@ fn finish_recovery(
     finish_key_rotation(database_path).map_err(|error| {
         recovery_error(
             audit,
-            "rotation_cleanup_failed",
+            AuditReason::RotationCleanupFailed,
             StartupError::Storage(error),
         )
     })?;
@@ -159,8 +159,13 @@ fn rollback_recovery(
     pending_id: &SecretId,
     audit: &AuditLog,
 ) -> Result<(), StartupError> {
-    rollback_key_rotation(database_path)
-        .map_err(|error| recovery_error(audit, "rollback_failed", StartupError::Storage(error)))?;
+    rollback_key_rotation(database_path).map_err(|error| {
+        recovery_error(
+            audit,
+            AuditReason::RollbackFailed,
+            StartupError::Storage(error),
+        )
+    })?;
     delete_pending(secret_store, pending_id, audit)?;
     record_recovery(audit, "rolled_back")
 }
@@ -172,7 +177,7 @@ fn decode_optional_key(
     match value {
         Some(value) => DatabaseKey::decode(value)
             .map(Some)
-            .map_err(|_| recovery_error(audit, "key_invalid", StartupError::KeyInvalid)),
+            .map_err(|_| recovery_error(audit, AuditReason::KeyInvalid, StartupError::KeyInvalid)),
         None => Ok(None),
     }
 }
@@ -212,11 +217,13 @@ fn delete_pending(
 }
 
 fn record_recovery(audit: &AuditLog, result: &str) -> Result<(), StartupError> {
+    let reason = if result == "rolled_back" {
+        AuditReason::RolledBack
+    } else {
+        AuditReason::Completed
+    };
     audit
-        .append(
-            AuditAction::MigrationCompleted,
-            &format!("stage=rotation-recovery; result={result}"),
-        )
+        .append(AuditEntry::ok(AuditAction::MigrationCompleted).with_reason(reason))
         .map_err(StartupError::Audit)?;
     Ok(())
 }
@@ -224,19 +231,16 @@ fn record_recovery(audit: &AuditLog, result: &str) -> Result<(), StartupError> {
 fn recovery_required(audit: &AuditLog) -> StartupError {
     recovery_error(
         audit,
-        "key_rotation_recovery_required",
+        AuditReason::RotationRecoveryRequired,
         StartupError::Storage(StorageError::RotationRecoveryRequired),
     )
 }
 
 fn key_missing(audit: &AuditLog) -> StartupError {
-    recovery_error(audit, "key_missing", StartupError::KeyMissing)
+    recovery_error(audit, AuditReason::KeyMissing, StartupError::KeyMissing)
 }
 
-fn recovery_error(audit: &AuditLog, reason: &str, error: StartupError) -> StartupError {
-    let _ = audit.append(
-        AuditAction::MigrationFailed,
-        &format!("stage=rotation-recovery; reason={reason}"),
-    );
+fn recovery_error(audit: &AuditLog, reason: AuditReason, error: StartupError) -> StartupError {
+    let _ = audit.append(AuditEntry::failed(AuditAction::MigrationFailed, reason));
     error
 }

@@ -7,7 +7,7 @@
 //!
 //! - capability identifiers and built-in policy decisions;
 //! - explicit permission checks and deny-by-default permission errors;
-//! - an append-only local audit log and audit service interface;
+//! - an append-only local audit log and verifier;
 //! - the secret-store interface and operating-system credential store backend;
 //! - foundational prompt firewall and attachment policy interfaces;
 //! - redaction wrappers for private diagnostic values;
@@ -33,7 +33,11 @@ pub use attachment::{
     AttachmentDecision, AttachmentDescriptor, AttachmentPolicy, AttachmentPolicyError,
     DefaultAttachmentPolicy, MAX_ATTACHMENT_BYTES,
 };
-pub use audit::{AuditAction, AuditError, AuditEvent, AuditLog, AuditService};
+pub use audit::{
+    AUDIT_CHECKPOINT_FILE_NAME, AUDIT_FILE_NAME, AUDIT_LEGACY_FILE_NAME, AuditAction, AuditCount,
+    AuditEntry, AuditError, AuditEvent, AuditIntegrityReason, AuditLog, AuditReason, AuditResult,
+    AuditVerification, AuditVerifyError, verify_audit_log,
+};
 pub use backup::{
     BackupError, export_backup_file, import_backup_file, recover_from_phrase, recovery_phrase,
 };

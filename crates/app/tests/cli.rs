@@ -240,13 +240,10 @@ fn safe_mode_denies_every_capability_and_is_audited() {
     let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit log");
     let record: serde_json::Value = serde_json::from_str(raw.lines().next().expect("audit event"))
         .expect("audit event is valid JSON");
-    assert_eq!(record["action"], "app_started");
-    assert!(
-        record["detail"]
-            .as_str()
-            .expect("audit detail is text")
-            .contains("mode=safe_mode")
-    );
+    assert_eq!(record["event"], "app_started");
+    assert_eq!(record["result"], "ok");
+    assert_eq!(record["reason"], "safe_mode");
+    assert!(record.get("detail").is_none());
 }
 
 #[test]
@@ -280,9 +277,68 @@ fn audit_shows_only_the_requested_number_of_recent_events() {
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 2);
     assert!(lines[0].contains("app_started"));
-    assert!(lines[0].contains("version=0.1.0; mode=standard"));
+    assert!(lines[0].contains("result=ok"));
+    assert!(!lines[0].contains("reason="));
     assert!(lines[1].contains("storage_opened"));
-    assert!(lines[1].contains("schema=2"));
+    assert!(lines[1].contains("result=ok; reason=schema_v2"));
+}
+
+#[test]
+fn audit_verify_checks_without_a_key_or_changes_and_reports_tamper() {
+    let dir = TestDir::new("audit-verify");
+    let fresh = run(dir.path(), &["audit", "verify"]);
+    assert_success(&fresh);
+    assert!(
+        stdout(&fresh)
+            .contains("Audit log verified: records=0; legacy_records=0; unconfirmed_tail=0.")
+    );
+    assert!(!dir.path().join("audit.jsonl").exists());
+
+    let status = run(dir.path(), &["status"]);
+    assert_success(&status);
+    let before = fs::read(dir.path().join("audit.jsonl")).expect("read audit");
+    let verify = run(dir.path(), &["--safe-mode", "audit", "verify"]);
+    assert_success(&verify);
+    let text = stdout(&verify);
+    assert!(text.contains("records=2"));
+    assert!(text.contains("unconfirmed_tail=2"));
+    assert_eq!(
+        fs::read(dir.path().join("audit.jsonl")).expect("read audit"),
+        before
+    );
+
+    let original = String::from_utf8(before.clone()).expect("utf-8 audit");
+    let tampered = original.replace("storage_opened", "storage_read");
+    assert_ne!(tampered, original);
+    fs::write(dir.path().join("audit.jsonl"), tampered).expect("write tamper");
+    let tampered_bytes = fs::read(dir.path().join("audit.jsonl")).expect("read tampered");
+    let failed = run(dir.path(), &["audit", "verify"]);
+    assert!(!failed.status.success());
+    let error = stderr(&failed);
+    assert!(error.contains("audit log verification failed"));
+    assert!(error.contains("reason=hash_mismatch"));
+    assert!(error.contains("segment=active"));
+    assert!(!error.contains(&dir.path().display().to_string()));
+    assert_eq!(
+        fs::read(dir.path().join("audit.jsonl")).expect("read tampered"),
+        tampered_bytes
+    );
+}
+
+#[test]
+fn audit_verify_reports_missing_checkpoint_and_fails_closed() {
+    let dir = TestDir::new("audit-verify-checkpoint");
+    let status = run(dir.path(), &["status"]);
+    assert_success(&status);
+    fs::remove_file(dir.path().join("audit-checkpoint.json")).expect("remove checkpoint");
+    let verify = run(dir.path(), &["audit", "verify"]);
+    assert!(!verify.status.success());
+    let error = stderr(&verify);
+    assert!(error.contains("reason=missing_checkpoint"));
+    assert!(error.contains("segment=checkpoint"));
+    let restart = run(dir.path(), &["status"]);
+    assert!(!restart.status.success());
+    assert!(stderr(&restart).contains("audit log verification failed"));
 }
 
 #[test]
@@ -349,8 +405,11 @@ fn storage_commands_work_through_the_core_guard() {
     assert_success(&audit);
     let events = stdout(&audit);
     assert!(events.contains("storage_write"));
-    assert!(events.contains("operation=insert; account=account-1; message=m1"));
-    assert!(events.contains("operation=delete; account=account-1; message=m1"));
+    assert!(events.contains("storage_read"));
+    assert!(events.contains("result=ok"));
+    assert!(!events.contains("account-1"));
+    assert!(!events.contains("INBOX"));
+    assert!(!events.contains("m1"));
     assert!(!events.contains("Plain body"));
     assert!(!events.contains("Please pay the invoice."));
 }
@@ -381,10 +440,12 @@ fn safe_mode_denies_storage_commands_and_does_not_open_storage() {
 
     assert!(!dir.path().join("aethermail.sqlite").exists());
     let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit log");
-    assert!(raw.contains("\"action\":\"storage_denied\""));
-    assert!(raw.contains(
-        "operation=list; account=account-1; folder=INBOX; limit=20; capability=mail.sync; mode=safe_mode"
-    ));
+    assert!(raw.contains("\"event\":\"storage_denied\""));
+    assert!(raw.contains("\"result\":\"denied\""));
+    assert!(raw.contains("\"reason\":\"safe_mode\""));
+    assert!(!raw.contains("account-1"));
+    assert!(!raw.contains("INBOX"));
+    assert!(!raw.contains("operation="));
 }
 
 #[test]
@@ -526,7 +587,11 @@ fn storage_output_escapes_terminal_control_characters() {
     assert_success(&audit);
     let events = stdout(&audit);
     assert!(!events.contains('\u{1b}'));
-    assert!(events.contains("folder=INBOX\\u{1b}[31m"));
+    assert!(!events.contains("folder="));
+    let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read raw audit");
+    assert!(!raw.contains("\\u{1b}"));
+    assert!(!raw.contains('\u{1b}'));
+    assert!(!raw.contains("INBOX"));
 }
 
 const SCHEMA_V1: &str = include_str!("../../storage/migrations/0001_create_messages.sql");
@@ -619,7 +684,7 @@ fn storage_command_rejects_plaintext_until_confirmed_migration_runs() {
     let events = stdout(&audit);
     assert!(events.contains("migration_started"));
     assert!(events.contains("migration_completed"));
-    assert!(events.contains("format_version=1; schema=2; messages=2; accounts=0; folders=0; drafts=0; preferences=0; attachments=0"));
+    assert!(events.contains("result=ok; reason=schema_v2; count=2_10"));
     assert!(!events.contains("Please pay the invoice."));
     assert!(!events.contains("Invoice for December"));
 
@@ -655,7 +720,8 @@ fn migration_in_safe_mode_is_denied_without_touching_plaintext_or_key_files() {
     assert!(!dir.path().join("storage.lock").exists());
     assert!(!test_key_file(dir.path()).exists());
     let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-    assert!(audit.contains("operation=migrate; capability=mail.sync; mode=safe_mode"));
+    assert!(audit.contains("\"event\":\"storage_denied\""));
+    assert!(audit.contains("\"reason\":\"safe_mode\""));
     assert!(!audit.contains("migration_started"));
 }
 
@@ -681,7 +747,7 @@ fn failed_cli_migration_leaves_plaintext_active_and_audited() {
     assert!(dir.path().join("storage.lock").exists());
     let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
     assert!(audit.contains("migration_failed"));
-    assert!(audit.contains("reason=migration_source_invalid"));
+    assert!(audit.contains("\"reason\":\"migration_source_invalid\""));
     assert!(!audit.contains("Please pay the invoice."));
 }
 
@@ -987,7 +1053,8 @@ fn safe_mode_denies_storage_key_checks() {
     assert!(stderr(&check_file).contains("storage access denied by policy"));
 
     let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-    assert!(audit.contains("operation=migrate; capability=mail.sync; mode=safe_mode"));
+    assert!(audit.contains("\"event\":\"storage_denied\""));
+    assert!(audit.contains("\"reason\":\"safe_mode\""));
 }
 
 #[test]
@@ -1045,8 +1112,9 @@ fn safe_mode_recovers_storage_key_from_phrase_and_audit() {
     assert_success(&recover);
 
     let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-    assert!(audit.contains("stage=recovery"));
-    assert!(audit.contains("mode=safe"));
+    assert!(audit.contains("\"event\":\"migration_completed\""));
+    assert!(audit.contains("\"reason\":\"recovery\""));
+    assert!(audit.contains("\"reason\":\"safe_mode\""));
 
     let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
     assert_success(&list);
@@ -1088,8 +1156,9 @@ fn safe_mode_recovers_storage_key_from_file_and_audit() {
     assert_success(&recover);
 
     let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-    assert!(audit.contains("stage=recovery"));
-    assert!(audit.contains("mode=safe"));
+    assert!(audit.contains("\"event\":\"migration_completed\""));
+    assert!(audit.contains("\"reason\":\"recovery\""));
+    assert!(audit.contains("\"reason\":\"safe_mode\""));
 
     let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
     assert_success(&list);
@@ -1115,5 +1184,6 @@ fn safe_mode_denies_backup_and_rotation_with_fixed_error_and_audit() {
     assert!(stderr(&rotate).contains("storage access denied by policy"));
 
     let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-    assert!(audit.contains("operation=migrate; capability=mail.sync; mode=safe_mode"));
+    assert!(audit.contains("\"event\":\"storage_denied\""));
+    assert!(audit.contains("\"reason\":\"safe_mode\""));
 }

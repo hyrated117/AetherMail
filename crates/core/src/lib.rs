@@ -15,9 +15,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use aethermail_security::{
-    AuditAction, AuditError, AuditLog, Capability, DatabaseKey, Decision, KeyError, PolicyEngine,
-    RuntimeMode, STORAGE_KEY_ID_FILE_NAME, SecretStore, SecretStoreError, StorageKeyId,
-    create_storage_key_id, open_default_secret_store, read_storage_key_id,
+    AuditAction, AuditEntry, AuditError, AuditLog, AuditReason, Capability, DatabaseKey, Decision,
+    KeyError, PolicyEngine, RuntimeMode, STORAGE_KEY_ID_FILE_NAME, SecretStore, SecretStoreError,
+    StorageKeyId, create_storage_key_id, open_default_secret_store, read_storage_key_id,
 };
 use aethermail_storage::{Database, SqliteStore, inspect_migration_state};
 
@@ -267,12 +267,12 @@ impl App {
             Some(directory) => directory,
             None => default_data_dir()?,
         };
-        let audit = AuditLog::open(&data_dir)?;
-
-        audit.append(
-            AuditAction::AppStarted,
-            &format!("version={VERSION}; mode={}", mode.as_str()),
-        )?;
+        let audit = AuditLog::open_for_mode(&data_dir, mode == RuntimeMode::Safe)?;
+        let mut started = AuditEntry::ok(AuditAction::AppStarted);
+        if mode == RuntimeMode::Safe {
+            started = started.with_reason(AuditReason::SafeMode);
+        }
+        audit.append(started)?;
 
         let (storage, phase2) = if policy.check(Capability::MailSync) == Decision::Allow {
             let (database, store) = open_encrypted_storage(&data_dir, &audit, provided_store)?;
@@ -325,10 +325,10 @@ fn open_encrypted_storage(
     };
     match state {
         MigrationState::Plaintext => {
-            audit.append(
+            audit.append(AuditEntry::denied(
                 AuditAction::MigrationBlocked,
-                "stage=startup; reason=plaintext_store",
-            )?;
+                AuditReason::PlaintextStore,
+            ))?;
             return Err(StartupError::PlaintextStore);
         }
         MigrationState::Missing => reject_sidecars_for_new_store(&database_path)?,
@@ -361,14 +361,20 @@ fn open_encrypted_storage(
             return key_failure_at(
                 audit,
                 "startup",
-                "storage_unreadable",
+                AuditReason::StorageUnreadable,
                 StartupError::Storage(StorageError::Unreadable),
             );
         }
         Err(error) => return Err(StartupError::Storage(error)),
     };
     let schema = database.schema_version()?;
-    audit.append(AuditAction::StorageOpened, &format!("schema={schema}"))?;
+    let mut opened = AuditEntry::ok(AuditAction::StorageOpened);
+    opened = match schema {
+        1 => opened.with_reason(AuditReason::SchemaV1),
+        2 => opened.with_reason(AuditReason::SchemaV2),
+        _ => opened,
+    };
+    audit.append(opened)?;
     let store = SqliteStore::new_encrypted(&database_path, &key);
     Ok((database, store))
 }
@@ -442,11 +448,19 @@ fn resolve_database_key(
     match secret_store.get(&secret_id) {
         Ok(Some(value)) => match DatabaseKey::decode(&value) {
             Ok(key) => Ok(key),
-            Err(_) => key_failure_at(audit, stage, "key_invalid", StartupError::KeyInvalid),
+            Err(_) => key_failure_at(
+                audit,
+                stage,
+                AuditReason::KeyInvalid,
+                StartupError::KeyInvalid,
+            ),
         },
-        Ok(None) if encrypted => {
-            key_failure_at(audit, stage, "key_missing", StartupError::KeyMissing)
-        }
+        Ok(None) if encrypted => key_failure_at(
+            audit,
+            stage,
+            AuditReason::KeyMissing,
+            StartupError::KeyMissing,
+        ),
         Ok(None) => {
             let key = match DatabaseKey::generate() {
                 Ok(key) => key,
@@ -454,7 +468,7 @@ fn resolve_database_key(
                     return key_failure_at(
                         audit,
                         stage,
-                        "key_generation_failed",
+                        AuditReason::KeyGenerationFailed,
                         StartupError::KeyGeneration,
                     );
                 }
@@ -492,7 +506,7 @@ fn resolve_key_identifier(
         Ok(None) if encrypted => key_failure_at(
             audit,
             stage,
-            "key_identifier_missing",
+            AuditReason::KeyIdentifierMissing,
             StartupError::KeyIdentifierMissing,
         ),
         Ok(None) => match StorageKeyId::generate() {
@@ -503,7 +517,7 @@ fn resolve_key_identifier(
                     _ => key_failure_at(
                         audit,
                         stage,
-                        "key_identifier_invalid",
+                        AuditReason::KeyIdentifierInvalid,
                         StartupError::KeyIdentifierInvalid,
                     ),
                 },
@@ -511,20 +525,20 @@ fn resolve_key_identifier(
             Err(KeyError::GenerationFailed) => key_failure_at(
                 audit,
                 stage,
-                "key_generation_failed",
+                AuditReason::KeyGenerationFailed,
                 StartupError::KeyGeneration,
             ),
             Err(_) => key_failure_at(
                 audit,
                 stage,
-                "key_identifier_invalid",
+                AuditReason::KeyIdentifierInvalid,
                 StartupError::KeyIdentifierInvalid,
             ),
         },
         Err(_) => key_failure_at(
             audit,
             stage,
-            "key_identifier_invalid",
+            AuditReason::KeyIdentifierInvalid,
             StartupError::KeyIdentifierInvalid,
         ),
     }
@@ -532,14 +546,11 @@ fn resolve_key_identifier(
 
 fn key_failure_at<T>(
     audit: &AuditLog,
-    stage: &str,
-    reason: &str,
+    _stage: &str,
+    reason: AuditReason,
     error: StartupError,
 ) -> Result<T, StartupError> {
-    audit.append(
-        AuditAction::KeyFailure,
-        &format!("stage={stage}; reason={reason}"),
-    )?;
+    audit.append(AuditEntry::failed(AuditAction::KeyFailure, reason))?;
     Err(error)
 }
 
@@ -550,12 +561,21 @@ fn secret_store_failure_at<T>(
 ) -> Result<T, StartupError> {
     let (reason, startup_error) = match error {
         SecretStoreError::Unavailable(_) => (
-            "credential_store_unavailable",
+            AuditReason::CredentialStoreUnavailable,
             StartupError::KeyStoreUnavailable,
         ),
-        SecretStoreError::Denied(_) => ("credential_store_denied", StartupError::KeyStoreDenied),
-        SecretStoreError::InvalidId => ("credential_id_invalid", StartupError::KeyStoreFailed),
-        SecretStoreError::Backend(_) => ("credential_store_failed", StartupError::KeyStoreFailed),
+        SecretStoreError::Denied(_) => (
+            AuditReason::CredentialStoreDenied,
+            StartupError::KeyStoreDenied,
+        ),
+        SecretStoreError::InvalidId => (
+            AuditReason::CredentialIdInvalid,
+            StartupError::KeyStoreFailed,
+        ),
+        SecretStoreError::Backend(_) => (
+            AuditReason::CredentialStoreFailed,
+            StartupError::KeyStoreFailed,
+        ),
     };
     key_failure_at(audit, stage, reason, startup_error)
 }
@@ -840,7 +860,7 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].action, AuditAction::AppStarted);
         assert_eq!(events[1].action, AuditAction::StorageOpened);
-        assert_eq!(events[1].detail, "schema=2");
+        assert_eq!(events[1].detail, "result=ok; reason=schema_v2");
     }
 
     #[test]
@@ -861,7 +881,7 @@ mod tests {
         let events = app.audit().tail(10).expect("read audit log");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].action, AuditAction::AppStarted);
-        assert!(events[0].detail.contains("mode=safe_mode"));
+        assert!(events[0].detail.contains("reason=safe_mode"));
     }
 
     #[test]
@@ -888,10 +908,7 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].action, AuditAction::AppStarted);
         assert_eq!(events[1].action, AuditAction::StorageDenied);
-        assert_eq!(
-            events[1].detail,
-            "operation=list; account=account-1; folder=INBOX; limit=10; capability=mail.sync; mode=safe_mode"
-        );
+        assert_eq!(events[1].detail, "result=denied; reason=safe_mode");
     }
 
     #[test]
@@ -934,31 +951,21 @@ mod tests {
                 AuditAction::StorageWrite,
             ]
         );
-        assert_eq!(
-            events[2].detail,
-            "operation=insert; account=account-1; message=m1"
-        );
-        assert_eq!(
-            events[3].detail,
-            "operation=search; account=account-1; limit=10"
-        );
-        assert_eq!(
-            events[4].detail,
-            "operation=list; account=account-1; folder=INBOX; limit=10"
-        );
-        assert_eq!(
-            events[5].detail,
-            "operation=get; account=account-1; message=m1"
-        );
-        assert_eq!(
-            events[6].detail,
-            "operation=delete; account=account-1; message=m1"
-        );
+        for event in &events[2..] {
+            assert_eq!(event.detail, "result=ok");
+            assert!(!event.detail.contains("account-1"));
+            assert!(!event.detail.contains("m1"));
+            assert!(!event.detail.contains("INBOX"));
+        }
         assert!(
             !events
                 .iter()
                 .any(|event| event.detail.contains("secretquery"))
         );
+        let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read raw audit");
+        for private in ["secretquery", "account-1", "INBOX", "m1"] {
+            assert!(!raw.contains(private), "audit leaked {private}");
+        }
     }
 
     #[test]
@@ -966,6 +973,7 @@ mod tests {
         let dir = TestDir::new("audit-failure");
         let app = start_app(&dir, false);
         let audit_path = app.audit().path().to_path_buf();
+        let original = fs::read(&audit_path).expect("read audit log");
         fs::remove_file(&audit_path).expect("remove audit log");
         fs::create_dir(&audit_path).expect("replace audit log with a directory");
 
@@ -973,6 +981,11 @@ mod tests {
         assert!(matches!(result, Err(StorageAccessError::Audit(_))));
 
         fs::remove_dir(&audit_path).expect("remove audit directory");
+        assert!(matches!(
+            app.get_message("account-1", "m1"),
+            Err(StorageAccessError::Audit(_))
+        ));
+        fs::write(&audit_path, original).expect("restore audit log");
         assert!(
             app.get_message("account-1", "m1")
                 .expect("get message")
@@ -1007,16 +1020,22 @@ mod tests {
         );
 
         let events = app.audit().tail(20).expect("read audit log");
-        assert!(
-            events
-                .iter()
-                .any(|event| event.detail == "operation=get; account=account-1; message=b1")
-        );
-        assert!(
-            events
-                .iter()
-                .any(|event| event.detail == "operation=delete; account=account-1; message=b1")
-        );
+        let reads = events
+            .iter()
+            .filter(|event| event.action == AuditAction::StorageRead && event.detail == "result=ok")
+            .count();
+        let writes = events
+            .iter()
+            .filter(|event| {
+                event.action == AuditAction::StorageWrite && event.detail == "result=ok"
+            })
+            .count();
+        assert!(reads >= 2);
+        assert!(writes >= 2);
+        let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read raw audit");
+        assert!(!raw.contains("account-1"));
+        assert!(!raw.contains("account-2"));
+        assert!(!raw.contains("\"b1\""));
     }
     fn storage_files(dir: &TestDir) -> Vec<(String, Vec<u8>)> {
         let mut files: Vec<(String, Vec<u8>)> = fs::read_dir(dir.path())
@@ -1079,7 +1098,7 @@ mod tests {
         let events = app.audit().tail(10).expect("read audit");
         assert_eq!(events.len(), 2);
         assert_eq!(events[1].action, AuditAction::StorageOpened);
-        assert_eq!(events[1].detail, "schema=2");
+        assert_eq!(events[1].detail, "result=ok; reason=schema_v2");
     }
 
     #[test]
@@ -1129,7 +1148,7 @@ mod tests {
 
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("key_failure"));
-        assert!(audit.contains("reason=key_missing"));
+        assert!(audit.contains("\"reason\":\"key_missing\""));
         assert!(!audit.contains(key_id.encode().as_str()));
         assert!(!audit.contains(&key_id.encode()));
     }
@@ -1148,7 +1167,7 @@ mod tests {
         assert!(!key_id_path.exists());
         assert_eq!(storage_files(&dir), before);
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("reason=key_identifier_missing"));
+        assert!(audit.contains("\"reason\":\"key_identifier_missing\""));
     }
 
     #[test]
@@ -1169,7 +1188,7 @@ mod tests {
         assert!(!dir.path().join(STORAGE_KEY_ID_FILE_NAME).exists());
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
         assert!(audit.contains("migration_blocked"));
-        assert!(audit.contains("reason=plaintext_store"));
+        assert!(audit.contains("\"reason\":\"plaintext_store\""));
     }
 
     #[test]
@@ -1194,7 +1213,7 @@ mod tests {
         assert_eq!(error.to_string(), "storage is unreadable");
         assert_eq!(storage_files(&dir), before);
         let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
-        assert!(audit.contains("reason=storage_unreadable"));
+        assert!(audit.contains("\"reason\":\"storage_unreadable\""));
         assert!(!audit.contains(other.encode().expose()));
     }
 

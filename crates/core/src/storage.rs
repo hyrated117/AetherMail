@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt;
 
-use aethermail_security::{AuditAction, AuditError, Capability, Decision};
+use aethermail_security::{AuditAction, AuditEntry, AuditError, AuditReason, Capability, Decision};
 use aethermail_storage::{
     Database, DraftRecord, FolderSummary, MailboxCursor, MailboxPage, MessageDetail,
     MessageSummary, NewMessage, SearchHit, SqliteStore, StorageError, StoredMessage,
@@ -72,6 +72,7 @@ impl App {
         if let Some(store) = &self.phase2 {
             store.close().await;
         }
+        let _ = self.audit.checkpoint();
     }
 
     /// Read one message in one account.
@@ -80,8 +81,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<Option<StoredMessage>, StorageAccessError> {
-        let detail = format!("operation=get; account={account_id}; message={id}");
-        let database = self.authorize_storage(AuditAction::StorageRead, "get", &detail)?;
+        let database = self.authorize_storage(AuditAction::StorageRead, "get")?;
         database
             .messages()
             .get(account_id, id)
@@ -96,9 +96,7 @@ impl App {
         limit: usize,
         cursor: Option<&MailboxCursor>,
     ) -> Result<MailboxPage, StorageAccessError> {
-        let detail =
-            format!("operation=list; account={account_id}; folder={folder}; limit={limit}");
-        let database = self.authorize_storage(AuditAction::StorageRead, "list", &detail)?;
+        let database = self.authorize_storage(AuditAction::StorageRead, "list")?;
         database
             .messages()
             .list(account_id, folder, limit, cursor)
@@ -112,8 +110,7 @@ impl App {
         query: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>, StorageAccessError> {
-        let detail = format!("operation=search; account={account_id}; limit={limit}");
-        let database = self.authorize_storage(AuditAction::StorageRead, "search", &detail)?;
+        let database = self.authorize_storage(AuditAction::StorageRead, "search")?;
         database
             .messages()
             .search(account_id, query, limit)
@@ -122,11 +119,7 @@ impl App {
 
     /// Insert one message.
     pub fn insert_message(&self, message: &NewMessage) -> Result<(), StorageAccessError> {
-        let detail = format!(
-            "operation=insert; account={}; message={}",
-            message.account_id, message.id
-        );
-        let database = self.authorize_storage(AuditAction::StorageWrite, "insert", &detail)?;
+        let database = self.authorize_storage(AuditAction::StorageWrite, "insert")?;
         database
             .messages()
             .insert(message)
@@ -135,8 +128,7 @@ impl App {
 
     /// Delete one message in one account.
     pub fn delete_message(&self, account_id: &str, id: &str) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=delete; account={account_id}; message={id}");
-        let database = self.authorize_storage(AuditAction::StorageWrite, "delete", &detail)?;
+        let database = self.authorize_storage(AuditAction::StorageWrite, "delete")?;
         database
             .messages()
             .delete(account_id, id)
@@ -146,11 +138,7 @@ impl App {
     /// Save or update one local draft through SQLx. Draft content is not
     /// written to the audit log.
     pub async fn save_draft_async(&self, draft: &DraftRecord) -> Result<(), StorageAccessError> {
-        let detail = format!(
-            "operation=draft_save; account={}; draft={}",
-            draft.account_id, draft.id
-        );
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "draft_save", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "draft_save")?;
         store
             .save_draft(draft)
             .await
@@ -162,8 +150,7 @@ impl App {
         &self,
         account_id: &str,
     ) -> Result<Vec<DraftRecord>, StorageAccessError> {
-        let detail = format!("operation=draft_list; account={account_id}");
-        let store = self.authorize_phase2(AuditAction::StorageRead, "draft_list", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageRead, "draft_list")?;
         store
             .list_drafts(account_id)
             .await
@@ -176,8 +163,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=draft_delete; account={account_id}; draft={id}");
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "draft_delete", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "draft_delete")?;
         store
             .delete_draft(account_id, id)
             .await
@@ -191,8 +177,7 @@ impl App {
         display_name: &str,
         address: &str,
     ) -> Result<(), StorageAccessError> {
-        let detail = format!("operation=account_prepare; account={account_id}");
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "account_prepare", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "account_prepare")?;
         store
             .ensure_account(account_id, display_name, address)
             .await
@@ -204,8 +189,7 @@ impl App {
         &self,
         preferred: Option<&str>,
     ) -> Result<String, StorageAccessError> {
-        let detail = "operation=account_resolve";
-        let store = self.authorize_phase2(AuditAction::StorageRead, "account_resolve", detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageRead, "account_resolve")?;
         store
             .resolve_account(preferred)
             .await
@@ -214,8 +198,7 @@ impl App {
 
     /// Seed deterministic demo data. Existing rows are never overwritten.
     pub async fn seed_demo_data_async(&self) -> Result<usize, StorageAccessError> {
-        let detail = "operation=seed_demo";
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "seed_demo", detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "seed_demo")?;
         store.seed_demo().await.map_err(StorageAccessError::Storage)
     }
 
@@ -224,8 +207,7 @@ impl App {
         &self,
         account_id: &str,
     ) -> Result<Vec<FolderSummary>, StorageAccessError> {
-        let detail = format!("operation=folders; account={account_id}");
-        let store = self.authorize_phase2(AuditAction::StorageRead, "folders", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageRead, "folders")?;
         store
             .list_folders(account_id)
             .await
@@ -239,9 +221,7 @@ impl App {
         folder: &str,
         limit: usize,
     ) -> Result<Vec<MessageSummary>, StorageAccessError> {
-        let detail =
-            format!("operation=list_bounded; account={account_id}; folder={folder}; limit={limit}");
-        let store = self.authorize_phase2(AuditAction::StorageRead, "list_bounded", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageRead, "list_bounded")?;
         store
             .list_messages(account_id, folder, limit)
             .await
@@ -254,8 +234,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<Option<MessageDetail>, StorageAccessError> {
-        let detail = format!("operation=detail; account={account_id}; message={id}");
-        let store = self.authorize_phase2(AuditAction::StorageRead, "detail", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageRead, "detail")?;
         store
             .get_message_detail(account_id, id)
             .await
@@ -270,8 +249,7 @@ impl App {
         query: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>, StorageAccessError> {
-        let detail = format!("operation=search_fts; account={account_id}; limit={limit}");
-        let store = self.authorize_phase2(AuditAction::StorageRead, "search_fts", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageRead, "search_fts")?;
         store
             .search_messages(account_id, query, limit)
             .await
@@ -285,9 +263,7 @@ impl App {
         id: &str,
         is_read: bool,
     ) -> Result<bool, StorageAccessError> {
-        let detail =
-            format!("operation=set_read; account={account_id}; message={id}; read={is_read}");
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "set_read", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "set_read")?;
         store
             .set_message_read(account_id, id, is_read)
             .await
@@ -301,10 +277,7 @@ impl App {
         id: &str,
         is_starred: bool,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!(
-            "operation=set_starred; account={account_id}; message={id}; starred={is_starred}"
-        );
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "set_starred", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "set_starred")?;
         store
             .set_message_starred(account_id, id, is_starred)
             .await
@@ -318,8 +291,7 @@ impl App {
         id: &str,
         folder: &str,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=move; account={account_id}; message={id}; folder={folder}");
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "move", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "move")?;
         store
             .move_message(account_id, id, folder)
             .await
@@ -332,8 +304,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=delete_async; account={account_id}; message={id}");
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "delete_async", &detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "delete_async")?;
         store
             .delete_message(account_id, id)
             .await
@@ -344,8 +315,7 @@ impl App {
     pub async fn load_preferences_async(
         &self,
     ) -> Result<BTreeMap<String, String>, StorageAccessError> {
-        let detail = "operation=preferences_load";
-        let store = self.authorize_phase2(AuditAction::StorageRead, "preferences_load", detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageRead, "preferences_load")?;
         store
             .get_preferences()
             .await
@@ -357,8 +327,7 @@ impl App {
         &self,
         preferences: &BTreeMap<String, String>,
     ) -> Result<(), StorageAccessError> {
-        let detail = "operation=preferences_save; keys=preferences";
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "preferences_save", detail)?;
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "preferences_save")?;
         store
             .save_preferences(preferences)
             .await
@@ -369,18 +338,15 @@ impl App {
         &self,
         action: AuditAction,
         operation: &'static str,
-        detail: &str,
     ) -> Result<&SqliteStore, StorageAccessError> {
         if self.policy.check(Capability::MailSync) == Decision::Deny {
+            let reason = if self.mode == aethermail_security::RuntimeMode::Safe {
+                AuditReason::SafeMode
+            } else {
+                AuditReason::PolicyDenied
+            };
             self.audit
-                .append(
-                    AuditAction::StorageDenied,
-                    &format!(
-                        "{detail}; capability={}; mode={}",
-                        Capability::MailSync,
-                        self.mode.as_str()
-                    ),
-                )
+                .append(AuditEntry::denied(AuditAction::StorageDenied, reason))
                 .map_err(StorageAccessError::Audit)?;
             return Err(StorageAccessError::Denied {
                 operation,
@@ -393,7 +359,7 @@ impl App {
             .as_ref()
             .ok_or(StorageAccessError::Unavailable)?;
         self.audit
-            .append(action, detail)
+            .append(AuditEntry::ok(action))
             .map_err(StorageAccessError::Audit)?;
         Ok(store)
     }
@@ -402,18 +368,15 @@ impl App {
         &self,
         action: AuditAction,
         operation: &'static str,
-        detail: &str,
     ) -> Result<&Database, StorageAccessError> {
         if self.policy.check(Capability::MailSync) == Decision::Deny {
+            let reason = if self.mode == aethermail_security::RuntimeMode::Safe {
+                AuditReason::SafeMode
+            } else {
+                AuditReason::PolicyDenied
+            };
             self.audit
-                .append(
-                    AuditAction::StorageDenied,
-                    &format!(
-                        "{detail}; capability={}; mode={}",
-                        Capability::MailSync,
-                        self.mode.as_str()
-                    ),
-                )
+                .append(AuditEntry::denied(AuditAction::StorageDenied, reason))
                 .map_err(StorageAccessError::Audit)?;
             return Err(StorageAccessError::Denied {
                 operation,
@@ -426,7 +389,7 @@ impl App {
             .as_ref()
             .ok_or(StorageAccessError::Unavailable)?;
         self.audit
-            .append(action, detail)
+            .append(AuditEntry::ok(action))
             .map_err(StorageAccessError::Audit)?;
         Ok(database)
     }

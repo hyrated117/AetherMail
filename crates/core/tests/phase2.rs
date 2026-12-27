@@ -207,7 +207,9 @@ async fn async_guard_round_trips_drafts_preferences_demo_and_search() {
             "audit leaked private value: {secret}"
         );
     }
-    assert!(audit.contains("operation=draft_save"));
-    assert!(audit.contains("operation=search_fts"));
+    assert!(audit.contains("\"event\":\"storage_write\""));
+    assert!(audit.contains("\"event\":\"storage_read\""));
+    assert!(!audit.contains("draft_save"));
+    assert!(!audit.contains("search_fts"));
     app.close_async().await;
 }

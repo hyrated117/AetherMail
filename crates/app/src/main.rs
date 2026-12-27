@@ -55,8 +55,10 @@ enum Command {
     Status,
     /// Show built-in capability decisions.
     Policy,
-    /// Show recent local audit events.
+    /// Show recent local audit events, or verify the audit log.
     Audit {
+        #[command(subcommand)]
+        command: Option<AuditCommand>,
         /// Number of recent events to show.
         #[arg(
             long,
@@ -72,6 +74,12 @@ enum Command {
     },
     /// Show the deterministic fictional mock mailbox.
     MockMailbox,
+}
+
+#[derive(Debug, Subcommand)]
+enum AuditCommand {
+    /// Verify the audit hash chain, segments and checkpoint without a key.
+    Verify,
 }
 
 #[derive(Debug, Subcommand)]
@@ -204,6 +212,10 @@ async fn main() -> ExitCode {
 async fn run() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
     match cli.command {
+        Some(Command::Audit {
+            command: Some(AuditCommand::Verify),
+            ..
+        }) => run_audit_verify(),
         Some(Command::Storage {
             command: StorageCommand::Migrate { confirm },
         }) => run_migration(cli.safe_mode, cli.config.as_deref(), confirm),
@@ -220,13 +232,25 @@ async fn run() -> Result<(), Box<dyn Error>> {
                 None => tui::run(started, cli.demo).await?,
                 Some(Command::Status) => print_status(&started.app),
                 Some(Command::Policy) => print_policy(started.app.policy()),
-                Some(Command::Audit { limit }) => print_audit(&started.app, usize::from(limit))?,
+                Some(Command::Audit { limit, .. }) => {
+                    print_audit(&started.app, usize::from(limit))?
+                }
                 Some(Command::Storage { command }) => run_storage(&started.app, command)?,
                 Some(Command::MockMailbox) => print_mock_mailbox(&started.state.messages),
             }
             Ok(())
         }
     }
+}
+
+fn run_audit_verify() -> Result<(), Box<dyn Error>> {
+    let data_dir = aethermail_core::default_data_dir()?;
+    let report = aethermail_security::verify_audit_log(&data_dir)?;
+    println!(
+        "Audit log verified: records={}; legacy_records={}; unconfirmed_tail={}.",
+        report.records, report.legacy_records, report.unconfirmed_tail
+    );
+    Ok(())
 }
 
 fn run_migration(
