@@ -54,8 +54,8 @@ Follow the [review outcome recording guide](review-outcome-guide.md).
   how to publish the two prepared public review requests and record real
   answers.
 - [docs/ci-and-repository-settings-checklist.md](ci-and-repository-settings-checklist.md):
-  pending CI checks, repository settings and release requirements. All items
-  are not verified.
+  pending CI checks, repository settings and release requirements. Repository
+  settings and the Release dry-run are verified; release gates are not verified.
 - [docs/pre-release-verification-checklist.md](pre-release-verification-checklist.md):
   release requirements from the roadmap and release workflow. All items are
   not verified.

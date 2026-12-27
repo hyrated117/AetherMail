@@ -17,7 +17,7 @@ Phase 1 design and status links: [Architecture](docs/architecture.md), [Threat m
 
 ## Current status
 
-The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks passed for those key paths, including recovery, crash rotation recovery, confirmed plaintext migration and crash migration recovery (run 51017968280), and run 51053316458 passed the native x86_64 macOS check and release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2. Workflow jobs, timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). No SBOM has been published yet. The slice 3 plan is not approved, and its entry gates remain open.
+The repository is a Phase 2 terminal interface with encrypted local storage and search. It does not read or send real mail, use AI providers, open attachments, load plugins or provide a desktop, mobile or web client. Local storage uses SQLCipher encryption with a key in the operating-system credential store. It rejects plaintext databases until the explicit migration command encrypts them. The CLI can back up the database key as a recovery phrase or passphrase-encrypted file, recover it, and rotate it with a verified temp-file swap. Native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks passed for those key paths, including recovery, crash rotation recovery, confirmed plaintext migration and crash migration recovery (run 51017968280), and run 51053316458 passed the native x86_64 macOS check and release app builds on macOS and Windows. Clean-tree Syft SBOM check passed locally with Syft v1.57.2. Workflow jobs, timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Manual Release dry-run run 52049558480 passed on 2026-12-27 without publishing. No SBOM has been published yet. The slice 3 plan is not approved, and its entry gates remain open.
 
 What exists now:
 
@@ -30,9 +30,9 @@ What exists now:
 - Structured logging with redaction for private values.
 - `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. Core startup and confirmed migration use it to store and read the database key. Missing, denied or unavailable entries stop startup with fixed errors. Safe mode does not call it.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
-- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Repository settings still need verification.
+- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Branch protection, the 11 required checks, secret scanning, push protection, private vulnerability reporting, the `v*` tag ruleset and the `release` environment approval are enabled (verified via GitHub API on 2026-12-27).
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
-- Release workflow prepared with checksums, Sigstore signing, an SPDX JSON SBOM, a separate `cargo audit` security audit job and a separate `publish` job for releases only. A manual `dry-run` mode runs checks, SBOM generation and signing without publishing a release; a `v*` tag push still publishes. No release has been made and no dry-run or test-tag run is recorded.
+- Release workflow prepared with checksums, Sigstore signing, an SPDX JSON SBOM, a separate `cargo audit` security audit job and a separate `publish` job for releases only. A manual `dry-run` mode runs checks, SBOM generation and signing without publishing a release; a `v*` tag push still publishes. Manual dry-run run 52049558480 passed on 2026-12-27, and its artifact signatures, checksums and SBOM were verified. No test tag was created and no release has been made.
 
 ## Proposed release plan (v0.1–v1.0)
 
@@ -49,8 +49,8 @@ below are not optional.
   Windows (x86_64) CI checks for key backup, key recovery, key rotation,
   confirmed plaintext migration and crash recovery, including native release
   app builds in run 51053316458. SBOM generation now has a passing clean-tree Syft check and a passing CI
-  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check is added but not
-  run, and no SBOM is published yet. The open entry gates
+  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check
+  passed in dry-run run 52049558480, and no SBOM is published yet. The open entry gates
   must close before any real mailbox account, token or message is accessed or
   stored. Until then, mail work uses fixed test data only. The slice 3 plan
   and its open entry gates still govern further work. This roadmap does not
@@ -81,8 +81,8 @@ below are not optional.
   release app builds for key backup, key recovery and key rotation passed in
   CI run 51053316458. These key controls exist in the CLI and were verified on
   Linux and by native macOS and Windows CI checks. SBOM generation now has a passing clean-tree Syft check and a passing CI
-  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check is added but not
-  run, and no SBOM is published yet. The remaining slice 3
+  `sbom` job (see [workflow run status](docs/ci-and-repository-settings-checklist.md#workflow-run-status)); the release validation check
+  passed in dry-run run 52049558480, and no SBOM is published yet. The remaining slice 3
   gates must pass before real mail access.
 
 ### v0.4 — Mobile app, notifications and translation
@@ -193,9 +193,10 @@ commit sign-offs, and `.github/workflows/release.yml` handles dry-run and
 release runs with a separate `cargo audit` job.
 Workflow jobs, job timeouts and recorded run status are in the [CI and
 repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
-Branch protection, required checks and other repository settings still need
-setup. Do not claim these checks are required and passing on every pull
-request until they are configured and pass.
+Branch protection and the 11 required checks are enabled (verified via GitHub
+API on 2026-12-27). Secret scanning, push protection, private vulnerability
+reporting, the `v*` tag ruleset and the `release` environment approval are also
+enabled. Do not claim a check passed on a pull request unless its run passed.
 
 ## Build order
 
@@ -218,7 +219,7 @@ Each public release must include:
 - Release notes.
 - A security scan result.
 
-The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. It has not run yet. Tag protection and release approvals remain repository settings.
+The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. Manual dry-run run 52049558480 passed on 2026-12-27 without publishing, and its signatures, checksums and SBOM were verified. No release has been made. Tag protection and release environment approval are configured (verified via GitHub API on 2026-12-27).
 
 ## Security baseline
 
