@@ -84,7 +84,7 @@ def run_cargo(*args: str) -> str:
         raise ValueError(message) from error
 
 
-def load_lock_packages() -> dict[tuple[str, str], dict[str, object]]:
+def load_lock_packages() -> dict[tuple[str, str], str]:
     try:
         with (ROOT / "Cargo.lock").open("rb") as handle:
             lock = tomllib.load(handle)
@@ -94,7 +94,7 @@ def load_lock_packages() -> dict[tuple[str, str], dict[str, object]]:
     raw = lock.get("package")
     if not isinstance(raw, list):
         raise ValueError("Cargo.lock has no package list")
-    packages: dict[tuple[str, str], dict[str, object]] = {}
+    checksums: dict[tuple[str, str], str] = {}
     for entry in raw:
         if not isinstance(entry, dict) or "source" not in entry:
             continue
@@ -105,17 +105,15 @@ def load_lock_packages() -> dict[tuple[str, str], dict[str, object]]:
         if not all(isinstance(value, str) for value in (name, version, source, checksum)):
             raise ValueError("Cargo.lock has a third-party package with missing data")
         key = (name, version)
-        if key in packages:
+        if key in checksums:
             raise ValueError(f"Cargo.lock has duplicate package {name} {version}")
-        packages[key] = {"name": name, "version": version, "checksum": checksum}
-    if not packages:
+        checksums[key] = checksum
+    if not checksums:
         raise ValueError("Cargo.lock has no third-party packages")
-    return packages
+    return checksums
 
 
-def tree_entries(
-    edges: str, target: str, *, extra: tuple[str, ...] = ()
-) -> dict[tuple[str, str], bool]:
+def tree_entries(edges: str, target: str) -> dict[tuple[str, str], bool]:
     output = run_cargo(
         "tree",
         "--locked",
@@ -127,7 +125,6 @@ def tree_entries(
         target,
         "--prefix",
         "none",
-        *extra,
     )
     entries: dict[tuple[str, str], bool] = {}
     for line in output.splitlines():
@@ -168,39 +165,36 @@ def file_sha256(path: Path) -> str:
 
 
 def ensure_archives(
-    packages: dict[tuple[str, str], dict[str, object]]
+    checksums: dict[tuple[str, str], str]
 ) -> dict[tuple[str, str], Path]:
     names = {
-        key: f"{key[0]}-{key[1]}.crate" for key in packages
+        key: f"{key[0]}-{key[1]}.crate" for key in checksums
     }
     missing = [
         key
-        for key in packages
+        for key in checksums
         if not archive_paths(names[key])
     ]
     if missing:
         run_cargo("fetch", "--locked")
 
     result: dict[tuple[str, str], Path] = {}
-    for key, package in packages.items():
+    for key, expected in checksums.items():
         candidates = archive_paths(names[key])
         if not candidates:
             raise ValueError(
                 f"missing cached archive for {key[0]} {key[1]}; run cargo fetch --locked"
             )
-        expected = package["checksum"]
-        matches = []
         for candidate in candidates:
-            actual = file_sha256(candidate)
-            if actual == expected:
-                matches.append(candidate)
-        if not matches:
+            if file_sha256(candidate) == expected:
+                result[key] = candidate
+                break
+        else:
             actual = file_sha256(candidates[0])
             raise ValueError(
                 f"archive checksum mismatch for {names[key]}: "
                 f"expected {expected}, got {actual}"
             )
-        result[key] = matches[0]
     return result
 
 
@@ -251,24 +245,23 @@ def read_archive(
     return declared, files
 
 
-def build_rows() -> list[dict[str, object]]:
-    packages = load_lock_packages()
+def build_rows() -> tuple[list[dict[str, object]], dict[Path, bytes]]:
+    checksums = load_lock_packages()
     target_entries = {
         short: tree_entries("normal", triple)
         for short, triple in TARGETS.items()
     }
-    release_keys: set[tuple[str, str]] = set()
-    for entries in target_entries.values():
-        release_keys.update(key for key in entries if key in packages)
+    normal_keys = set().union(*target_entries.values())
+    release_keys = {key for key in normal_keys if key in checksums}
 
     build_keys: set[tuple[str, str]] = set()
     for triple in TARGETS.values():
         build_keys.update(
-            key for key in tree_entries("normal,build", triple) if key in packages
+            key for key in tree_entries("normal,build", triple) if key in checksums
         )
-    for key in packages:
-        if key[0] in BUNDLED_SOURCE_PACKAGES and key in build_keys:
-            release_keys.add(key)
+    release_keys.update(
+        key for key in build_keys if key[0] in BUNDLED_SOURCE_PACKAGES
+    )
 
     proc_macro_keys = {
         key
@@ -276,30 +269,27 @@ def build_rows() -> list[dict[str, object]]:
         for key, proc_macro in entries.items()
         if proc_macro
     }
-    archives = ensure_archives(packages)
+    archives = ensure_archives(checksums)
     rows: list[dict[str, object]] = []
-    for key in sorted(packages):
+    licence_entries: dict[Path, bytes] = {}
+    for key in sorted(checksums):
         name, version = key
-        package = packages[key]
         is_release = key in release_keys
         sub = "release" if is_release else "lockfile-only"
-        declared, files = read_archive(archives[key], str(package["checksum"]))
+        declared, archive_files = read_archive(archives[key], checksums[key])
         crate = f"{name}-{version}"
         licence_files = []
-        stored_files = {}
-        for relative, content in sorted(files.items()):
+        for relative, content in sorted(archive_files.items()):
             packet_path = f"licence-files/{sub}/{crate}/{relative}"
             licence_files.append(packet_path)
-            stored_files[packet_path] = content
+            licence_entries[BASE / packet_path] = content
         if is_release:
             targets = [
                 short for short in TARGETS if key in target_entries[short]
             ] or list(TARGETS)
             if key in proc_macro_keys:
                 role = "proc-macro"
-            elif name in BUNDLED_SOURCE_PACKAGES and not any(
-                key in entries for entries in target_entries.values()
-            ):
+            elif name in BUNDLED_SOURCE_PACKAGES and key not in normal_keys:
                 role = "bundled source"
             else:
                 role = "normal"
@@ -311,7 +301,7 @@ def build_rows() -> list[dict[str, object]]:
                 "declared_license": declared,
                 "license_files": ";".join(licence_files),
                 "archive": archives[key].name,
-                "archive_sha256": package["checksum"],
+                "archive_sha256": checksums[key],
                 "is_release": True,
             }
         else:
@@ -327,12 +317,11 @@ def build_rows() -> list[dict[str, object]]:
                 "declared_license": declared,
                 "license_files": ";".join(licence_files),
                 "archive": archives[key].name,
-                "archive_sha256": package["checksum"],
+                "archive_sha256": checksums[key],
                 "is_release": False,
             }
-        row["_files"] = stored_files
         rows.append(row)
-    return rows
+    return rows, licence_entries
 
 
 def render_csv(rows: list[dict[str, object]], *, release: bool) -> bytes:
@@ -394,7 +383,7 @@ def render_markdown(rows: list[dict[str, object]], *, release: bool) -> bytes:
 
 
 def expected_packet(
-    rows: list[dict[str, object]]
+    rows: list[dict[str, object]], licence_entries: dict[Path, bytes]
 ) -> tuple[dict[Path, bytes], dict[Path, bytes]]:
     release = [row for row in rows if row["is_release"]]
     lock_only = [row for row in rows if not row["is_release"]]
@@ -404,11 +393,7 @@ def expected_packet(
         LOCKFILE_ONLY_CSV: render_csv(lock_only, release=False),
         LOCKFILE_ONLY_MD: render_markdown(lock_only, release=False),
     }
-    files: dict[Path, bytes] = {}
-    for row in rows:
-        for relative, content in row["_files"].items():
-            files[BASE / relative] = content
-    return inventories, files
+    return inventories, licence_entries
 
 
 def check_packet(
@@ -476,8 +461,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        rows = build_rows()
-        inventories, files = expected_packet(rows)
+        rows, licence_entries = build_rows()
+        inventories, files = expected_packet(rows, licence_entries)
     except (OSError, ValueError) as error:
         print(f"Licence packet inventory check failed: {error}", file=sys.stderr)
         return 1

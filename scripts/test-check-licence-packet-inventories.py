@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -16,11 +17,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "check-licence-packet-inventories.py"
 
+sys.dont_write_bytecode = True
+
 
 def load_script():
     spec = importlib.util.spec_from_file_location("licence_inventories", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
@@ -35,8 +38,12 @@ def make_archive(path: Path, files: dict[str, bytes]) -> str:
 
 
 class LicenceInventoryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = load_script()
+
     def test_licence_file_filter(self) -> None:
-        module = load_script()
+        module = self.module
         self.assertTrue(module.is_licence_file("LICENSE"))
         self.assertTrue(module.is_licence_file("LICENSES/Apache-2.0.txt"))
         self.assertTrue(module.is_licence_file("src/spin/LICENSE"))
@@ -48,7 +55,7 @@ class LicenceInventoryTests(unittest.TestCase):
         self.assertFalse(module.is_licence_file("src/lib.rs"))
 
     def test_read_archive_returns_declared_licence_and_files(self) -> None:
-        module = load_script()
+        module = self.module
         with tempfile.TemporaryDirectory() as raw:
             archive = Path(raw) / "demo-1.0.0.crate"
             checksum = make_archive(
@@ -71,7 +78,7 @@ class LicenceInventoryTests(unittest.TestCase):
             self.assertEqual(files["CUSTOM.txt"], b"custom licence\n")
 
     def test_read_archive_rejects_checksum_mismatch(self) -> None:
-        module = load_script()
+        module = self.module
         with tempfile.TemporaryDirectory() as raw:
             archive = Path(raw) / "demo-1.0.0.crate"
             make_archive(
