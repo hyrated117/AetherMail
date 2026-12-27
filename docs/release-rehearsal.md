@@ -21,7 +21,9 @@ before any public tag.
 
 Manual mode runs the build, sign and verify steps:
 
-- Generates the SPDX JSON SBOM with Syft and validates it against `Cargo.lock`.
+- Generates the SPDX JSON SBOM with Syft and validates the `sqlcipher-src` and
+  `openssl-src` versions. It compares every release component and version in
+  the SBOM with `Cargo.lock` and the release inventory.
 - Runs the workspace tests and `cargo deny check`.
 - Builds the Linux x86_64 release binary.
 - Creates `SHA256SUMS` for the binary and SBOM.

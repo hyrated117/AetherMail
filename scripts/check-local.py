@@ -48,6 +48,10 @@ CHECKS = (
         [PYTHON, "scripts/test-check-release-readiness.py"],
     ),
     (
+        "SPDX SBOM check tests",
+        [PYTHON, "scripts/test-check-spdx-sbom.py"],
+    ),
+    (
         "CI docs match workflow jobs and timeouts",
         [PYTHON, "scripts/check-ci-docs.py"],
     ),

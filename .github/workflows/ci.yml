@@ -210,6 +210,9 @@ jobs:
       - name: Test release verifier
         run: python3 scripts/test-verify-release.py
 
+      - name: Test SPDX SBOM check
+        run: python3 scripts/test-check-spdx-sbom.py
+
       - name: Test release readiness check
         run: python3 scripts/test-check-release-readiness.py
 

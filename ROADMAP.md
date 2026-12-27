@@ -187,9 +187,11 @@ slice 3 email packet matches its bundle note,
 lists and notice candidates against Cargo.lock, the existing packet
 inventories and the pinned known drift baseline,
 `python3 scripts/test-check-licence-packet.py`,
-`python3 scripts/test-verify-release.py` and
-`python3 scripts/test-check-release-readiness.py` to test the licence guard,
-release verifier and pre-tag release readiness check, and
+`python3 scripts/test-verify-release.py`,
+`python3 scripts/test-check-release-readiness.py` and
+`python3 scripts/test-check-spdx-sbom.py` to test the licence guard, release
+verifier, pre-tag release readiness check and SPDX SBOM release inventory
+check, and
 `python3 scripts/check-ci-docs.py` to check the documented workflow jobs and
 timeouts against the workflow YAML. The `rust` job runs
 `python3 scripts/check-licence-packet-inventories.py` to check the four
@@ -197,9 +199,12 @@ licence packet inventories and all licence files against `Cargo.lock` and the
 cached crate archives; it fails when a new package has no licence file compared
 with `inventory/known-missing-licence-files.json`. The `docs-links` job runs
 `python3 scripts/test-check-licence-packet-inventories.py` to test that check.
-Run `python3 scripts/check-release-readiness.py --tag v0.1.0` before a release
-tag to check the tag against the app version and the commit against the
-required GitHub Actions checks.
+The `sbom` job runs `python3 scripts/check-spdx-sbom.py` to validate the
+`sqlcipher-src` and `openssl-src` versions and compare every release component
+and version in the SPDX SBOM with `Cargo.lock` and
+`inventory/release-crates.csv`. Run `python3 scripts/check-release-readiness.py
+--tag v0.1.0` before a release tag to check the tag against the app version
+and the commit against the required GitHub Actions checks.
 `.github/workflows/native.yml` runs formatting,
 lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on

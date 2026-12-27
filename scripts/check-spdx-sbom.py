@@ -1,18 +1,35 @@
 #!/usr/bin/env python3
-"""Validate an SPDX JSON SBOM against the Rust lockfile.
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+"""Validate an SPDX JSON SBOM against Cargo.lock and the release inventory.
 
 The script checks that Syft recorded the SQLCipher and OpenSSL source crates
-with the exact versions pinned in Cargo.lock.
+with the exact versions pinned in Cargo.lock. It also runs the full coverage
+check: every Cargo package in the SBOM must match Cargo.lock, and every release
+component and version in the release inventory must be present in both
+Cargo.lock and the SBOM. This script records no decision and approves nothing.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 import tomllib
 from pathlib import Path
+from urllib.parse import unquote
 
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_RELEASE_INVENTORY = (
+    ROOT
+    / "docs"
+    / "superpowers"
+    / "reviews"
+    / "2026-12-15-slice-3-licence-notice-review"
+    / "inventory"
+    / "release-crates.csv"
+)
 REQUIRED_PACKAGES = ("sqlcipher-src", "openssl-src")
 
 
@@ -21,7 +38,22 @@ def fail(message: str) -> None:
     raise SystemExit(1)
 
 
-def lock_versions(path: Path) -> dict[str, str]:
+def parse_cargo_purl(locator: str) -> tuple[str, str]:
+    target = locator.split("#", 1)[0].split("?", 1)[0]
+    body = target[len("pkg:cargo/") :]
+    if "@" not in body:
+        fail(f"SPDX cargo purl has no version: {locator}")
+    name, version = body.split("@", 1)
+    name = unquote(name)
+    version = unquote(version)
+    if not name or not version:
+        fail(f"SPDX cargo purl is invalid: {locator}")
+    return name, version
+
+
+def load_lock(
+    path: Path,
+) -> tuple[set[tuple[str, str]], set[tuple[str, str]], dict[str, str]]:
     try:
         with path.open("rb") as handle:
             lock = tomllib.load(handle)
@@ -34,7 +66,8 @@ def lock_versions(path: Path) -> dict[str, str]:
     if not isinstance(packages, list):
         fail(f"Cargo.lock has no package list: {path}")
 
-    versions: dict[str, str] = {}
+    pairs: set[tuple[str, str]] = set()
+    third_party: set[tuple[str, str]] = set()
     counts: dict[str, int] = {}
     for package in packages:
         if not isinstance(package, dict):
@@ -44,20 +77,61 @@ def lock_versions(path: Path) -> dict[str, str]:
         if not isinstance(name, str) or not isinstance(version, str):
             fail("Cargo.lock contains a package without a string name and version")
         counts[name] = counts.get(name, 0) + 1
-        if name in REQUIRED_PACKAGES:
-            versions[name] = version
+        key = (name, version)
+        if key in pairs:
+            fail(f"Cargo.lock has duplicate package {name} {version}")
+        pairs.add(key)
+        if "source" in package:
+            third_party.add(key)
 
+    versions: dict[str, str] = {}
     for name in REQUIRED_PACKAGES:
         if counts.get(name, 0) != 1:
             fail(
                 f"Cargo.lock must contain exactly one {name} entry; "
                 f"found {counts.get(name, 0)}"
             )
+        versions[name] = next(
+            version for package_name, version in pairs if package_name == name
+        )
 
-    return versions
+    return pairs, third_party, versions
 
 
-def spdx_packages(path: Path) -> dict[str, list[str]]:
+def load_release_inventory(path: Path) -> set[tuple[str, str]]:
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if reader.fieldnames is None or not {"package", "version"} <= set(
+                reader.fieldnames
+            ):
+                fail(f"release inventory must have package and version columns: {path}")
+            rows: set[tuple[str, str]] = set()
+            for number, row in enumerate(reader, 2):
+                name = row.get("package")
+                version = row.get("version")
+                if not name or not version:
+                    fail(
+                        f"release inventory row {number} is missing package or "
+                        f"version: {path}"
+                    )
+                key = (name, version)
+                if key in rows:
+                    fail(f"release inventory has duplicate package {name} {version}: {path}")
+                rows.add(key)
+    except FileNotFoundError:
+        fail(f"release inventory not found: {path}")
+    except OSError as error:
+        fail(f"could not read release inventory {path}: {error}")
+
+    if not rows:
+        fail(f"release inventory is empty: {path}")
+    return rows
+
+
+def spdx_packages(
+    path: Path,
+) -> tuple[list[dict[str, object]], dict[str, list[str]]]:
     try:
         with path.open("r", encoding="utf-8") as handle:
             text = handle.read()
@@ -81,6 +155,7 @@ def spdx_packages(path: Path) -> dict[str, list[str]]:
     if not isinstance(packages, list):
         fail(f"SPDX document has no packages array: {path}")
 
+    entries: list[dict[str, object]] = []
     versions: dict[str, list[str]] = {name: [] for name in REQUIRED_PACKAGES}
     for package in packages:
         if not isinstance(package, dict):
@@ -92,12 +167,86 @@ def spdx_packages(path: Path) -> dict[str, list[str]]:
                 fail(f"SPDX entry for {name} has no versionInfo")
             versions[name].append(version)
 
-    return versions
+        refs = package.get("externalRefs", [])
+        if not isinstance(refs, list):
+            fail(f"SPDX entry for {name!r} has an invalid externalRefs field: {path}")
+        cargo_identity: tuple[str, str] | None = None
+        for ref in refs:
+            if not isinstance(ref, dict):
+                fail(f"SPDX entry for {name!r} has an invalid external reference: {path}")
+            locator = ref.get("referenceLocator")
+            if isinstance(locator, str) and locator.startswith("pkg:cargo/"):
+                if cargo_identity is not None:
+                    fail(f"SPDX entry for {name!r} has more than one cargo purl: {path}")
+                cargo_identity = parse_cargo_purl(locator)
+        entries.append({"name": name, "version": version, "cargo": cargo_identity})
+
+    return entries, versions
+
+
+def check_release_components(
+    lock_pairs: set[tuple[str, str]],
+    third_party: set[tuple[str, str]],
+    inventory: set[tuple[str, str]],
+    spdx_entries: list[dict[str, object]],
+) -> None:
+    for name, version in sorted(inventory):
+        if (name, version) not in third_party:
+            fail(
+                f"release inventory entry {name} {version} is not a third-party "
+                "package in Cargo.lock"
+            )
+
+    lock_names = {name for name, _ in lock_pairs}
+    seen: dict[tuple[str, str], int] = {}
+    for entry in spdx_entries:
+        cargo = entry["cargo"]
+        if isinstance(cargo, tuple):
+            name, version = cargo
+            version_info = entry["version"]
+            if not isinstance(version_info, str) or not version_info:
+                fail(f"SPDX entry for {name} has no versionInfo")
+            if version_info != version:
+                fail(
+                    f"SPDX versionInfo for {name} is {version_info!r}; "
+                    f"cargo purl version is {version!r}"
+                )
+            identity = (name, version)
+        else:
+            name = entry["name"]
+            version = entry["version"]
+            if not isinstance(name, str) or name not in lock_names:
+                continue
+            if not isinstance(version, str) or not version:
+                fail(f"SPDX entry for {name} has no versionInfo")
+            identity = (name, version)
+
+        if identity not in lock_pairs:
+            fail(
+                f"SPDX SBOM has cargo package {identity[0]} {identity[1]} "
+                "that is not in Cargo.lock"
+            )
+        seen[identity] = seen.get(identity, 0) + 1
+        if seen[identity] > 1:
+            fail(
+                f"SPDX SBOM has {seen[identity]} entries for cargo package "
+                f"{identity[0]} {identity[1]}; expected exactly one"
+            )
+
+    missing = sorted(inventory - set(seen))
+    if missing:
+        shown = ", ".join(f"{name} {version}" for name, version in missing[:20])
+        extra = f" ... and {len(missing) - 20} more" if len(missing) > 20 else ""
+        fail(f"SPDX SBOM is missing release components: {shown}{extra}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Validate sqlcipher-src and openssl-src in an SPDX SBOM."
+        description=(
+            "Validate sqlcipher-src and openssl-src in an SPDX SBOM, and compare "
+            "every release component and version with Cargo.lock and the "
+            "release inventory."
+        )
     )
     parser.add_argument(
         "cargo_lock",
@@ -111,33 +260,49 @@ def main() -> int:
         default="dist/aethermail-linux-x86_64.spdx.json",
         help="path to the SPDX JSON file (default: dist/aethermail-linux-x86_64.spdx.json)",
     )
+    parser.add_argument(
+        "--release-inventory",
+        default=str(DEFAULT_RELEASE_INVENTORY),
+        help=(
+            "path to the release crate inventory CSV "
+            f"(default: {DEFAULT_RELEASE_INVENTORY.relative_to(ROOT).as_posix()})"
+        ),
+    )
     args = parser.parse_args()
 
     lock_path = Path(args.cargo_lock)
     spdx_path = Path(args.spdx_json)
 
-    expected = lock_versions(lock_path)
-    observed = spdx_packages(spdx_path)
+    lock_pairs, third_party, expected = load_lock(lock_path)
+    entries, observed = spdx_packages(spdx_path)
 
     for name in REQUIRED_PACKAGES:
-        entries = observed[name]
-        if not entries:
+        entries_for_name = observed[name]
+        if not entries_for_name:
             fail(f"SPDX file is missing the {name} package")
-        if len(entries) != 1:
+        if len(entries_for_name) != 1:
             fail(
-                f"SPDX file has {len(entries)} entries for {name}; expected exactly one"
+                f"SPDX file has {len(entries_for_name)} entries for {name}; "
+                "expected exactly one"
             )
-        if entries[0] != expected[name]:
+        if entries_for_name[0] != expected[name]:
             fail(
-                f"SPDX versionInfo for {name} is {entries[0]!r}; "
+                f"SPDX versionInfo for {name} is {entries_for_name[0]!r}; "
                 f"expected {expected[name]!r} from Cargo.lock"
             )
+
+    inventory = load_release_inventory(Path(args.release_inventory))
+    check_release_components(lock_pairs, third_party, inventory, entries)
 
     print(
         "SPDX SBOM check passed: "
         + ", ".join(
             f"{name}={observed[name][0]}" for name in REQUIRED_PACKAGES
         )
+    )
+    print(
+        f"Full SPDX SBOM coverage check passed: {len(inventory)} release "
+        "components and versions match Cargo.lock and the release inventory."
     )
     return 0
 
