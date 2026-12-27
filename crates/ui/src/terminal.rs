@@ -76,6 +76,12 @@ fn render_mail_layout(
     let active = matches!(state.mode, AppMode::Inbox | AppMode::Message);
     let focus = state.focused_pane;
     let is_rtl = translator.locale().direction() == TextDirection::Rtl;
+    let pane = |x: u16, width: u16| Rect {
+        x,
+        y: area.y,
+        width,
+        height: area.height,
+    };
 
     if area.width >= 96 {
         let folder_width = 18u16.min(area.width);
@@ -94,24 +100,9 @@ fn render_mail_layout(
                 area.x + folder_width + message_width,
             )
         };
-        let folder_area = Rect {
-            x: folder_x,
-            y: area.y,
-            width: folder_width,
-            height: area.height,
-        };
-        let message_area = Rect {
-            x: message_x,
-            y: area.y,
-            width: message_width,
-            height: area.height,
-        };
-        let viewer_area = Rect {
-            x: viewer_x,
-            y: area.y,
-            width: viewer_width,
-            height: area.height,
-        };
+        let folder_area = pane(folder_x, folder_width);
+        let message_area = pane(message_x, message_width);
+        let viewer_area = pane(viewer_x, viewer_width);
         render_folder_pane(
             frame,
             folder_area,
@@ -147,18 +138,8 @@ fn render_mail_layout(
         } else {
             (area.x, area.x + folder_width)
         };
-        let folder_area = Rect {
-            x: folder_x,
-            y: area.y,
-            width: folder_width,
-            height: area.height,
-        };
-        let right_area = Rect {
-            x: right_x,
-            y: area.y,
-            width: main_width,
-            height: area.height,
-        };
+        let folder_area = pane(folder_x, folder_width);
+        let right_area = pane(right_x, main_width);
         render_folder_pane(
             frame,
             folder_area,
