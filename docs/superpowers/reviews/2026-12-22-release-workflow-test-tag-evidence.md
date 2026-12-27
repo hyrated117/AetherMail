@@ -1,24 +1,26 @@
 # Release Workflow Test-Tag and Settings Evidence
 
-Status: **Read-only local and GitHub API evidence record only. No test tag was
-created or pushed. No Release workflow run exists. No release has been made.
-Signing, SBOM publication and release checks remain unverified. Repository
-settings are not configured as required.**
+Status: **Evidence record. A manual `dry-run` Release run on `main` completed
+with success on 2026-12-27, and its downloaded artifact was verified. No test
+tag was created or pushed. No GitHub release or release asset was created. No
+release approval is recorded, and public release publication remains
+unverified.**
 
 Date: 2026-12-22
-Updated: 2026-12-25
+Updated: 2026-12-27
 
-This record collects the release and repository-settings facts that were
-observed from this Linux workspace and through read-only GitHub API queries.
-It does not claim a test-tag run, a signing result, an SBOM, a release asset or
-any setting that was not observed. The
+This record collects local, GitHub API and downloaded-artifact evidence
+observed from this Linux workspace and through the connected GitHub
+integration. The 2026-12-27
+[manual dry-run on main](#manual-dry-run-on-main) records the run result and
+artifact verification. Earlier sections keep their dated read-only
+observations. This record does not claim a test-tag push, a public release,
+release approval or any setting that was not observed. The
 [pre-release verification checklist](../../pre-release-verification-checklist.md)
 and [CI and repository settings checklist](../../ci-and-repository-settings-checklist.md)
-remain the source checklists, and every item in them stays not verified until
-real evidence exists. Current workflow jobs, timeouts and latest run status
-are tracked in the
-[CI and repository settings checklist](../../ci-and-repository-settings-checklist.md#workflow-run-status);
-this record keeps the read-only observations below.
+remain the source checklists. Current workflow jobs, timeouts and latest run
+status are tracked in the
+[CI and repository settings checklist](../../ci-and-repository-settings-checklist.md#workflow-run-status).
 
 ## Local checks and workflow inspection
 
@@ -26,11 +28,43 @@ this record keeps the read-only observations below.
 | --- | --- |
 | Local Git tags (`git tag --list`) | No tags exist in this clone. |
 | Remote | `origin` points to `https://github.com/hyrated117/AetherMail.git`; no push, fetch or tag operation was performed for this record. |
-| GitHub CLI and token | No `gh` executable and no GitHub token are available in this workspace. Read-only evidence below came through a connected GitHub app; no write, tag, push or workflow dispatch was performed. |
+| GitHub CLI and token | No `gh` executable and no GitHub token are available in this workspace. Earlier read-only evidence came through a connected GitHub app. The 2026-12-27 dry-run dispatch and artifact download used the connected GitHub integration; no tag, push or release was created. |
 | Release workflow file | [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) triggers on pushes to tags matching `v*` and on manual `workflow_dispatch` with `mode=dry-run` (default) or `mode=release`. It sets a 60-minute release job timeout, 15-minute security-audit and publish job timeouts, and concurrency without cancel-in-progress. |
 | Release jobs and steps | The `security-audit` job (15-minute timeout) checks out the repository and runs `cargo audit` through the pinned RustSec `audit-check` action. The `release` job depends on it with `needs: security-audit` and has only `contents: read` and `id-token: write`. Its steps in order: checkout, Rust toolchain, create `dist/`, generate an SPDX JSON SBOM with Anchore Syft v1.57.2, validate the SPDX SBOM, run `cargo test --workspace --all-targets --locked`, run `cargo deny check`, build the release binary, install cosign, create `dist/SHA256SUMS`, sign artifacts with keyless cosign, package the files in `release-artifacts.tar`, and upload that file as a 7-day workflow artifact. The separate `publish` job depends on `release`, has only `contents: write`, runs only from a `v*` tag when the run is a tag push or `mode=release`, downloads and extracts the artifact, and publishes the GitHub release with `gh`. |
 | Release assets prepared by the workflow | The build copies `target/release/aethermail` to `dist/aethermail-linux-x86_64`; checksums cover that binary and `dist/aethermail-linux-x86_64.spdx.json`; cosign signs those two files and `dist/SHA256SUMS`. The `publish` job uploads those files to the GitHub release; `release-artifacts.tar` only passes them between jobs. The workflow does not copy `LICENSE`, `NOTICE` or `THIRD_PARTY_NOTICES.md` into `dist/`. |
-| Release security scan | The prepared workflow has a separate `security-audit` job that runs `cargo audit` through the pinned RustSec `audit-check` action with only `contents: read` and `checks: write`; the `release` job depends on it and runs tests and `cargo deny check`. It has no CodeQL step. `cargo audit` and `cargo deny` scan locked dependencies, not source code or the release binary, and do not replace CodeQL. No Release workflow run exists, so no scan result is recorded. |
+| Release security scan | The prepared workflow has a separate `security-audit` job that runs `cargo audit` through the pinned RustSec `audit-check` action with only `contents: read` and `checks: write`; the `release` job depends on it and runs tests and `cargo deny check`. It has no CodeQL step. `cargo audit` and `cargo deny` scan locked dependencies, not source code or the release binary, and do not replace CodeQL. The 2026-12-27 dry-run run 52049558480 passed the `Security audit` job and the `release` job `cargo deny check` step; see [Manual dry-run on main](#manual-dry-run-on-main). |
+
+## Manual dry-run on main
+
+Run 52049558480 was started on `main` at commit
+`7407763a37041fbcb1820077c7297e3bc4f8aef4` with manual `workflow_dispatch`
+input `mode=dry-run` on 2026-12-27. The run completed with conclusion `success`
+at 2026-12-27T03:26:40Z. It created no tag, GitHub release or release asset.
+
+| Item | Observed result |
+| --- | --- |
+| Workflow run | [Release run 52049558480](https://github.com/hyrated117/AetherMail/actions/runs/52049558480), run number 1, attempt 1, event `workflow_dispatch`, branch `main`, head `7407763`, actor `hyrated117`. Started 2026-12-27T03:17:31Z; completed 2026-12-27T03:26:40Z; conclusion `success`. |
+| `Security audit` job | Job `160937122127` succeeded, started 2026-12-27T03:17:39Z, completed 2026-12-27T03:20:25Z. `cargo audit` passed through the pinned RustSec `audit-check` action. |
+| `Build and sign` job | Job `160938097863` succeeded, started 2026-12-27T03:20:31Z, completed 2026-12-27T03:26:39Z. Checkout, Rust toolchain, SBOM generation, SPDX validation, tests, `cargo deny check`, release build, cosign install, checksums, signing, packaging and artifact upload all succeeded. |
+| `Publish GitHub release` job | Job `160940200789` was skipped. No release or asset was published. |
+| Releases and tags | GitHub API queries after the run returned no releases and no `v*` tags. |
+| Workflow artifact | Artifact `release-artifacts`, id `17952610860`, 6,507,934 bytes, digest `sha256:015489f314615ac9c95883179d63c1655a148660ff7eef71c12e99792c86cc35`, created 2026-12-27T03:26:37Z, expires 2027-01-03T03:26:36Z. The downloaded ZIP SHA-256 matched the artifact digest. |
+
+### Artifact verification
+
+The downloaded ZIP contains `release-artifacts.tar`. Extraction gives these
+files:
+
+| File | Size (bytes) | Observed verification |
+| --- | --- | --- |
+| `aethermail-linux-x86_64` | 17,827,904 | SHA-256 `65b37debc155983663ca1cbad72818ccd5e600f236a789987ea5d8952975ed48` matches `SHA256SUMS`. ELF 64-bit x86-64 PIE executable. `./aethermail-linux-x86_64 --version` printed `aethermail 0.1.0`. |
+| `aethermail-linux-x86_64.spdx.json` | 906,529 | SHA-256 `94850e4087aa40aeaffabea3ac9e14cec5e62546ed3ce0996f209aa20aff086f` matches `SHA256SUMS`. SPDX-2.3 SBOM created by Syft `1.57.2` at 2026-12-27T03:20:55Z with 407 packages and 1,747 relationships. `python3 scripts/check-spdx-sbom.py Cargo.lock ...` passed: `sqlcipher-src=420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2`, `openssl-src=300.6.1+3.6.3`. |
+| `SHA256SUMS` | 190 | `sha256sum -c SHA256SUMS` reported `OK` for the binary and the SBOM. |
+| `aethermail-linux-x86_64.sigstore.json`, `aethermail-linux-x86_64.spdx.json.sigstore.json`, `SHA256SUMS.sigstore.json` | 10,308 each | Sigstore bundle v0.3 files. `cosign verify-blob --bundle ... --certificate-identity https://github.com/hyrated117/AetherMail/.github/workflows/release.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com` reported `Verified OK` for all three signed files. |
+
+The artifact does not contain `LICENSE`, `NOTICE` or `THIRD_PARTY_NOTICES.md`
+and it has not been published to a GitHub release. No release approval is
+recorded. The pre-release verification checklist remains not verified.
 
 ## Read-only GitHub API observations on 2026-12-22
 
@@ -90,10 +124,10 @@ write`. It checks out the repository and runs `cargo audit`. The `release` job
 depends on it with `needs: security-audit` and has only `contents: read` and
 `id-token: write`, so it does not get `checks: write` or `contents: write`.
 A separate `publish` job depends on `release`, has only `contents: write`, and
-runs only for a `v*` tag push or `mode=release` from a `v*` tag ref. Both
-`security-audit` and `release` run in dry-run and release runs; `publish` is
-skipped in dry-run runs. No workflow run exists, so no release security scan
-result is recorded.
+runs only for a `v*` tag push or `mode=release` from a `v*` tag ref. Both `security-audit` and `release` run in dry-run and release runs; `publish` is
+skipped in dry-run runs. Dry-run run 52049558480 passed both the
+`security-audit` job and the `release` job `cargo deny check` step; see
+[Manual dry-run on main](#manual-dry-run-on-main).
 
 ## What a real test-tag run still needs
 
@@ -116,25 +150,26 @@ A truthful test-tag run needs a maintainer with repository write access who:
    protection, private vulnerability reporting, CodeQL and tag or environment
    protection.
 
-## Settings evidence still missing
+## Settings evidence
 
-The 2026-12-22 read-only check observed that `main` is unprotected and classic
-branch protection is disabled. It could not read rulesets because the private
-repository plan returned 403. No screenshots, API responses for remaining
-settings or audit-log exports from GitHub are stored in the repository. The
-rows in the
-[CI and repository settings checklist](../../ci-and-repository-settings-checklist.md)
-therefore stay **Not verified**. This record changes no gate status.
+The 2026-12-22 read-only check observed that `main` was unprotected and classic
+branch protection was disabled. It could not read rulesets because the private
+repository plan returned 403. Later API checks on 2026-12-27 verified branch
+protection, required checks, secret scanning, push protection, private
+vulnerability reporting, CodeQL, the `Protect v* release tags` ruleset and the
+`release` environment; see the
+[repository settings table](../../ci-and-repository-settings-checklist.md#repository-settings).
+No screenshots or audit-log exports from GitHub are stored in the repository.
+This record changes no gate status.
 
 ## Status boundary
 
-This record is dated local and read-only API inspection only. It creates no
-tag, pushes nothing, runs no workflow, publishes no release and approves no
-release or gate. The release requirements remain unverified, and the failing
-CodeQL evidence remains open. The observed causes include a GitHub billing or
-spending-limit block for Actions and code scanning not enabled for this private
-repository; both need maintainer action in GitHub. The release `cargo audit`
-job is prepared but has not run, so no release security scan result exists. The
+This record includes dated local, GitHub API and downloaded-artifact
+inspection, plus one manual dry-run dispatch on `main` (run 52049558480). It
+creates no tag, pushes nothing, publishes no release and approves no release
+or gate. No release approval, public release assets or notice files are
+recorded. The release requirements in the
 [pre-release verification checklist](../../pre-release-verification-checklist.md)
-records what must be verified with real workflow and release evidence before a
-public release.
+remain not verified for a public release. The 2026-12-27 dry-run passed the
+release `cargo audit` and `cargo deny` steps; earlier failed CodeQL evidence is
+kept above as historical facts.
