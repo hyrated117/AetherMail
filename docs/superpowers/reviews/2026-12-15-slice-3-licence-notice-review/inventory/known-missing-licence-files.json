@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "note": "Recorded missing-licence-file gaps only. This file records no decision and approves no treatment. Update it only after review.",
+  "packages": [
+    {"package": "bitcoin_hashes", "version": "0.14.101"},
+    {"package": "r-efi", "version": "5.3.0"},
+    {"package": "r-efi", "version": "7.2.0"},
+    {"package": "ratatui-termina", "version": "0.1.0"},
+    {"package": "rsqlite-vfs", "version": "0.2.0"},
+    {"package": "valuable", "version": "0.1.1"},
+    {"package": "vtparse", "version": "0.6.2"},
+    {"package": "wezterm-input-types", "version": "0.1.0"},
+    {"package": "winapi-i686-pc-windows-gnu", "version": "0.4.0"},
+    {"package": "winapi-x86_64-pc-windows-gnu", "version": "0.4.0"}
+  ]
+}

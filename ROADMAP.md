@@ -194,7 +194,8 @@ release verifier and pre-tag release readiness check, and
 timeouts against the workflow YAML. The `rust` job runs
 `python3 scripts/check-licence-packet-inventories.py` to check the four
 licence packet inventories and all licence files against `Cargo.lock` and the
-cached crate archives. The `docs-links` job runs
+cached crate archives; it fails when a new package has no licence file compared
+with `inventory/known-missing-licence-files.json`. The `docs-links` job runs
 `python3 scripts/test-check-licence-packet-inventories.py` to test that check.
 Run `python3 scripts/check-release-readiness.py --tag v0.1.0` before a release
 tag to check the tag against the app version and the commit against the

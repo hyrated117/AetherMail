@@ -15,6 +15,10 @@ given. All open gates stay open.**
 - `python3 scripts/check-licence-packet-inventories.py` repeats and audits this
   refresh. It checks the four inventories, every archive checksum and all
   licence file bytes. Use `--write` to regenerate the packet.
+- The ten missing-licence-file gaps are recorded in
+  [`inventory/known-missing-licence-files.json`](../inventory/known-missing-licence-files.json).
+  The check fails on a new gap or a stale record. The record approves no
+  treatment.
 - Release targets were measured with `cargo tree --locked` for
   `x86_64-unknown-linux-gnu`, `x86_64-apple-darwin` and
   `x86_64-pc-windows-msvc` using `-p aethermail-app --edges normal`.

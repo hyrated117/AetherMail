@@ -6,7 +6,9 @@
 The check compares the committed release and lockfile-only inventories and
 licence files with data rebuilt from Cargo.lock, cargo tree and the cached
 crate archives. It verifies each archive SHA-256 against Cargo.lock and copies
-licence file bytes exactly.
+licence file bytes exactly. It also compares packages with no licence file
+against the recorded list in known-missing-licence-files.json and fails on a
+new gap or a stale record.
 
 Run without arguments to check. Run with --write to replace the committed
 inventories and licence files. This script records no decision and approves
@@ -19,6 +21,7 @@ import argparse
 import csv
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -42,6 +45,8 @@ RELEASE_CSV = INVENTORY_DIR / "release-crates.csv"
 RELEASE_MD = INVENTORY_DIR / "release-crates.md"
 LOCKFILE_ONLY_CSV = INVENTORY_DIR / "lockfile-only-crates.csv"
 LOCKFILE_ONLY_MD = INVENTORY_DIR / "lockfile-only-crates.md"
+MISSING_LICENCE_RECORDS = INVENTORY_DIR / "known-missing-licence-files.json"
+MISSING_LICENCE_SCHEMA = 1
 
 RELEASE_PACKAGE = "aethermail-app"
 TARGETS = {
@@ -382,6 +387,92 @@ def render_markdown(rows: list[dict[str, object]], *, release: bool) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
+def display_path(path: Path) -> str:
+    try:
+        return path.relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def load_missing_licence_records(
+    path: Path = MISSING_LICENCE_RECORDS,
+) -> set[tuple[str, str]]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ValueError(f"could not read {display_path(path)}: {error}") from error
+    except json.JSONDecodeError as error:
+        raise ValueError(f"could not parse {display_path(path)}: {error}") from error
+    if not isinstance(data, dict):
+        raise ValueError(f"{display_path(path)} must contain a JSON object")
+    expected = {"schema", "note", "packages"}
+    if set(data) != expected:
+        raise ValueError(
+            f"{display_path(path)} must have exactly these keys: "
+            + ", ".join(sorted(expected))
+        )
+    if type(data["schema"]) is not int or data["schema"] != MISSING_LICENCE_SCHEMA:
+        raise ValueError(
+            f"{display_path(path)} schema must be {MISSING_LICENCE_SCHEMA}"
+        )
+    if not isinstance(data["note"], str) or not data["note"]:
+        raise ValueError(f"{display_path(path)} note must be a non-empty string")
+    entries = data["packages"]
+    if not isinstance(entries, list):
+        raise ValueError(f"{display_path(path)} packages must be a list")
+    records: set[tuple[str, str]] = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"package", "version"}:
+            raise ValueError(
+                f"{display_path(path)} package entries need only package and version"
+            )
+        package = entry.get("package")
+        version = entry.get("version")
+        if not isinstance(package, str) or not package:
+            raise ValueError(f"{display_path(path)} has a package with no name")
+        if not isinstance(version, str) or not version:
+            raise ValueError(f"{display_path(path)} has a package with no version")
+        key = (package, version)
+        if key in records:
+            raise ValueError(
+                f"{display_path(path)} has duplicate package {package} {version}"
+            )
+        records.add(key)
+    return records
+
+
+def check_missing_licence_records(
+    rows: list[dict[str, object]],
+    recorded: set[tuple[str, str]],
+    path: Path = MISSING_LICENCE_RECORDS,
+) -> None:
+    current = {
+        (str(row["package"]), str(row["version"]))
+        for row in rows
+        if not row["license_files"]
+    }
+    new = sorted(current - recorded)
+    stale = sorted(recorded - current)
+    if not new and not stale:
+        return
+    parts: list[str] = []
+    if new:
+        parts.append(
+            "new packages with no licence file: "
+            + ", ".join(f"{name} {version}" for name, version in new)
+        )
+    if stale:
+        parts.append(
+            "recorded packages that now have a licence file or are absent from "
+            "Cargo.lock: "
+            + ", ".join(f"{name} {version}" for name, version in stale)
+        )
+    raise ValueError(
+        "; ".join(parts)
+        + f". Update {display_path(path)} only after review; this check approves nothing"
+    )
+
+
 def expected_packet(
     rows: list[dict[str, object]], licence_entries: dict[Path, bytes]
 ) -> tuple[dict[Path, bytes], dict[Path, bytes]]:
@@ -462,6 +553,8 @@ def main() -> int:
 
     try:
         rows, licence_entries = build_rows()
+        recorded = load_missing_licence_records()
+        check_missing_licence_records(rows, recorded)
         inventories, files = expected_packet(rows, licence_entries)
     except (OSError, ValueError) as error:
         print(f"Licence packet inventory check failed: {error}", file=sys.stderr)

@@ -49,8 +49,12 @@ lists the records and approvals still needed to close all open entry gates.
   CSV and Markdown inventories and licence file bytes from `Cargo.lock`,
   `cargo tree` and the cached crate archives. It checks every archive SHA-256
   against `Cargo.lock` and compares all copied licence files byte for byte.
-  Run it with `--write` to repeat the refresh. It records no decision and
-  approves nothing.
+  It also compares packages with no licence file against
+  [`inventory/known-missing-licence-files.json`](inventory/known-missing-licence-files.json).
+  It fails when a new package version has no licence file or a recorded entry
+  becomes stale. The record lists the ten current gaps and approves no
+  treatment. Run the script with `--write` to repeat the refresh. It records no
+  decision and approves nothing.
 
 ## Measured package counts
 
@@ -201,6 +205,9 @@ changes in this packet.
 - [`inventory/lockfile-only-crates.md`](inventory/lockfile-only-crates.md) and
   [`inventory/lockfile-only-crates.csv`](inventory/lockfile-only-crates.csv):
   the 102 lockfile-only packages and the packages with no licence file.
+- [`inventory/known-missing-licence-files.json`](inventory/known-missing-licence-files.json):
+  the ten recorded packages with no licence file; this record approves no
+  treatment.
 - [`licence-files/release/`](licence-files/release/): exact licence files for
   the current release components, grouped by package and version.
 - [`licence-files/lockfile-only/`](licence-files/lockfile-only/): exact licence

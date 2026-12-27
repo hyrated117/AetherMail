@@ -5,14 +5,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import io
+import json
 import sys
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "check-licence-packet-inventories.py"
@@ -91,6 +94,85 @@ class LicenceInventoryTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "checksum mismatch"):
                 module.read_archive(archive, "0" * 64)
+
+    def test_missing_licence_record_accepts_current_gap_and_rejects_new(self) -> None:
+        module = self.module
+        rows = [
+            {"package": "known", "version": "1.0.0", "license_files": ""},
+            {"package": "has-file", "version": "1.0.0", "license_files": "a"},
+        ]
+        module.check_missing_licence_records(rows, {("known", "1.0.0")})
+
+        new_rows = rows + [
+            {"package": "new", "version": "2.0.0", "license_files": ""}
+        ]
+        with self.assertRaisesRegex(
+            ValueError, "new packages with no licence file: new 2.0.0"
+        ):
+            module.check_missing_licence_records(
+                new_rows, {("known", "1.0.0")}
+            )
+        with self.assertRaisesRegex(
+            ValueError, "recorded packages that now have a licence file"
+        ):
+            module.check_missing_licence_records(rows[1:], {("known", "1.0.0")})
+
+    def test_load_missing_licence_records_validates_file(self) -> None:
+        module = self.module
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "known-missing.json"
+            path.write_text(
+                json.dumps(
+                    {
+                        "schema": 1,
+                        "note": "Recorded gaps only.",
+                        "packages": [
+                            {"package": "known", "version": "1.0.0"}
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                module.load_missing_licence_records(path),
+                {("known", "1.0.0")},
+            )
+            path.write_text(
+                json.dumps(
+                    {
+                        "schema": 1,
+                        "note": "Recorded gaps only.",
+                        "packages": [
+                            {"package": "known", "version": "1.0.0"},
+                            {"package": "known", "version": "1.0.0"},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate package"):
+                module.load_missing_licence_records(path)
+            with self.assertRaisesRegex(ValueError, "could not read"):
+                module.load_missing_licence_records(path.with_name("absent.json"))
+
+    def test_write_refuses_new_missing_licence_package(self) -> None:
+        module = self.module
+        rows = [
+            {"package": "new", "version": "2.0.0", "license_files": ""}
+        ]
+        with (
+            mock.patch.object(module, "build_rows", return_value=(rows, {})),
+            mock.patch.object(module, "write_packet") as write_packet,
+            mock.patch.object(
+                sys, "argv", ["check-licence-packet-inventories.py", "--write"]
+            ),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            self.assertEqual(module.main(), 1)
+        write_packet.assert_not_called()
+        self.assertIn(
+            "new packages with no licence file: new 2.0.0", stderr.getvalue()
+        )
 
 
 if __name__ == "__main__":
