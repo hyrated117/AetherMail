@@ -4,7 +4,7 @@
 //! Ratatui terminal rendering and responsive layout.
 
 use aethermail_core::{AppMode, AppState, FocusedPane};
-use aethermail_localization::Translator;
+use aethermail_localization::{TextDirection, Translator};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
@@ -75,25 +75,38 @@ fn render_mail_layout(
 ) {
     let active = matches!(state.mode, AppMode::Inbox | AppMode::Message);
     let focus = state.focused_pane;
+    let is_rtl = translator.locale().direction() == TextDirection::Rtl;
 
     if area.width >= 96 {
         let folder_width = 18u16.min(area.width);
         let message_width = 36u16.min(area.width.saturating_sub(folder_width));
         let viewer_width = area.width.saturating_sub(folder_width + message_width);
         let folder_area = Rect {
-            x: area.x,
+            x: if is_rtl {
+                area.x + area.width - folder_width
+            } else {
+                area.x
+            },
             y: area.y,
             width: folder_width,
             height: area.height,
         };
         let message_area = Rect {
-            x: area.x + folder_width,
+            x: if is_rtl {
+                folder_area.x - message_width
+            } else {
+                area.x + folder_width
+            },
             y: area.y,
             width: message_width,
             height: area.height,
         };
         let viewer_area = Rect {
-            x: area.x + folder_width + message_width,
+            x: if is_rtl {
+                area.x
+            } else {
+                area.x + folder_width + message_width
+            },
             y: area.y,
             width: viewer_width,
             height: area.height,
@@ -129,13 +142,21 @@ fn render_mail_layout(
         let folder_width = 18u16.min(area.width);
         let main_width = area.width.saturating_sub(folder_width);
         let folder_area = Rect {
-            x: area.x,
+            x: if is_rtl {
+                area.x + area.width - folder_width
+            } else {
+                area.x
+            },
             y: area.y,
             width: folder_width,
             height: area.height,
         };
         let right_area = Rect {
-            x: area.x + folder_width,
+            x: if is_rtl {
+                area.x
+            } else {
+                area.x + folder_width
+            },
             y: area.y,
             width: main_width,
             height: area.height,

@@ -5,16 +5,20 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use aethermail_core::{
     AccountId, Action, AppState, AttachmentMetadata, ComposeField, EmailAddress, FolderId,
-    FolderSummary, Message, MessageId, SearchResultItem, ThreadId, reduce,
+    FolderSummary, Message, MessageId, Notification, NotificationKind, SearchResultItem, ThreadId,
+    reduce,
 };
-use aethermail_localization::{Locale, Translator};
+use aethermail_localization::{Locale, TextDirection, Translator};
 use aethermail_ui::Theme;
 use aethermail_ui::render_terminal;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::style::{Color, Modifier};
 
 fn translator() -> Translator {
     Translator::new(Locale::english()).expect("translator")
@@ -138,15 +142,22 @@ fn type_text(mut state: AppState, text: &str) -> AppState {
     state
 }
 
-fn render_to_text(state: &AppState, width: u16, height: u16) -> String {
+fn render_buffer(
+    state: &AppState,
+    translator: &Translator,
+    theme: &Theme,
+    width: u16,
+    height: u16,
+) -> Buffer {
     let backend = TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).expect("terminal");
-    let translator = translator();
-    let theme = Theme::default();
     terminal
-        .draw(|frame| render_terminal(frame, state, &translator, &theme))
+        .draw(|frame| render_terminal(frame, state, translator, theme))
         .expect("draw");
-    let buffer = terminal.backend().buffer();
+    terminal.backend().buffer().clone()
+}
+
+fn buffer_text(buffer: &Buffer, width: u16, height: u16) -> String {
     let mut output = String::new();
     for y in 0..height {
         let mut line = String::new();
@@ -157,6 +168,23 @@ fn render_to_text(state: &AppState, width: u16, height: u16) -> String {
         output.push('\n');
     }
     output
+}
+
+fn render_to_text_with(
+    state: &AppState,
+    translator: &Translator,
+    theme: &Theme,
+    width: u16,
+    height: u16,
+) -> String {
+    let buffer = render_buffer(state, translator, theme, width, height);
+    buffer_text(&buffer, width, height)
+}
+
+fn render_to_text(state: &AppState, width: u16, height: u16) -> String {
+    let translator = translator();
+    let theme = Theme::default();
+    render_to_text_with(state, &translator, &theme, width, height)
 }
 
 fn assert_snapshot(name: &str, actual: &str) {
@@ -317,4 +345,97 @@ fn small_sizes_and_untrusted_content_are_safe() {
     let rendered = render_to_text(&opened, 60, 16);
     assert_eq!(rendered.lines().count(), 16);
     assert!(rendered.len() < 20_000);
+}
+
+#[test]
+fn backup_status_shows_never_today_and_age() {
+    let never = render_to_text(&inbox_state(), 100, 24);
+    assert!(never.contains("Backup: never"));
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock")
+        .as_secs();
+    let today = apply(inbox_state(), &[Action::SetKeyBackupAt(Some(now))]);
+    assert!(render_to_text(&today, 100, 24).contains("Backup: today"));
+
+    let three_days = apply(
+        inbox_state(),
+        &[Action::SetKeyBackupAt(Some(now.saturating_sub(3 * 86_400)))],
+    );
+    assert!(render_to_text(&three_days, 100, 24).contains("Backup: 3d ago"));
+}
+
+#[test]
+fn rtl_mirrors_pane_layout_without_claimed_translation() {
+    let ltr = translator();
+    let rtl = Translator::new(Locale::parse("ar").expect("Arabic locale")).expect("translator");
+    assert_eq!(ltr.locale().direction(), TextDirection::Ltr);
+    assert_eq!(rtl.locale().direction(), TextDirection::Rtl);
+
+    let state = inbox_state();
+    let ltr_text = render_to_text_with(&state, &ltr, &Theme::default(), 100, 24);
+    let rtl_text = render_to_text_with(&state, &rtl, &Theme::default(), 100, 24);
+    let ltr_header = ltr_text.lines().next().expect("LTR header");
+    let rtl_header = rtl_text.lines().next().expect("RTL header");
+
+    let ltr_folder = ltr_header.find("┌Folders").expect("LTR folder pane");
+    let ltr_messages = ltr_header.find("┌Messages").expect("LTR message pane");
+    let ltr_viewer = ltr_header.find("┌Message─").expect("LTR viewer pane");
+    assert!(ltr_folder < ltr_messages && ltr_messages < ltr_viewer);
+
+    let rtl_folder = rtl_header.find("┌Folders").expect("RTL folder pane");
+    let rtl_messages = rtl_header.find("┌Messages").expect("RTL message pane");
+    let rtl_viewer = rtl_header.find("┌Message─").expect("RTL viewer pane");
+    assert!(rtl_viewer < rtl_messages && rtl_messages < rtl_folder);
+
+    for pane in ["Inbox (3)", "CEO Update", "Select a message to read"] {
+        assert!(rtl_text.contains(pane), "missing pane content: {pane}");
+    }
+    assert!(
+        !rtl_text
+            .chars()
+            .any(|character| ('\u{0600}'..='\u{06FF}').contains(&character)),
+        "Arabic locale must fall back to English text, not invent Arabic labels"
+    );
+
+    let ltr_compact = render_to_text_with(&state, &ltr, &Theme::default(), 70, 20);
+    let rtl_compact = render_to_text_with(&state, &rtl, &Theme::default(), 70, 20);
+    let ltr_compact_header = ltr_compact.lines().next().expect("LTR compact header");
+    let rtl_compact_header = rtl_compact.lines().next().expect("RTL compact header");
+    assert!(ltr_compact_header.find("┌Folders") < ltr_compact_header.find("┌Messages"));
+    assert!(rtl_compact_header.find("┌Messages") < rtl_compact_header.find("┌Folders"));
+}
+
+#[test]
+fn high_contrast_keeps_non_colour_focus_and_status_markers() {
+    let state = inbox_state();
+    let theme = Theme::for_name("high-contrast");
+    let buffer = render_buffer(&state, &translator(), &theme, 100, 24);
+    let rendered = buffer_text(&buffer, 100, 24);
+    assert!(rendered.contains("[ACTIVE]"));
+    assert!(rendered.contains("> "));
+    assert!(rendered.contains("[U]"));
+    assert!(rendered.contains("[ ]*"));
+    assert!(
+        buffer
+            .content
+            .iter()
+            .any(|cell| cell.modifier.contains(Modifier::REVERSED)),
+        "selected rows must keep a reverse-video cue in high contrast"
+    );
+    assert!(
+        buffer.content.iter().any(|cell| cell.fg == Color::White),
+        "high-contrast text must use the bright base colour"
+    );
+
+    let error_state = apply(
+        inbox_state(),
+        &[Action::Notify(Notification {
+            kind: NotificationKind::Error,
+            key: "error.storage_unavailable",
+        })],
+    );
+    let error_text = render_to_text_with(&error_state, &translator(), &theme, 140, 24);
+    assert!(error_text.contains("[ERR] Local storage is unavailable"));
 }

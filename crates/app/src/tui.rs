@@ -1336,6 +1336,22 @@ mod tests {
         press(&mut session, TermKeyCode::Char('g'), KeyModifiers::NONE).await;
         press(&mut session, TermKeyCode::Char('s'), KeyModifiers::NONE).await;
         assert_eq!(session.state.current_folder, "INBOX");
+        press(&mut session, TermKeyCode::Char('p'), KeyModifiers::CONTROL).await;
+        assert_eq!(session.state.mode, AppMode::Palette);
+        type_text(&mut session, "search").await;
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Palette);
+        assert_eq!(
+            session
+                .state
+                .notification
+                .as_ref()
+                .expect("notification")
+                .key,
+            "palette.disabled.safe_mode"
+        );
+        press(&mut session, TermKeyCode::Esc, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
         press(&mut session, TermKeyCode::Char('?'), KeyModifiers::NONE).await;
         assert_eq!(session.state.mode, AppMode::Help);
         press(&mut session, TermKeyCode::Esc, KeyModifiers::NONE).await;
@@ -1343,6 +1359,208 @@ mod tests {
         press(&mut session, TermKeyCode::Char('q'), KeyModifiers::NONE).await;
         assert!(session.state.quit_requested);
         assert!(!dir.join("aethermail.sqlite").exists());
+        session.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn keyboard_only_folder_navigation_uses_enter() {
+        let dir = temp_dir("keyboard-folders");
+        let mut session = new_session(&dir, false, true).await;
+
+        press(&mut session, TermKeyCode::BackTab, KeyModifiers::SHIFT).await;
+        assert_eq!(session.state.focused_pane, FocusedPane::Folders);
+        press(&mut session, TermKeyCode::Char('j'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.selected_folder_index, Some(1));
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.current_folder, "Sent");
+        assert!(session.state.messages.is_empty());
+        assert_eq!(session.state.focused_pane, FocusedPane::Messages);
+
+        press(&mut session, TermKeyCode::BackTab, KeyModifiers::SHIFT).await;
+        press(&mut session, TermKeyCode::Char('j'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.selected_folder_index, Some(2));
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.current_folder, "Drafts");
+
+        press(&mut session, TermKeyCode::Char('g'), KeyModifiers::NONE).await;
+        press(&mut session, TermKeyCode::Char('a'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.current_folder, "Archive");
+
+        session.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn keyboard_only_message_viewer_actions() {
+        let dir = temp_dir("keyboard-viewer");
+        let mut session = new_session(&dir, false, true).await;
+
+        press(&mut session, TermKeyCode::Char('j'), KeyModifiers::NONE).await;
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Message);
+        assert_eq!(
+            session
+                .state
+                .viewer_message
+                .as_ref()
+                .expect("viewer")
+                .subject,
+            "Security Alert"
+        );
+
+        press(&mut session, TermKeyCode::Char('u'), KeyModifiers::NONE).await;
+        let viewer = session.state.viewer_message.as_ref().expect("viewer");
+        assert!(viewer.is_read);
+        assert_eq!(
+            session
+                .state
+                .notification
+                .as_ref()
+                .expect("notification")
+                .key,
+            "status.message_read"
+        );
+        press(&mut session, TermKeyCode::Char('u'), KeyModifiers::NONE).await;
+        let viewer = session.state.viewer_message.as_ref().expect("viewer");
+        assert!(!viewer.is_read);
+        assert_eq!(
+            session
+                .state
+                .notification
+                .as_ref()
+                .expect("notification")
+                .key,
+            "status.message_unread"
+        );
+
+        press(&mut session, TermKeyCode::Char('*'), KeyModifiers::NONE).await;
+        assert!(
+            session
+                .state
+                .viewer_message
+                .as_ref()
+                .expect("viewer")
+                .is_starred
+        );
+        assert_eq!(
+            session
+                .state
+                .notification
+                .as_ref()
+                .expect("notification")
+                .key,
+            "status.message_starred"
+        );
+
+        press(&mut session, TermKeyCode::Char('r'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Compose);
+        assert_eq!(session.state.compose_to, "security@aethermail.invalid");
+        assert_eq!(session.state.compose_subject, "Re: Security Alert");
+        assert!(!session.state.compose_dirty);
+        press(&mut session, TermKeyCode::Esc, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Message);
+
+        press(&mut session, TermKeyCode::Char('d'), KeyModifiers::NONE).await;
+        assert!(session.state.delete_confirm);
+        assert!(session.state.confirm_delete_id.is_some());
+        press(&mut session, TermKeyCode::Char('n'), KeyModifiers::NONE).await;
+        assert!(!session.state.delete_confirm);
+        assert_eq!(session.state.mode, AppMode::Message);
+
+        press(&mut session, TermKeyCode::Char('d'), KeyModifiers::NONE).await;
+        press(&mut session, TermKeyCode::Char('y'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+        assert_eq!(session.state.messages.len(), 4);
+        assert_eq!(
+            session
+                .state
+                .notification
+                .as_ref()
+                .expect("notification")
+                .key,
+            "status.message_deleted"
+        );
+
+        session.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn keyboard_only_archive_returns_to_inbox() {
+        let dir = temp_dir("keyboard-archive");
+        let mut session = new_session(&dir, false, true).await;
+
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Message);
+        press(&mut session, TermKeyCode::Char('a'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+        assert_eq!(session.state.messages.len(), 4);
+        assert_eq!(
+            session
+                .state
+                .notification
+                .as_ref()
+                .expect("notification")
+                .key,
+            "status.message_archived"
+        );
+
+        session.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn keyboard_only_palette_and_help_flows() {
+        let dir = temp_dir("keyboard-palette-help");
+        let mut session = new_session(&dir, false, true).await;
+
+        press(&mut session, TermKeyCode::Char('p'), KeyModifiers::CONTROL).await;
+        assert_eq!(session.state.mode, AppMode::Palette);
+        type_text(&mut session, "ai").await;
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Palette);
+        let notification = session.state.notification.as_ref().expect("notification");
+        assert_eq!(notification.kind, NotificationKind::Info);
+        assert_eq!(notification.key, "palette.disabled.ai");
+        press(&mut session, TermKeyCode::Esc, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+
+        press(&mut session, TermKeyCode::Char('p'), KeyModifiers::CONTROL).await;
+        type_text(&mut session, "zzzz").await;
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Palette);
+        assert_eq!(
+            session
+                .state
+                .notification
+                .as_ref()
+                .expect("notification")
+                .key,
+            "palette.no_matches"
+        );
+        press(&mut session, TermKeyCode::Esc, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+
+        press(&mut session, TermKeyCode::Char('p'), KeyModifiers::CONTROL).await;
+        type_text(&mut session, "search").await;
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Search);
+        press(&mut session, TermKeyCode::Esc, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+
+        press(&mut session, TermKeyCode::Char('p'), KeyModifiers::CONTROL).await;
+        type_text(&mut session, "help").await;
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Help);
+        press(&mut session, TermKeyCode::Char('h'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+
+        press(&mut session, TermKeyCode::Char('?'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Help);
+        press(&mut session, TermKeyCode::Esc, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+
         session.app.close_async().await;
         let _ = fs::remove_dir_all(&dir);
     }
