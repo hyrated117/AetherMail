@@ -344,7 +344,7 @@ pub fn read_storage_recovery_phrase_with_secret_store(
         aethermail_storage::acquire_shared(&data_dir).map_err(MigrationError::Storage)?;
     let key = resolve_database_key(&data_dir, true, &audit, Some(slot.store()), "backup")?;
     let phrase = recovery_phrase(&key);
-    record_key_backup_status(&data_dir, &key, &audit, now_unix_seconds());
+    record_key_backup_status(&data_dir, &key, &audit);
     drop(storage_lock);
     Ok(phrase)
 }
@@ -397,7 +397,7 @@ pub fn backup_storage_key_file_with_secret_store(
     let key = resolve_database_key(&data_dir, true, &audit, Some(slot.store()), "backup")?;
     export_backup_file(&key, passphrase, path)
         .map_err(|_| MigrationError::Storage(StorageError::IoFailed))?;
-    record_key_backup_status(&data_dir, &key, &audit, now_unix_seconds());
+    record_key_backup_status(&data_dir, &key, &audit);
     drop(storage_lock);
     Ok(())
 }
@@ -517,14 +517,9 @@ fn write_key_backup_time(
 /// Record the backup timestamp after a key backup. A metadata failure must not
 /// hide a completed backup. The failure does not stop the command, and it
 /// records a failed audit event when the database write fails.
-pub(crate) fn record_key_backup_status(
-    data_dir: &Path,
-    key: &DatabaseKey,
-    audit: &AuditLog,
-    backup_at: u64,
-) {
+pub(crate) fn record_key_backup_status(data_dir: &Path, key: &DatabaseKey, audit: &AuditLog) {
     let database_path = data_dir.join(DATABASE_FILE_NAME);
-    let _ = write_key_backup_time(&database_path, key, audit, Some(backup_at));
+    let _ = write_key_backup_time(&database_path, key, audit, Some(now_unix_seconds()));
     let _ = audit.checkpoint();
 }
 
@@ -550,20 +545,19 @@ pub(crate) fn clear_key_backup_status(
     audit: &AuditLog,
 ) -> ClearBackupStatus {
     let database_path = data_dir.join(DATABASE_FILE_NAME);
-    let existing = aethermail_storage::get_encrypted_preference_unlocked(
+    let write_result = write_key_backup_time(&database_path, key, audit, None);
+    let _ = audit.checkpoint();
+    if write_result.is_ok() {
+        return ClearBackupStatus::Cleared;
+    }
+    match aethermail_storage::get_encrypted_preference_unlocked(
         &database_path,
         key,
         crate::preferences::KEY_KEY_BACKUP_AT,
-    );
-    let write_result = write_key_backup_time(&database_path, key, audit, None);
-    let _ = audit.checkpoint();
-    match write_result {
-        Ok(()) => ClearBackupStatus::Cleared,
-        Err(_) => match existing {
-            Ok(Some(value)) if !value.is_empty() => ClearBackupStatus::FailedTimestampRemains,
-            Ok(_) => ClearBackupStatus::FailedWithoutTimestamp,
-            Err(_) => ClearBackupStatus::FailedTimestampRemains,
-        },
+    ) {
+        Ok(Some(value)) if !value.is_empty() => ClearBackupStatus::FailedTimestampRemains,
+        Ok(_) => ClearBackupStatus::FailedWithoutTimestamp,
+        Err(_) => ClearBackupStatus::FailedTimestampRemains,
     }
 }
 
@@ -1020,14 +1014,6 @@ mod tests {
             .collect();
         assert_eq!(writes.len(), 1, "expected one storage_write event");
         assert_eq!(writes[0]["result"], result);
-    }
-
-    fn assert_one_ok_storage_write(audit_path: &Path, before: usize) {
-        assert_one_storage_write(audit_path, before, "ok");
-    }
-
-    fn assert_one_failed_storage_write(audit_path: &Path, before: usize) {
-        assert_one_storage_write(audit_path, before, "failed");
     }
 
     fn assert_only_storage_write(audit_path: &Path, before: usize, result: &str) {
@@ -1612,7 +1598,7 @@ mod tests {
             (earliest..=latest).contains(&timestamp),
             "phrase backup stores the current timestamp"
         );
-        assert_one_ok_storage_write(&audit_path, before);
+        assert_one_storage_write(&audit_path, before, "ok");
 
         let backup_path = dir.path().join("backup.bin");
         let before = audit_events(&audit_path).len();
@@ -1635,7 +1621,7 @@ mod tests {
             (earliest..=latest).contains(&timestamp),
             "file backup stores the current timestamp"
         );
-        assert_one_ok_storage_write(&audit_path, before);
+        assert_one_storage_write(&audit_path, before, "ok");
 
         let shared = acquire_shared(dir.path()).expect("shared lock");
         let refused = rotate_storage_key_with_secret_store(
@@ -1665,7 +1651,7 @@ mod tests {
             None,
             "rotation clears the timestamp"
         );
-        assert_one_ok_storage_write(&audit_path, before);
+        assert_one_storage_write(&audit_path, before, "ok");
     }
 
     #[tokio::test]
@@ -1709,7 +1695,7 @@ mod tests {
             None,
             "failed status write stores no backup timestamp"
         );
-        assert_one_failed_storage_write(&audit_path, before);
+        assert_one_storage_write(&audit_path, before, "failed");
 
         let before = audit_events(&audit_path).len();
         let backup_path = dir.path().join("backup.bin");
@@ -1727,7 +1713,7 @@ mod tests {
             None,
             "failed status write stores no backup timestamp"
         );
-        assert_one_failed_storage_write(&audit_path, before);
+        assert_one_storage_write(&audit_path, before, "failed");
 
         let before = audit_events(&audit_path).len();
         let error = update_key_backup_time_with_secret_store(
@@ -1800,7 +1786,7 @@ mod tests {
             "failed status write stores no backup timestamp"
         );
 
-        assert_one_failed_storage_write(&audit_path, before);
+        assert_one_storage_write(&audit_path, before, "failed");
         let events = audit_events(&audit_path);
         assert_eq!(
             events[before..]
@@ -1818,7 +1804,6 @@ mod tests {
     #[tokio::test]
     async fn rotation_existing_timestamp_clear_failure_keeps_recovery_pending() {
         use super::rotate_storage_key_with_secret_store;
-        use crate::App;
         use aethermail_storage::StorageError;
 
         let (dir, path, store, old_key, _) =
@@ -1860,30 +1845,7 @@ mod tests {
         .await;
         assert_failed_clear_audit(&audit_path, before);
 
-        unblock_preference_writes(&path, &new_key);
-        let before_retry = audit_events(&audit_path).len();
-        let app = App::start_with_secret_store(standard_config(&dir), &store)
-            .expect("startup completes recovery after write unblock");
-        assert_eq!(
-            app.get_message("account-1", "m1")
-                .expect("get")
-                .expect("message")
-                .subject,
-            "Migration marker subject"
-        );
-        app.close_async().await;
-        drop(app);
-
-        assert_clear_retry_completed(
-            &dir,
-            &path,
-            &store,
-            &key_id,
-            &new_key,
-            &audit_path,
-            before_retry,
-        )
-        .await;
+        retry_clear_after_failure(&dir, &path, &store, &key_id, &new_key).await;
     }
 
     async fn stored_backup_time_with_key(path: &Path, key: &DatabaseKey) -> Option<String> {
@@ -2019,7 +1981,7 @@ mod tests {
             .collect();
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0]["reason"], "rotation_recovery_required");
-        assert_one_failed_storage_write(audit_path, before);
+        assert_one_storage_write(audit_path, before, "failed");
         assert!(
             !events[before..]
                 .iter()
@@ -2053,11 +2015,36 @@ mod tests {
             aethermail_storage::KeyRotationState::None
         );
         assert!(!dir.path().join("aethermail.sqlite.rotation-old").exists());
-        assert_one_ok_storage_write(audit_path, before_retry);
+        assert_one_storage_write(audit_path, before_retry, "ok");
         let events = audit_events(audit_path);
         assert!(events[before_retry..].iter().any(|event| {
             event["event"] == "migration_completed" && event["reason"] == "completed"
         }));
+    }
+
+    async fn retry_clear_after_failure(
+        dir: &TestDir,
+        path: &Path,
+        store: &aethermail_security::MemorySecretStore,
+        key_id: &aethermail_security::StorageKeyId,
+        new_key: &DatabaseKey,
+    ) {
+        let audit_path = dir.path().join("audit.jsonl");
+        unblock_preference_writes(path, new_key);
+        let before_retry = audit_events(&audit_path).len();
+        let app = crate::App::start_with_secret_store(standard_config(dir), store)
+            .expect("startup completes recovery after write unblock");
+        assert_eq!(
+            app.get_message("account-1", "m1")
+                .expect("get")
+                .expect("message")
+                .subject,
+            "Migration marker subject"
+        );
+        app.close_async().await;
+        drop(app);
+        assert_clear_retry_completed(dir, path, store, key_id, new_key, &audit_path, before_retry)
+            .await;
     }
 
     #[tokio::test]
@@ -2148,7 +2135,7 @@ mod tests {
             1,
             "recovery logs one failed audit event"
         );
-        assert_one_failed_storage_write(&audit_path, before);
+        assert_one_storage_write(&audit_path, before, "failed");
         assert!(events[before..].iter().any(|event| {
             event["event"] == "migration_completed" && event["reason"] == "completed"
         }));
@@ -2188,30 +2175,7 @@ mod tests {
         .await;
         assert_failed_clear_audit(&audit_path, before);
 
-        unblock_preference_writes(&path, &new_key);
-        let before_retry = audit_events(&audit_path).len();
-        let app = App::start_with_secret_store(standard_config(&dir), &store)
-            .expect("startup completes recovery after write unblock");
-        assert_eq!(
-            app.get_message("account-1", "m1")
-                .expect("get")
-                .expect("message")
-                .subject,
-            "Migration marker subject"
-        );
-        app.close_async().await;
-        drop(app);
-
-        assert_clear_retry_completed(
-            &dir,
-            &path,
-            &store,
-            &key_id,
-            &new_key,
-            &audit_path,
-            before_retry,
-        )
-        .await;
+        retry_clear_after_failure(&dir, &path, &store, &key_id, &new_key).await;
     }
 
     #[tokio::test]
@@ -2294,23 +2258,7 @@ mod tests {
         );
         assert_failed_clear_audit(&audit_path, before);
 
-        unblock_preference_writes(&path, &new_key);
-        let before_retry = audit_events(&audit_path).len();
-        let app = App::start_with_secret_store(standard_config(&dir), &store)
-            .expect("startup completes recovery after write unblock");
-        app.close_async().await;
-        drop(app);
-
-        assert_clear_retry_completed(
-            &dir,
-            &path,
-            &store,
-            &key_id,
-            &new_key,
-            &audit_path,
-            before_retry,
-        )
-        .await;
+        retry_clear_after_failure(&dir, &path, &store, &key_id, &new_key).await;
     }
 
     #[tokio::test]
