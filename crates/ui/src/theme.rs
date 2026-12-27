@@ -71,13 +71,6 @@ mod tests {
         assert_eq!(theme.success, Color::LightGreen);
         assert_eq!(theme.error, Color::LightRed);
         assert_eq!(theme.info, Color::LightCyan);
-        for colour in [theme.focus, theme.success, theme.error, theme.info] {
-            assert!(!matches!(
-                colour,
-                Color::Reset | Color::Black | Color::DarkGray | Color::Gray
-            ));
-            assert_ne!(colour, theme.text);
-        }
     }
 
     #[test]

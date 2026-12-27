@@ -81,32 +81,33 @@ fn render_mail_layout(
         let folder_width = 18u16.min(area.width);
         let message_width = 36u16.min(area.width.saturating_sub(folder_width));
         let viewer_width = area.width.saturating_sub(folder_width + message_width);
+        let (folder_x, message_x, viewer_x) = if is_rtl {
+            (
+                area.x + area.width - folder_width,
+                area.x + viewer_width,
+                area.x,
+            )
+        } else {
+            (
+                area.x,
+                area.x + folder_width,
+                area.x + folder_width + message_width,
+            )
+        };
         let folder_area = Rect {
-            x: if is_rtl {
-                area.x + area.width - folder_width
-            } else {
-                area.x
-            },
+            x: folder_x,
             y: area.y,
             width: folder_width,
             height: area.height,
         };
         let message_area = Rect {
-            x: if is_rtl {
-                folder_area.x - message_width
-            } else {
-                area.x + folder_width
-            },
+            x: message_x,
             y: area.y,
             width: message_width,
             height: area.height,
         };
         let viewer_area = Rect {
-            x: if is_rtl {
-                area.x
-            } else {
-                area.x + folder_width + message_width
-            },
+            x: viewer_x,
             y: area.y,
             width: viewer_width,
             height: area.height,
@@ -141,22 +142,19 @@ fn render_mail_layout(
     if area.width >= 56 {
         let folder_width = 18u16.min(area.width);
         let main_width = area.width.saturating_sub(folder_width);
+        let (folder_x, right_x) = if is_rtl {
+            (area.x + area.width - folder_width, area.x)
+        } else {
+            (area.x, area.x + folder_width)
+        };
         let folder_area = Rect {
-            x: if is_rtl {
-                area.x + area.width - folder_width
-            } else {
-                area.x
-            },
+            x: folder_x,
             y: area.y,
             width: folder_width,
             height: area.height,
         };
         let right_area = Rect {
-            x: if is_rtl {
-                area.x
-            } else {
-                area.x + folder_width
-            },
+            x: right_x,
             y: area.y,
             width: main_width,
             height: area.height,
