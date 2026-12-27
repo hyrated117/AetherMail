@@ -397,46 +397,42 @@ def display_path(path: Path) -> str:
 def load_missing_licence_records(
     path: Path = MISSING_LICENCE_RECORDS,
 ) -> set[tuple[str, str]]:
+    shown = display_path(path)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
-        raise ValueError(f"could not read {display_path(path)}: {error}") from error
+        raise ValueError(f"could not read {shown}: {error}") from error
     except json.JSONDecodeError as error:
-        raise ValueError(f"could not parse {display_path(path)}: {error}") from error
+        raise ValueError(f"could not parse {shown}: {error}") from error
     if not isinstance(data, dict):
-        raise ValueError(f"{display_path(path)} must contain a JSON object")
+        raise ValueError(f"{shown} must contain a JSON object")
     expected = {"schema", "note", "packages"}
     if set(data) != expected:
         raise ValueError(
-            f"{display_path(path)} must have exactly these keys: "
-            + ", ".join(sorted(expected))
+            f"{shown} must have exactly these keys: " + ", ".join(sorted(expected))
         )
     if type(data["schema"]) is not int or data["schema"] != MISSING_LICENCE_SCHEMA:
-        raise ValueError(
-            f"{display_path(path)} schema must be {MISSING_LICENCE_SCHEMA}"
-        )
+        raise ValueError(f"{shown} schema must be {MISSING_LICENCE_SCHEMA}")
     if not isinstance(data["note"], str) or not data["note"]:
-        raise ValueError(f"{display_path(path)} note must be a non-empty string")
+        raise ValueError(f"{shown} note must be a non-empty string")
     entries = data["packages"]
     if not isinstance(entries, list):
-        raise ValueError(f"{display_path(path)} packages must be a list")
+        raise ValueError(f"{shown} packages must be a list")
     records: set[tuple[str, str]] = set()
     for entry in entries:
         if not isinstance(entry, dict) or set(entry) != {"package", "version"}:
             raise ValueError(
-                f"{display_path(path)} package entries need only package and version"
+                f"{shown} package entries need only package and version"
             )
         package = entry.get("package")
         version = entry.get("version")
         if not isinstance(package, str) or not package:
-            raise ValueError(f"{display_path(path)} has a package with no name")
+            raise ValueError(f"{shown} has a package with no name")
         if not isinstance(version, str) or not version:
-            raise ValueError(f"{display_path(path)} has a package with no version")
+            raise ValueError(f"{shown} has a package with no version")
         key = (package, version)
         if key in records:
-            raise ValueError(
-                f"{display_path(path)} has duplicate package {package} {version}"
-            )
+            raise ValueError(f"{shown} has duplicate package {package} {version}")
         records.add(key)
     return records
 
@@ -467,9 +463,10 @@ def check_missing_licence_records(
             "Cargo.lock: "
             + ", ".join(f"{name} {version}" for name, version in stale)
         )
+    shown = display_path(path)
     raise ValueError(
         "; ".join(parts)
-        + f". Update {display_path(path)} only after review; this check approves nothing"
+        + f". Update {shown} only after review; this check approves nothing"
     )
 
 

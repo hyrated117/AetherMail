@@ -50,12 +50,9 @@ REQUIRED_WORKFLOWS = {
 def load_toml(path: Path) -> dict[str, object]:
     try:
         with path.open("rb") as handle:
-            data = tomllib.load(handle)
+            return tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise ValueError(f"could not read {path}: {error}") from error
-    if not isinstance(data, dict):
-        raise ValueError(f"{path} is not a TOML table")
-    return data
 
 
 def resolve_app_version(root: Path = ROOT) -> str:
@@ -130,50 +127,44 @@ def read_json(path: str, token: str) -> object:
         raise ValueError(f"GitHub API request failed: {error}") from error
 
 
-def fetch_runs(repo: str, commit: str, token: str) -> list[dict[str, object]]:
-    runs: list[dict[str, object]] = []
+def fetch_pages(
+    path: str, key: str, token: str, label: str
+) -> list[dict[str, object]]:
+    items: list[dict[str, object]] = []
+    separator = "&" if "?" in path else "?"
     page = 1
     while True:
-        query = urllib.parse.urlencode(
-            {"head_sha": commit, "per_page": 100, "page": page}
-        )
-        data = read_json(f"/repos/{repo}/actions/runs?{query}", token)
+        query = urllib.parse.urlencode({"per_page": 100, "page": page})
+        data = read_json(f"{path}{separator}{query}", token)
         if not isinstance(data, dict):
-            raise ValueError("GitHub API run response is not an object")
-        batch = data.get("workflow_runs")
+            raise ValueError(f"GitHub API {label} response is not an object")
+        batch = data.get(key)
         if not isinstance(batch, list) or not all(
             isinstance(item, dict) for item in batch
         ):
-            raise ValueError("GitHub API run response has no valid workflow_runs list")
-        runs.extend(batch)
+            raise ValueError(
+                f"GitHub API {label} response has no valid {key} list"
+            )
+        items.extend(batch)
         total = data.get("total_count")
-        if len(batch) < 100 or (isinstance(total, int) and len(runs) >= total):
-            return runs
+        if len(batch) < 100 or (isinstance(total, int) and len(items) >= total):
+            return items
         page += 1
+
+
+def fetch_runs(repo: str, commit: str, token: str) -> list[dict[str, object]]:
+    query = urllib.parse.urlencode({"head_sha": commit})
+    return fetch_pages(
+        f"/repos/{repo}/actions/runs?{query}", "workflow_runs", token, "run"
+    )
 
 
 def fetch_jobs(
     repo: str, run_id: int, token: str
 ) -> list[dict[str, object]]:
-    jobs: list[dict[str, object]] = []
-    page = 1
-    while True:
-        query = urllib.parse.urlencode({"per_page": 100, "page": page})
-        data = read_json(
-            f"/repos/{repo}/actions/runs/{run_id}/jobs?{query}", token
-        )
-        if not isinstance(data, dict):
-            raise ValueError("GitHub API job response is not an object")
-        batch = data.get("jobs")
-        if not isinstance(batch, list) or not all(
-            isinstance(item, dict) for item in batch
-        ):
-            raise ValueError("GitHub API job response has no valid jobs list")
-        jobs.extend(batch)
-        total = data.get("total_count")
-        if len(batch) < 100 or (isinstance(total, int) and len(jobs) >= total):
-            return jobs
-        page += 1
+    return fetch_pages(
+        f"/repos/{repo}/actions/runs/{run_id}/jobs", "jobs", token, "job"
+    )
 
 
 def latest_workflow_run(
