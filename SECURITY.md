@@ -10,7 +10,7 @@ See [docs/security/controls.md](docs/security/controls.md) for the exact status 
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately. Use **Security → Report a vulnerability** in the GitHub repository to open a private advisory. If that feature is not enabled yet, contact the Project Owner privately through the contact method on the Project Owner's GitHub profile.
+Report vulnerabilities privately. Use **Security → Report a vulnerability** in the GitHub repository to open a private advisory. Private vulnerability reporting is enabled. The same private reporting contact is listed in [`.well-known/security.txt`](.well-known/security.txt).
 
 Do not open a public issue, pull request or discussion for a security problem.
 
@@ -27,6 +27,12 @@ Do not test against other people's accounts, mailboxes or data. Do not run denia
 
 The Project Owner will acknowledge the report as soon as practical, investigate it, and agree on a fix and disclosure plan with the reporter. There is no bug bounty at this time. Credit will be offered unless you ask to stay anonymous.
 
-## Repository settings needed
+## Repository settings
 
-GitHub private vulnerability reporting, secret scanning, push protection and branch protection are repository settings. They must be enabled in GitHub. They are not created by files in this repository.
+Branch protection on `main`, private vulnerability reporting, secret scanning and push protection are enabled. These settings were verified via GitHub API on 2026-12-27; see the [repository settings table](docs/ci-and-repository-settings-checklist.md#repository-settings).
+
+Branch protection on `main` requires pull requests, one code owner approval and the required CI, DCO and CodeQL checks. Force pushes and branch deletion are blocked. Administrator bypass stays allowed.
+
+Private vulnerability reporting lets security reporters open a private GitHub advisory. Secret scanning checks the repository for known secret patterns. Push protection blocks pushes that contain detected secrets before they reach the repository.
+
+These are GitHub repository settings. They are not created by files in this repository.
