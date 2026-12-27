@@ -32,6 +32,14 @@ CHECKS = (
         [PYTHON, "scripts/test-check-licence-packet.py"],
     ),
     (
+        "Licence packet inventories match Cargo.lock and archives",
+        [PYTHON, "scripts/check-licence-packet-inventories.py"],
+    ),
+    (
+        "Licence inventory check tests",
+        [PYTHON, "scripts/test-check-licence-packet-inventories.py"],
+    ),
+    (
         "Release verifier tests",
         [PYTHON, "scripts/test-verify-release.py"],
     ),

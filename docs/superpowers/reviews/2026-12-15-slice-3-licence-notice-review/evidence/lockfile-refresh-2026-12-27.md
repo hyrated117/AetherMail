@@ -12,6 +12,9 @@ given. All open gates stay open.**
 - The packet inventories were replaced with data from those 375 packages.
 - Licence files were copied byte for byte from the cached `.crate` archives.
 - Every archive SHA-256 was checked against its `Cargo.lock` checksum.
+- `python3 scripts/check-licence-packet-inventories.py` repeats and audits this
+  refresh. It checks the four inventories, every archive checksum and all
+  licence file bytes. Use `--write` to regenerate the packet.
 - Release targets were measured with `cargo tree --locked` for
   `x86_64-unknown-linux-gnu`, `x86_64-apple-darwin` and
   `x86_64-pc-windows-msvc` using `-p aethermail-app --edges normal`.

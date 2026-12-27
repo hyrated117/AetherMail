@@ -189,7 +189,11 @@ inventories and the pinned known drift baseline,
 `python3 scripts/test-check-licence-packet.py` and
 `python3 scripts/test-verify-release.py` to test the licence guard and release
 verifier, and `python3 scripts/check-ci-docs.py` to check the documented
-workflow jobs and timeouts against the workflow YAML.
+workflow jobs and timeouts against the workflow YAML. The `rust` job runs
+`python3 scripts/check-licence-packet-inventories.py` to check the four
+licence packet inventories and all licence files against `Cargo.lock` and the
+cached crate archives. The `docs-links` job runs
+`python3 scripts/test-check-licence-packet-inventories.py` to test that check.
 `.github/workflows/native.yml` runs formatting,
 lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on

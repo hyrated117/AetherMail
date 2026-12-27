@@ -45,6 +45,12 @@ lists the records and approvals still needed to close all open entry gates.
   not update the pin and fails when the drift changes. Update the pin only
   after review with `python3 scripts/check-licence-packet.py --pin-baseline`.
   The pin records the checked state and approves nothing.
+- `python3 scripts/check-licence-packet-inventories.py` rebuilds the expected
+  CSV and Markdown inventories and licence file bytes from `Cargo.lock`,
+  `cargo tree` and the cached crate archives. It checks every archive SHA-256
+  against `Cargo.lock` and compares all copied licence files byte for byte.
+  Run it with `--write` to repeat the refresh. It records no decision and
+  approves nothing.
 
 ## Measured package counts
 
