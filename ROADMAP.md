@@ -182,8 +182,10 @@ The `docs-links` job runs
 heading anchors, `python3 scripts/check-status-docs.py` to keep this page,
 `SECURITY.md` and the review status index aligned with code features,
 `python3 scripts/check-slice-3-email-packet.py` to check the slice 3 email
-packet matches its bundle note, and `python3 scripts/check-ci-docs.py` to check
-the documented workflow jobs and timeouts against the workflow YAML.
+packet matches its bundle note, `python3 scripts/check-ci-docs.py` to check
+the documented workflow jobs and timeouts against the workflow YAML, and
+`python3 scripts/check-security-txt.py` to check that `.well-known/security.txt`
+has a Contact URL, a future Expires date and a Policy link.
 `.github/workflows/native.yml` runs formatting,
 lint, build and tests on macOS (ARM64 and x86_64) and Windows, native macOS
 Keychain and Windows Credential Manager checks, and release app builds on

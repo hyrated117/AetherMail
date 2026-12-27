@@ -197,3 +197,6 @@ jobs:
 
       - name: Check CI docs match workflow jobs and timeouts
         run: python3 scripts/check-ci-docs.py
+
+      - name: Check security.txt
+        run: python3 scripts/check-security-txt.py

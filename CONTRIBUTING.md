@@ -86,6 +86,8 @@ python3 scripts/check-docs-links.py
 
 It checks every relative Markdown link and heading anchor. It ignores example links inside fenced code blocks and inline code. It prints each error and exits with status 1 if any fail. Fix every error it prints.
 
+When you change `.well-known/security.txt`, run `python3 scripts/check-security-txt.py`. It checks that the file has a Contact URL, a future Expires date and a Policy link, and exits with status 1 if any check fails.
+
 When you change a workflow file or the CI and repository settings checklist, run `python3 scripts/check-ci-docs.py` to check that the documented jobs and timeouts match the workflow YAML, and `python3 scripts/check-workflow-policy.py` to check job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks. The CI `docs-links` job runs the documentation checks. The `workflow-lint` job runs the policy check, actionlint and zizmor.
 
 - **Gate wording:** match the gate wording to the source record. Use the [review status index](docs/review-status.md) and the [slice 3 entry-gate closure checklist](docs/superpowers/reviews/2026-12-16-slice-3-entry-gate-closure-checklist.md). Do not change a gate status or add an approval unless a real review record supports it. Follow the [review outcome recording guide](docs/review-outcome-guide.md) and use the [blank sign-off template](docs/review-outcome-sign-off-template.md).

@@ -28,6 +28,10 @@ CHECKS = (
         [PYTHON, "scripts/check-ci-docs.py"],
     ),
     (
+        "security.txt has a Contact URL, future Expires date and Policy link",
+        [PYTHON, "scripts/check-security-txt.py"],
+    ),
+    (
         "Workflow policy",
         [PYTHON, "scripts/check-workflow-policy.py"],
     ),
