@@ -66,15 +66,21 @@ jobs:
       - name: Prepare output directory
         run: mkdir -p dist
 
+      - name: Check for a clean tree before the SBOM scan
+        run: test ! -e target
+
       - name: Generate SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: .
           format: spdx-json
           output-file: dist/aethermail-linux-x86_64.spdx.json
-          syft-version: v1.57.2
+          syft-version: "v1.58.0"
           upload-artifact: false
           upload-release-assets: false
+
+      - name: Add declared licences to the SPDX SBOM
+        run: python3 scripts/enrich-spdx-licences.py dist/aethermail-linux-x86_64.spdx.json
 
       - name: Validate SPDX SBOM
         run: python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json

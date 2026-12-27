@@ -19,6 +19,35 @@ gates and are not approved here. Slice 3 encryption is not implemented.
 The [slice 3 entry-gate closure checklist](../2026-12-16-slice-3-entry-gate-closure-checklist.md)
 lists the records and approvals still needed to close all open entry gates.
 
+## Inventory refresh for this checkout (2026-12-28)
+
+The inventory tables and licence file copies were refreshed against this
+checkout's `Cargo.lock`. They now record all 375 third-party packages in that
+lockfile: 267 release components and 108 lockfile-only packages. The 267
+release components are the 265 third-party packages in the
+`aethermail-app` release tree for the three x86 targets (23 of them proc-macro
+crates) plus the two bundled source build dependencies `openssl-src` and
+`sqlcipher-src`. No package was added to or removed from the lockfile.
+
+Twenty packages have no licence file in their `.crate` archive. The check
+fails closed on any package that has no licence file and is not listed in
+`inventory/missing-licence-file-baseline.json`; all twenty are recorded in
+that baseline. The baseline records the gap only. It records no approval and
+changes no gate decision.
+
+The seven planned slice 3 packages from the original scratch snapshot are
+kept for the open decisions in
+[`inventory/planned-slice-3-release-crates.csv`](inventory/planned-slice-3-release-crates.csv)
+(three rows) and
+[`inventory/planned-slice-3-lockfile-only-crates.csv`](inventory/planned-slice-3-lockfile-only-crates.csv)
+(four rows), and their copied licence files stay in `licence-files/`. Five of
+the seven crates are now in this checkout's `Cargo.lock` and also appear in
+the refreshed inventories at their locked versions. `sqlcipher-src` is locked
+at `420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2` and
+`sqlite-wasm-rs` at `0.6.3`. This refresh changes no decision and records no
+approval. The snapshot sections below still describe the original planned
+slice 3 graph.
+
 ## Snapshot and method
 
 - Base: local commit `6fcd5d0`, clean working tree.
@@ -77,11 +106,16 @@ All seven added packages and the checksums used for their archives:
 | `thiserror` | `2.0.21` | Lockfile-only via wasm | `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
 | `thiserror-impl` | `2.0.21` | Lockfile-only proc-macro | `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
 
-Archive SHA-256 values are in
+Archive SHA-256 values for the current inventories are in
 [`inventory/release-crates.csv`](inventory/release-crates.csv) and
 [`inventory/lockfile-only-crates.csv`](inventory/lockfile-only-crates.csv).
-The full package table with exact file paths is in
-[`inventory/release-crates.md`](inventory/release-crates.md).
+The planned packages' rows are in
+[`inventory/planned-slice-3-release-crates.csv`](inventory/planned-slice-3-release-crates.csv)
+and
+[`inventory/planned-slice-3-lockfile-only-crates.csv`](inventory/planned-slice-3-lockfile-only-crates.csv).
+The full package tables with exact file paths are in
+[`inventory/release-crates.md`](inventory/release-crates.md) and
+[`inventory/lockfile-only-crates.md`](inventory/lockfile-only-crates.md).
 
 ## Facts that need a review decision
 
@@ -180,16 +214,24 @@ changes in this packet.
 - [`README.md`](README.md): this file, findings, decision list and approval
   block.
 - [`inventory/release-crates.md`](inventory/release-crates.md): readable table of
-  all 143 release components, declared licences and exact licence file paths.
+  the 267 release components in this checkout's `Cargo.lock`, declared
+  licences and exact licence file paths.
 - [`inventory/release-crates.csv`](inventory/release-crates.csv): same data plus
   archive names and SHA-256 checksums.
 - [`inventory/lockfile-only-crates.md`](inventory/lockfile-only-crates.md) and
   [`inventory/lockfile-only-crates.csv`](inventory/lockfile-only-crates.csv):
-  the four lockfile-only packages and the missing `rsqlite-vfs` licence file.
+  the 108 lockfile-only packages in this checkout's `Cargo.lock` and the
+  missing licence files recorded in the baseline.
+- [`inventory/planned-slice-3-release-crates.csv`](inventory/planned-slice-3-release-crates.csv)
+  and
+  [`inventory/planned-slice-3-lockfile-only-crates.csv`](inventory/planned-slice-3-lockfile-only-crates.csv):
+  the seven planned slice 3 packages from the original snapshot, retained for
+  the open decisions.
 - [`licence-files/release/`](licence-files/release/): exact licence files for
-  all 143 release components, grouped by package and version.
+  the current release components and the planned slice 3 release packages held
+  for the open decisions, grouped by package and version.
 - [`licence-files/lockfile-only/`](licence-files/lockfile-only/): exact licence
-  files for the lockfile-only packages that have them.
+  files for the current and planned lockfile-only packages that have them.
 - [`notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md`](notice-drafts/THIRD_PARTY_NOTICES.new-components.draft.md):
   full notice draft for the new components, with optional SQLite and
   LibTomCrypt sections marked.

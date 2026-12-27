@@ -220,6 +220,8 @@ Each public release must include:
 
 The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. It has not run yet. Tag protection and release approvals remain repository settings.
 
+Before a release tag is created, run `python3 scripts/check-release-readiness.py --tag vX.Y.Z` or start the manual **Release readiness** workflow. It checks that the tag matches the app version and that the candidate commit passed the required CI, licence and security checks. It does not create a tag or publish a release.
+
 ## Security baseline
 
 The required baseline from day one is tracked in [docs/security/controls.md](docs/security/controls.md). It covers:

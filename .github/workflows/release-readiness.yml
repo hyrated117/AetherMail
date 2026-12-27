@@ -1,0 +1,45 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Release readiness
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to check, for example v0.1.0"
+        required: true
+        type: string
+      commit:
+        description: "Candidate commit or ref (default: the dispatched commit)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  readiness:
+    name: Check pre-tag release readiness
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check release readiness
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 scripts/check-release-readiness.py \
+            --tag "$TAG" \
+            --commit "${COMMIT:-${GITHUB_SHA}}" \
+            --repo "$REPO"
