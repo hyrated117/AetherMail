@@ -2,15 +2,15 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "/tmp/sbom-verify-tree",
-  "documentNamespace": "https://anchore.com/syft/dir/tmp/sbom-verify-tree-a9d9147a-6dd4-4c68-b5ff-0e58f90bc6b6",
+  "name": "aethermail@0123456789abcdef0123456789abcdef01234567",
+  "documentNamespace": "https://anchore.com/syft/dir/aethermail@0123456789abcdef0123456789abcdef01234567-24a2fa34-f117-4e28-8722-4679818b99ea",
   "creationInfo": {
     "licenseListVersion": "3.29",
     "creators": [
       "Organization: Anchore, Inc",
       "Tool: syft-1.57.2"
     ],
-    "created": "2026-12-27T07:59:20Z"
+    "created": "2026-12-27T23:16:01Z"
   },
   "packages": [
     {

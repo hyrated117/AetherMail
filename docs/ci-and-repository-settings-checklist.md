@@ -132,7 +132,7 @@ yet.
 
 | Check name in workflow | Workflow and job | What it runs |
 | --- | --- | --- |
-| Generate and validate SPDX SBOM | [ci.yml](../.github/workflows/ci.yml), `sbom` job | Generates `dist/aethermail-linux-x86_64.spdx.json` with Syft and runs `python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json` to check the `sqlcipher-src` and `openssl-src` versions and compare every release component and version with `Cargo.lock` and `inventory/release-crates.csv`. |
+| Generate and validate SPDX SBOM | [ci.yml](../.github/workflows/ci.yml), `sbom` job | Generates `dist/aethermail-linux-x86_64.spdx.json` with Syft and runs `python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json --commit "$GITHUB_SHA"` to check that Syft v1.57.2 made the SBOM from the release commit, check the `sqlcipher-src` and `openssl-src` versions and compare every release component and version with `Cargo.lock` and `inventory/release-crates.csv`. |
 | Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked`, `cargo test --workspace --doc --locked` and `python3 scripts/check-licence-packet-inventories.py`. |
 | Rust 1.94.0 minimum version | [ci.yml](../.github/workflows/ci.yml), `rust-minimum` job | `cargo test --workspace --all-targets --locked` with Rust 1.94.0. |
 | Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |

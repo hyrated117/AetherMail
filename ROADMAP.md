@@ -199,7 +199,8 @@ licence packet inventories and all licence files against `Cargo.lock` and the
 cached crate archives; it fails when a new package has no licence file compared
 with `inventory/known-missing-licence-files.json`. The `docs-links` job runs
 `python3 scripts/test-check-licence-packet-inventories.py` to test that check.
-The `sbom` job runs `python3 scripts/check-spdx-sbom.py` to validate the
+The `sbom` job runs `python3 scripts/check-spdx-sbom.py` to check that Syft
+v1.57.2 made the SPDX SBOM from the release commit, validate the
 `sqlcipher-src` and `openssl-src` versions and compare every release component
 and version in the SPDX SBOM with `Cargo.lock` and
 `inventory/release-crates.csv`. Run `python3 scripts/check-release-readiness.py

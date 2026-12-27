@@ -21,7 +21,9 @@ before any public tag.
 
 Manual mode runs the build, sign and verify steps:
 
-- Generates the SPDX JSON SBOM with Syft and validates the `sqlcipher-src` and
+- Generates the SPDX JSON SBOM with Syft and the source name
+  `aethermail@<commit>`. It validates that Syft v1.57.2 made the SBOM and that
+  the source name matches the release commit. It checks the `sqlcipher-src` and
   `openssl-src` versions. It compares every release component and version in
   the SBOM with `Cargo.lock` and the release inventory.
 - Runs the workspace tests and `cargo deny check`.

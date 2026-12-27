@@ -40,6 +40,8 @@ jobs:
 
       - name: Generate SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        env:
+          SYFT_SOURCE_NAME: aethermail@${{ github.sha }}
         with:
           path: .
           format: spdx-json
@@ -49,7 +51,7 @@ jobs:
           upload-release-assets: false
 
       - name: Validate SPDX SBOM
-        run: python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json
+        run: python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json --commit "$GITHUB_SHA"
 
       - name: Test
         run: cargo test --workspace --all-targets --locked

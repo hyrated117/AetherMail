@@ -7,7 +7,9 @@ The script checks that Syft recorded the SQLCipher and OpenSSL source crates
 with the exact versions pinned in Cargo.lock. It also runs the full coverage
 check: every Cargo package in the SBOM must match Cargo.lock, and every release
 component and version in the release inventory must be present in both
-Cargo.lock and the SBOM. This script records no decision and approves nothing.
+Cargo.lock and the SBOM. It checks that the SBOM was made with the pinned Syft
+version from the release commit. This script records no decision and approves
+nothing.
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -31,11 +35,39 @@ DEFAULT_RELEASE_INVENTORY = (
     / "release-crates.csv"
 )
 REQUIRED_PACKAGES = ("sqlcipher-src", "openssl-src")
+PINNED_SYFT_VERSION = "1.57.2"
+PINNED_SYFT_TOOL = f"Tool: syft-{PINNED_SYFT_VERSION}"
+SOURCE_NAME_PREFIX = "aethermail@"
+COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 
 
 def fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     raise SystemExit(1)
+
+
+def normalize_commit(value: str) -> str:
+    commit = value.strip().lower()
+    if COMMIT_RE.fullmatch(commit) is None:
+        raise ValueError(f"commit must be a full 40-character SHA: {value!r}")
+    return commit
+
+
+def current_head(root: Path = ROOT) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=root,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    except OSError as error:
+        raise ValueError(f"could not run git: {error}") from error
+    if result.returncode != 0:
+        raise ValueError("could not read the current HEAD commit")
+    return normalize_commit(result.stdout)
 
 
 def parse_cargo_purl(locator: str) -> tuple[str, str]:
@@ -129,8 +161,36 @@ def load_release_inventory(path: Path) -> set[tuple[str, str]]:
     return rows
 
 
+def check_syft_metadata(document: dict[str, object], path: Path, commit: str) -> None:
+    creation = document.get("creationInfo")
+    if not isinstance(creation, dict):
+        fail(f"SPDX document has no creationInfo object: {path}")
+    creators = creation.get("creators")
+    if (
+        not isinstance(creators, list)
+        or not creators
+        or not all(isinstance(creator, str) and creator for creator in creators)
+    ):
+        fail(f"SPDX creationInfo has no valid creators list: {path}")
+    tools = [creator for creator in creators if creator.startswith("Tool: ")]
+    if tools != [PINNED_SYFT_TOOL]:
+        found = ", ".join(repr(tool) for tool in tools) if tools else "none"
+        fail(
+            f"SPDX SBOM must be made with pinned Syft v{PINNED_SYFT_VERSION}; "
+            f"found tool creators: {found}"
+        )
+    name = document.get("name")
+    expected_name = f"{SOURCE_NAME_PREFIX}{commit}"
+    if name != expected_name:
+        fail(
+            f"SPDX SBOM source name is {name!r}; expected {expected_name!r} "
+            f"for release commit {commit}"
+        )
+
+
 def spdx_packages(
     path: Path,
+    commit: str,
 ) -> tuple[list[dict[str, object]], dict[str, list[str]]]:
     try:
         with path.open("r", encoding="utf-8") as handle:
@@ -150,6 +210,8 @@ def spdx_packages(
 
     if not isinstance(document, dict):
         fail(f"SPDX document is not a JSON object: {path}")
+
+    check_syft_metadata(document, path, commit)
 
     packages = document.get("packages")
     if not isinstance(packages, list):
@@ -268,13 +330,27 @@ def main() -> int:
             f"(default: {DEFAULT_RELEASE_INVENTORY.relative_to(ROOT).as_posix()})"
         ),
     )
+    parser.add_argument(
+        "--commit",
+        default=None,
+        help="full 40-character release commit SHA (default: current HEAD)",
+    )
     args = parser.parse_args()
+
+    try:
+        commit = (
+            normalize_commit(args.commit)
+            if args.commit is not None
+            else current_head()
+        )
+    except ValueError as error:
+        fail(str(error))
 
     lock_path = Path(args.cargo_lock)
     spdx_path = Path(args.spdx_json)
 
     lock_pairs, third_party, expected = load_lock(lock_path)
-    entries, observed = spdx_packages(spdx_path)
+    entries, observed = spdx_packages(spdx_path, commit)
 
     for name in REQUIRED_PACKAGES:
         entries_for_name = observed[name]
@@ -295,7 +371,7 @@ def main() -> int:
     check_release_components(lock_pairs, third_party, inventory, entries)
 
     print(
-        "SPDX SBOM check passed: "
+        f"SPDX SBOM check passed: syft={PINNED_SYFT_VERSION}, commit={commit}, "
         + ", ".join(
             f"{name}={observed[name][0]}" for name in REQUIRED_PACKAGES
         )
