@@ -736,7 +736,9 @@ fn storage_key_rotation_keeps_data_readable() {
 
     let rotate = run(dir.path(), &["storage", "key", "rotate", "--confirm"]);
     assert_success(&rotate);
-    assert!(stdout(&rotate).contains("Rotated database key."));
+    let text = stdout(&rotate);
+    assert!(text.contains("Rotated database key."));
+    assert!(!text.contains("Schema version:"));
 
     let list = run(dir.path(), &["storage", "list", "account-1", "INBOX"]);
     assert_success(&list);

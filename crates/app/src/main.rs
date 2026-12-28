@@ -295,9 +295,8 @@ fn run_key_command(
                 return Ok(());
             }
             print_rotation_warning();
-            let outcome = rotate_storage_key(config, policy)?;
+            rotate_storage_key(config, policy)?;
             println!("Rotated database key.");
-            println!("Schema version: {}", outcome.schema_version);
             println!(
                 "Reminder: old recovery phrases and backup files no longer work. Make a new backup now with 'aethermail storage key backup-phrase' or 'aethermail storage key backup-file'."
             );
