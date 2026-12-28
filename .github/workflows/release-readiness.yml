@@ -32,6 +32,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Test release readiness and main CI record checks
+        run: |
+          python3 scripts/test-check-release-readiness.py
+          python3 scripts/test-check-main-ci-run.py
+
       - name: Check release readiness
         env:
           GITHUB_TOKEN: ${{ github.token }}

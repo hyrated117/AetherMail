@@ -24,7 +24,12 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
+import main_ci_record as ci_record
+
 ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CI_RECORD = ci_record.DEFAULT_RECORD
 VERSION_RE = re.compile(
     r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"
 )
@@ -39,26 +44,6 @@ class RequiredJob:
 
 
 REQUIRED_JOBS = (
-    RequiredJob("ci.yml", "Format, lint and test", "tests, lint and format"),
-    RequiredJob(
-        "ci.yml",
-        "Check x86_64-apple-darwin security crate",
-        "macOS security build",
-    ),
-    RequiredJob(
-        "ci.yml",
-        "Check x86_64-pc-windows-msvc security crate",
-        "Windows security build",
-    ),
-    RequiredJob(
-        "ci.yml", "Dependency policy", "licence and security dependency checks"
-    ),
-    RequiredJob(
-        "ci.yml", "Missing licence files", "missing licence file baseline"
-    ),
-    RequiredJob(
-        "ci.yml", "Check SPDX SBOM coverage", "SPDX SBOM coverage check"
-    ),
     RequiredJob("codeql.yml", "Analyze Rust", "CodeQL security analysis"),
 )
 
@@ -103,7 +88,7 @@ def load_app_version(root: Path = ROOT) -> str:
     try:
         with (root / "Cargo.toml").open("rb") as handle:
             workspace = tomllib.load(handle)
-        with (root / "cli" / "Cargo.toml").open("rb") as handle:
+        with (root / "crates" / "app" / "Cargo.toml").open("rb") as handle:
             app = tomllib.load(handle)
     except (OSError, tomllib.TOMLDecodeError) as error:
         raise ValueError(f"could not read Cargo manifest: {error}") from error
@@ -114,15 +99,17 @@ def load_app_version(root: Path = ROOT) -> str:
         raise ValueError("Cargo.toml has no workspace.package.version")
 
     package = app.get("package")
-    if not isinstance(package, dict) or package.get("name") != "aethermail-cli":
-        raise ValueError("cli/Cargo.toml must define the aethermail-cli package")
+    if not isinstance(package, dict) or package.get("name") != "aethermail-app":
+        raise ValueError(
+            "crates/app/Cargo.toml must define the aethermail-app package"
+        )
 
     version = package.get("version")
     if isinstance(version, dict) and version.get("workspace") is True:
         return workspace_version
     if isinstance(version, str) and version:
         return version
-    raise ValueError("cli/Cargo.toml has no package version")
+    raise ValueError("crates/app/Cargo.toml has no package version")
 
 
 def check_lockfile_version(version: str, root: Path = ROOT) -> None:
@@ -138,13 +125,13 @@ def check_lockfile_version(version: str, root: Path = ROOT) -> None:
     matches = [
         package
         for package in packages
-        if isinstance(package, dict) and package.get("name") == "aethermail-cli"
+        if isinstance(package, dict) and package.get("name") == "aethermail-app"
     ]
     if len(matches) != 1:
-        raise ValueError("Cargo.lock must contain exactly one aethermail-cli entry")
+        raise ValueError("Cargo.lock must contain exactly one aethermail-app entry")
     if matches[0].get("version") != version:
         raise ValueError(
-            "Cargo.lock has aethermail-cli version "
+            "Cargo.lock has aethermail-app version "
             f"{matches[0].get('version')}, not {version}"
         )
 
@@ -230,6 +217,20 @@ def list_workflow_runs(
     return data["workflow_runs"]
 
 
+def get_workflow_run(
+    repo: str,
+    run_id: int,
+    token: str,
+    api_url: str,
+    opener=urllib.request.urlopen,
+) -> dict:
+    url = f"{api_url.rstrip('/')}/repos/{repo}/actions/runs/{run_id}"
+    data = github_json(url, token, opener=opener)
+    if not isinstance(data, dict):
+        raise ValueError(f"unexpected run response for run {run_id}")
+    return data
+
+
 def list_run_jobs(
     repo: str,
     run_id: int,
@@ -247,15 +248,97 @@ def list_run_jobs(
     return data["jobs"]
 
 
+def check_recorded_ci_run(
+    record_path: Path,
+    repo: str,
+    commit: str,
+    token: str,
+    api_url: str,
+    opener=urllib.request.urlopen,
+) -> list[str]:
+    errors, record = ci_record.load_and_check(record_path, commit, repo)
+    if errors or record is None:
+        return errors
+    run_id = record["run_id"]
+    prefix = f"main CI run {run_id} on GitHub: "
+    try:
+        run = get_workflow_run(repo, run_id, token, api_url, opener=opener)
+        jobs = list_run_jobs(repo, run_id, token, api_url, opener=opener)
+    except ValueError as error:
+        return [f"{prefix}{error}"]
+
+    if run.get("head_sha") != commit:
+        errors.append(
+            f"{prefix}commit is {run.get('head_sha')!r}, expected {commit!r}"
+        )
+    if run.get("name") != ci_record.WORKFLOW_NAME:
+        errors.append(
+            f"{prefix}workflow name is {run.get('name')!r}, "
+            f"expected {ci_record.WORKFLOW_NAME!r}"
+        )
+    if run.get("event") != "push" or run.get("head_branch") != "main":
+        errors.append(
+            f"{prefix}run is event {run.get('event')!r} on branch "
+            f"{run.get('head_branch')!r}, expected push on main"
+        )
+    if run.get("status") != "completed":
+        errors.append(
+            f"{prefix}run is not complete (status: {run.get('status')!r})"
+        )
+    if run.get("conclusion") != "success":
+        errors.append(
+            f"{prefix}run did not pass (conclusion: {run.get('conclusion')!r})"
+        )
+
+    github_jobs: dict[str, tuple[object, object]] = {}
+    for index, job in enumerate(jobs):
+        if not isinstance(job, dict):
+            errors.append(f"{prefix}job {index} is not an object")
+            continue
+        name = job.get("name")
+        if not isinstance(name, str) or not name.strip():
+            errors.append(f"{prefix}job {index} has no name")
+            continue
+        name = name.strip()
+        if name in github_jobs:
+            errors.append(f"{prefix}job {name!r} appears more than once")
+            continue
+        status = job.get("status")
+        conclusion = job.get("conclusion")
+        github_jobs[name] = (status, conclusion)
+        if status != "completed":
+            errors.append(
+                f"{prefix}job {name!r} is not complete (status: {status!r})"
+            )
+        elif conclusion != "success":
+            errors.append(
+                f"{prefix}job {name!r} did not pass (conclusion: {conclusion!r})"
+            )
+    for name in ci_record.REQUIRED_CI_JOB_NAMES:
+        if name not in github_jobs:
+            errors.append(f"{prefix}required job {name!r} is missing")
+
+    recorded_jobs = {
+        job["name"]: (job.get("status"), job.get("conclusion"))
+        for job in record["jobs"]
+    }
+    if github_jobs != recorded_jobs:
+        errors.append(f"{prefix}jobs do not match the recorded job list")
+    return errors
+
+
 def check_required_jobs(
     repo: str,
     commit: str,
     branch: str,
     token: str,
     api_url: str,
+    ci_record_path: Path,
     opener=urllib.request.urlopen,
 ) -> list[str]:
-    errors: list[str] = []
+    errors = check_recorded_ci_run(
+        ci_record_path, repo, commit, token, api_url, opener=opener
+    )
     workflows = sorted({job.workflow for job in REQUIRED_JOBS})
     for workflow in workflows:
         runs = list_workflow_runs(
@@ -345,7 +428,7 @@ def main(
     parser.add_argument(
         "--branch",
         default="main",
-        help="branch that must have the passing push run (default: main)",
+        help="branch for the remaining push run checks (default: main)",
     )
     parser.add_argument(
         "--repo",
@@ -355,6 +438,14 @@ def main(
         "--api-url",
         default=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
         help="GitHub API base URL",
+    )
+    parser.add_argument(
+        "--ci-record",
+        default=str(DEFAULT_CI_RECORD),
+        help=(
+            "path to the recorded passing main CI run for the CI jobs "
+            "(default: docs/release-evidence/main-ci-run.json)"
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -383,6 +474,7 @@ def main(
             token,
             args.api_url,
             opener=opener,
+            ci_record_path=Path(args.ci_record),
         )
     except ValueError as error:
         print(f"Release readiness check failed: {error}", file=sys.stderr)
