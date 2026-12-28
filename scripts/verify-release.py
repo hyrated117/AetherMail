@@ -17,6 +17,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
+from spdx_metadata import (
+    SpdxMetadataError,
+    check_spdx_metadata,
+    normalize_commit,
+)
+
 DEFAULT_REPO = "hyared117/AetherMail"
 WORKFLOW_PATH = ".github/workflows/release.yml"
 OIDC_ISSUER = "https://token.actions.githubusercontent.com"
@@ -103,14 +111,16 @@ def check_checksums(directory: Path, entries: dict[str, str]) -> None:
     print(f"Checksums OK: {len(entries)} file(s) verified.")
 
 
-def check_sbom(path: Path) -> None:
+def check_sbom(path: Path, commit: str) -> None:
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         fail(f"could not read SPDX SBOM {path}: {error}")
 
-    if not isinstance(document, dict):
-        fail("SPDX SBOM is not a JSON object")
+    try:
+        check_spdx_metadata(document, commit)
+    except SpdxMetadataError as error:
+        fail(str(error))
     spdx_version = document.get("spdxVersion")
     if spdx_version != "SPDX-2.3":
         fail("SBOM has no supported spdxVersion field; expected SPDX-2.3")
@@ -206,9 +216,9 @@ def parse_args() -> argparse.Namespace:
             "Requires the cosign command."
         ),
         epilog=(
-            "Install cosign before use. Pass --tag to pin a release tag, or "
-            "--identity for an exact certificate identity such as a rehearsal "
-            "built from a branch."
+            "Install cosign before use. Pass --commit with the full release "
+            "commit SHA, and --tag to pin a release tag or --identity for an "
+            "exact certificate identity such as a rehearsal built from a branch."
         ),
     )
     parser.add_argument(
@@ -226,6 +236,11 @@ def parse_args() -> argparse.Namespace:
         help="exact expected cosign certificate identity",
     )
     parser.add_argument(
+        "--commit",
+        required=True,
+        help="full 40-character release commit SHA that made the SBOM",
+    )
+    parser.add_argument(
         "--repo",
         default=DEFAULT_REPO,
         help=f"GitHub repository in owner/name form (default: {DEFAULT_REPO})",
@@ -240,6 +255,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    try:
+        commit = normalize_commit(args.commit)
+    except ValueError as error:
+        fail(str(error))
     directory = Path(args.dir)
     if not directory.is_dir():
         fail(f"release directory not found: {directory}")
@@ -250,7 +269,7 @@ def main() -> int:
         require_file(directory / name, f"required file {name}")
     entries = read_checksums(directory / CHECKSUMS_NAME)
     check_checksums(directory, entries)
-    check_sbom(directory / SBOM_NAME)
+    check_sbom(directory / SBOM_NAME, commit)
 
     cosign = find_cosign(args.cosign)
     check_signatures(directory, cosign, flags)

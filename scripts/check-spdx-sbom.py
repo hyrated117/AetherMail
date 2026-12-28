@@ -17,12 +17,20 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
 from urllib.parse import unquote
+
+sys.dont_write_bytecode = True
+
+from spdx_metadata import (
+    PINNED_SYFT_VERSION,
+    SpdxMetadataError,
+    check_spdx_metadata,
+    normalize_commit,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RELEASE_INVENTORY = (
@@ -35,22 +43,11 @@ DEFAULT_RELEASE_INVENTORY = (
     / "release-crates.csv"
 )
 REQUIRED_PACKAGES = ("sqlcipher-src", "openssl-src")
-PINNED_SYFT_VERSION = "1.57.2"
-PINNED_SYFT_TOOL = f"Tool: syft-{PINNED_SYFT_VERSION}"
-SOURCE_NAME_PREFIX = "aethermail@"
-COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 
 
 def fail(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     raise SystemExit(1)
-
-
-def normalize_commit(value: str) -> str:
-    commit = value.strip().lower()
-    if COMMIT_RE.fullmatch(commit) is None:
-        raise ValueError(f"commit must be a full 40-character SHA: {value!r}")
-    return commit
 
 
 def current_head(root: Path = ROOT) -> str:
@@ -160,33 +157,6 @@ def load_release_inventory(path: Path) -> set[tuple[str, str]]:
     return rows
 
 
-def check_syft_metadata(document: dict[str, object], path: Path, commit: str) -> None:
-    creation = document.get("creationInfo")
-    if not isinstance(creation, dict):
-        fail(f"SPDX document has no creationInfo object: {path}")
-    creators = creation.get("creators")
-    if (
-        not isinstance(creators, list)
-        or not creators
-        or not all(isinstance(creator, str) and creator for creator in creators)
-    ):
-        fail(f"SPDX creationInfo has no valid creators list: {path}")
-    tools = [creator for creator in creators if creator.startswith("Tool: ")]
-    if tools != [PINNED_SYFT_TOOL]:
-        found = ", ".join(repr(tool) for tool in tools) if tools else "none"
-        fail(
-            f"SPDX SBOM must be made with pinned Syft v{PINNED_SYFT_VERSION}; "
-            f"found tool creators: {found}"
-        )
-    name = document.get("name")
-    expected_name = f"{SOURCE_NAME_PREFIX}{commit}"
-    if name != expected_name:
-        fail(
-            f"SPDX SBOM source name is {name!r}; expected {expected_name!r} "
-            f"for release commit {commit}"
-        )
-
-
 def spdx_packages(
     path: Path,
     commit: str,
@@ -210,7 +180,10 @@ def spdx_packages(
     if not isinstance(document, dict):
         fail(f"SPDX document is not a JSON object: {path}")
 
-    check_syft_metadata(document, path, commit)
+    try:
+        check_spdx_metadata(document, commit)
+    except SpdxMetadataError as error:
+        fail(f"{error}: {path}")
 
     packages = document.get("packages")
     if not isinstance(packages, list):

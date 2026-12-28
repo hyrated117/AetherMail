@@ -88,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}"
-          python3 scripts/verify-release.py --dir dist --identity "${identity}"
+          python3 scripts/verify-release.py --dir dist --identity "${identity}" --commit "$GITHUB_SHA"
 
       - name: Upload verified artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -126,7 +126,10 @@ jobs:
         run: |
           set -euo pipefail
           identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}"
-          python3 scripts/verify-release.py --dir dist --identity "${identity}"
+          python3 scripts/verify-release.py --dir dist --identity "${identity}" --commit "$GITHUB_SHA"
+
+      - name: Validate downloaded SPDX SBOM
+        run: python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json --commit "$GITHUB_SHA"
 
       - name: Publish GitHub release
         env:

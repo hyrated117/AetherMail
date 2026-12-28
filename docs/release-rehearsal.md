@@ -50,8 +50,10 @@ if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
 A manual run has the event name `workflow_dispatch`, even if it starts from a
 tag. Therefore GitHub does not start the `publish` job in manual mode. Only a
 push of a `v*` tag can start it. The publish job downloads the uploaded
-artifacts, re-runs the checksum, SBOM and signature checks with the tag
-workflow identity, and then creates or updates the GitHub release.
+artifacts, re-runs the checksum and signature checks with the tag workflow
+identity, runs `scripts/check-spdx-sbom.py` to check the downloaded SBOM
+metadata and coverage against the tag commit, and then creates or updates the
+GitHub release.
 
 ## Where the rehearsal result stays
 
@@ -60,6 +62,24 @@ They are not attached to a release and are not published. Access follows
 repository read access. If the repository becomes public, repository artifacts
 can become visible, so do not treat a rehearsal artifact as a secret. The
 artifact has no real mailbox data or credentials.
+
+## Check the real SBOM locally
+
+Use [scripts/check-local-sbom.py](../scripts/check-local-sbom.py) from a clean Git tree before a push. Install Syft v1.57.2 first and put it in `PATH`, or pass its path with `--syft`.
+
+```sh
+python3 scripts/check-local-sbom.py
+```
+
+The command:
+
+- Fails with status 1 if the Git working tree is not clean.
+- Checks that the Syft executable reports version 1.57.2.
+- Exports `HEAD` to a temporary directory without `target/` or untracked files.
+- Generates `dist/aethermail-linux-x86_64.spdx.json` with `SYFT_SOURCE_NAME=aethermail@<HEAD commit>`.
+- Runs `scripts/check-spdx-sbom.py` on that file with the `HEAD` commit and the release inventory from `HEAD`.
+
+It does not commit, push, tag or publish.
 
 ## Check readiness before a tag
 
@@ -99,7 +119,7 @@ the release files into one directory. Install `cosign` first and put it in
 `PATH`, or pass its path with `--cosign`.
 
 ```sh
-python3 scripts/verify-release.py --dir dist --tag v0.1.0
+python3 scripts/verify-release.py --dir dist --tag v0.1.0 --commit <full 40-character SHA>
 ```
 
 The script:
@@ -109,8 +129,11 @@ The script:
   `.sigstore.json` bundles exist and are regular files.
 - Parses `SHA256SUMS`, rejects unsafe names and verifies every listed SHA-256
   hash.
-- Checks that the SBOM is SPDX 2.3 JSON with one `sqlcipher-src` entry and one
-  `openssl-src` entry, each with a version.
+- Checks that the SBOM is SPDX 2.3 JSON made with Syft v1.57.2, has the source
+  name `aethermail@<commit>` for the release commit, and has one `sqlcipher-src`
+  entry and one `openssl-src` entry, each with a version. The metadata rules
+  come from the shared `scripts/spdx_metadata.py` module that
+  `scripts/check-spdx-sbom.py` also uses.
 - Runs `cosign verify-blob` for each signed file with issuer
   `https://token.actions.githubusercontent.com` and the exact release workflow
   identity for the given tag.
@@ -123,6 +146,8 @@ Help and options:
 python3 scripts/verify-release.py --help
 ```
 
+- `--commit <full 40-character SHA>` is required. It must match the release
+  commit in the SBOM source name.
 - `--tag v0.1.0` is required for a normal release verification. It pins the
   identity to that release tag.
 - `--identity` takes an exact certificate identity instead. For a rehearsal

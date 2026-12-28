@@ -215,6 +215,9 @@ jobs:
       - name: Test SPDX SBOM check
         run: python3 scripts/test-check-spdx-sbom.py
 
+      - name: Test local clean-tree SBOM command
+        run: python3 scripts/test-check-local-sbom.py
+
       - name: Test release readiness check
         run: python3 scripts/test-check-release-readiness.py
 

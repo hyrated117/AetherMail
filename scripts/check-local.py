@@ -52,6 +52,10 @@ CHECKS = (
         [PYTHON, "scripts/test-check-spdx-sbom.py"],
     ),
     (
+        "Local clean-tree SBOM command tests",
+        [PYTHON, "scripts/test-check-local-sbom.py"],
+    ),
+    (
         "CI docs match workflow jobs and timeouts",
         [PYTHON, "scripts/check-ci-docs.py"],
     ),

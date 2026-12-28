@@ -18,6 +18,8 @@ SCRIPT = ROOT / "scripts" / "verify-release.py"
 BINARY_NAME = "aethermail-linux-x86_64"
 SBOM_NAME = "aethermail-linux-x86_64.spdx.json"
 CHECKSUMS_NAME = "SHA256SUMS"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+TOOL = "Tool: syft-1.57.2"
 
 
 def write_release(
@@ -25,15 +27,25 @@ def write_release(
     *,
     corrupt_checksum: bool = False,
     bad_sbom: bool = False,
+    creators: list[str] | None = None,
+    sbom_name: str | None = None,
+    omit_creation_info: bool = False,
 ) -> Path:
     binary = b"test release binary\n"
-    sbom = {
+    sbom: dict[str, object] = {
         "spdxVersion": "SPDX-2.3",
+        "name": sbom_name if sbom_name is not None else f"aethermail@{COMMIT}",
         "packages": [] if bad_sbom else [
             {"name": "sqlcipher-src", "versionInfo": "4.20.0"},
             {"name": "openssl-src", "versionInfo": "300.5.0"},
         ],
     }
+    if not omit_creation_info:
+        sbom["creationInfo"] = {
+            "creators": creators
+            if creators is not None
+            else ["Organization: Anchore, Inc", TOOL]
+        }
     (directory / BINARY_NAME).write_bytes(binary)
     (directory / SBOM_NAME).write_text(json.dumps(sbom), encoding="utf-8")
     binary_digest = hashlib.sha256(binary).hexdigest()
@@ -82,7 +94,9 @@ class VerifyReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             directory = Path(raw)
             fake = write_release(directory)
-            result = self.run_verifier(directory, fake, "--tag", "v0.1.0")
+            result = self.run_verifier(
+                directory, fake, "--tag", "v0.1.0", "--commit", COMMIT
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(
                 "https://github.com/hyared117/AetherMail/.github/workflows/release.yml@refs/tags/v0.1.0",
@@ -96,7 +110,7 @@ class VerifyReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             directory = Path(raw)
             fake = write_release(directory)
-            result = self.run_verifier(directory, fake)
+            result = self.run_verifier(directory, fake, "--commit", COMMIT)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("pass --tag", result.stderr)
 
@@ -104,7 +118,9 @@ class VerifyReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             directory = Path(raw)
             fake = write_release(directory, corrupt_checksum=True)
-            result = self.run_verifier(directory, fake, "--tag", "v0.1.0")
+            result = self.run_verifier(
+                directory, fake, "--tag", "v0.1.0", "--commit", COMMIT
+            )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("SHA-256 mismatch", result.stderr)
 
@@ -112,9 +128,63 @@ class VerifyReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             directory = Path(raw)
             fake = write_release(directory, bad_sbom=True)
-            result = self.run_verifier(directory, fake, "--tag", "v0.1.0")
+            result = self.run_verifier(
+                directory, fake, "--tag", "v0.1.0", "--commit", COMMIT
+            )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("SBOM", result.stderr)
+
+    def test_missing_commit_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            fake = write_release(directory)
+            result = self.run_verifier(directory, fake, "--tag", "v0.1.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--commit", result.stderr)
+
+    def test_invalid_commit_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            fake = write_release(directory)
+            result = self.run_verifier(
+                directory, fake, "--tag", "v0.1.0", "--commit", "abc"
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("full 40-character SHA", result.stderr)
+
+    def test_wrong_syft_version_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            fake = write_release(
+                directory,
+                creators=["Organization: Anchore, Inc", "Tool: syft-1.58.0"],
+            )
+            result = self.run_verifier(
+                directory, fake, "--tag", "v0.1.0", "--commit", COMMIT
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pinned Syft v1.57.2", result.stderr)
+
+    def test_wrong_release_commit_fails(self) -> None:
+        other_commit = "fedcba9876543210fedcba9876543210fedcba98"
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            fake = write_release(directory)
+            result = self.run_verifier(
+                directory, fake, "--tag", "v0.1.0", "--commit", other_commit
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"expected 'aethermail@{other_commit}'", result.stderr)
+
+    def test_missing_creation_info_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            directory = Path(raw)
+            fake = write_release(directory, omit_creation_info=True)
+            result = self.run_verifier(
+                directory, fake, "--tag", "v0.1.0", "--commit", COMMIT
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("creationInfo", result.stderr)
 
 
 if __name__ == "__main__":

@@ -128,7 +128,7 @@ class SpdxSbomTests(unittest.TestCase):
         inventory: Path,
         spdx: Path,
         *,
-        commit: str = COMMIT,
+        commit: str | None = COMMIT,
     ) -> tuple[int, str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -138,9 +138,9 @@ class SpdxSbomTests(unittest.TestCase):
             str(spdx),
             "--release-inventory",
             str(inventory),
-            "--commit",
-            commit,
         ]
+        if commit is not None:
+            argv.extend(["--commit", commit])
         with (
             mock.patch.object(sys, "argv", argv),
             contextlib.redirect_stdout(stdout),
@@ -172,7 +172,7 @@ class SpdxSbomTests(unittest.TestCase):
         directory: Path,
         document: object,
         *,
-        commit: str = COMMIT,
+        commit: str | None = COMMIT,
     ) -> tuple[int, str, str]:
         lock = directory / "Cargo.lock"
         inventory = directory / "release-crates.csv"
@@ -261,6 +261,64 @@ class SpdxSbomTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("SPDX document has no creationInfo object", stderr)
 
+    def test_invalid_creation_info_fails(self) -> None:
+        for creation in (None, [], "none"):
+            with (
+                self.subTest(creation=creation),
+                tempfile.TemporaryDirectory() as raw,
+            ):
+                document = spdx_document(self.base_entries())
+                document["creationInfo"] = creation
+                status, _, stderr = self.run_with_document(Path(raw), document)
+            self.assertEqual(status, 1)
+            self.assertIn("SPDX document has no creationInfo object", stderr)
+
+    def test_missing_creators_fails(self) -> None:
+        document = spdx_document(self.base_entries())
+        document["creationInfo"] = {}
+        with tempfile.TemporaryDirectory() as raw:
+            status, _, stderr = self.run_with_document(Path(raw), document)
+        self.assertEqual(status, 1)
+        self.assertIn("SPDX creationInfo has no valid creators list", stderr)
+
+    def test_invalid_creators_list_fails(self) -> None:
+        cases = (
+            [],
+            "Tool: syft-1.57.2",
+            ["", TOOL],
+            ["Organization: Anchore, Inc", 123],
+        )
+        for creators in cases:
+            with (
+                self.subTest(creators=creators),
+                tempfile.TemporaryDirectory() as raw,
+            ):
+                document = spdx_document(
+                    self.base_entries(), creators=creators
+                )
+                status, _, stderr = self.run_with_document(Path(raw), document)
+            self.assertEqual(status, 1)
+            self.assertIn("SPDX creationInfo has no valid creators list", stderr)
+
+    def test_no_tool_creator_fails(self) -> None:
+        document = spdx_document(
+            self.base_entries(),
+            creators=["Organization: Anchore, Inc"],
+        )
+        with tempfile.TemporaryDirectory() as raw:
+            status, _, stderr = self.run_with_document(Path(raw), document)
+        self.assertEqual(status, 1)
+        self.assertIn("found tool creators: none", stderr)
+
+    def test_duplicate_tool_creator_fails(self) -> None:
+        document = spdx_document(self.base_entries(), creators=[TOOL, TOOL])
+        with tempfile.TemporaryDirectory() as raw:
+            status, _, stderr = self.run_with_document(Path(raw), document)
+        self.assertEqual(status, 1)
+        self.assertIn(
+            f"found tool creators: {TOOL!r}, {TOOL!r}", stderr
+        )
+
     def test_release_commit_mismatch_fails(self) -> None:
         other_commit = "fedcba9876543210fedcba9876543210fedcba98"
         with tempfile.TemporaryDirectory() as raw:
@@ -281,6 +339,48 @@ class SpdxSbomTests(unittest.TestCase):
             status, _, stderr = self.run_with_document(Path(raw), document)
         self.assertEqual(status, 1)
         self.assertIn("SPDX SBOM source name is None", stderr)
+
+    def test_non_string_source_name_fails(self) -> None:
+        document = spdx_document(self.base_entries())
+        document["name"] = 123
+        with tempfile.TemporaryDirectory() as raw:
+            status, _, stderr = self.run_with_document(Path(raw), document)
+        self.assertEqual(status, 1)
+        self.assertIn(
+            f"SPDX SBOM source name is 123; expected 'aethermail@{COMMIT}'",
+            stderr,
+        )
+
+    def test_default_commit_uses_current_head(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            with mock.patch.object(
+                self.module, "current_head", return_value=COMMIT
+            ) as current_head:
+                status, stdout, stderr = self.run_with_document(
+                    Path(raw),
+                    spdx_document(self.base_entries()),
+                    commit=None,
+                )
+        self.assertEqual(status, 0, stderr)
+        self.assertIn(
+            f"SPDX SBOM check passed: syft=1.57.2, commit={COMMIT},", stdout
+        )
+        current_head.assert_called_once_with()
+
+    def test_current_head_failure_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            with mock.patch.object(
+                self.module,
+                "current_head",
+                side_effect=ValueError("could not read the current HEAD commit"),
+            ):
+                status, _, stderr = self.run_with_document(
+                    Path(raw),
+                    spdx_document(self.base_entries()),
+                    commit=None,
+                )
+        self.assertEqual(status, 1)
+        self.assertIn("could not read the current HEAD commit", stderr)
 
     def test_invalid_release_commit_fails(self) -> None:
         document = spdx_document(self.base_entries())
