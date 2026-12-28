@@ -59,8 +59,7 @@ def current_head(root: Path = ROOT) -> str:
             ["git", "rev-parse", "--verify", "HEAD"],
             cwd=root,
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=False,
         )
     except OSError as error:

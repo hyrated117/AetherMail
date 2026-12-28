@@ -167,6 +167,21 @@ class SpdxSbomTests(unittest.TestCase):
         write_spdx(spdx, spdx_entries)
         return self.run_with_paths(lock, inventory, spdx)
 
+    def run_with_document(
+        self,
+        directory: Path,
+        document: object,
+        *,
+        commit: str = COMMIT,
+    ) -> tuple[int, str, str]:
+        lock = directory / "Cargo.lock"
+        inventory = directory / "release-crates.csv"
+        spdx = directory / "sbom.spdx.json"
+        write_lock(lock, self.base_lock())
+        write_inventory(inventory, self.base_inventory())
+        write_json(spdx, document)
+        return self.run_with_paths(lock, inventory, spdx, commit=commit)
+
     def write_fixture_inputs(self, directory: Path) -> tuple[Path, Path]:
         lock = directory / "Cargo.lock"
         inventory = directory / "release-crates.csv"
@@ -210,21 +225,12 @@ class SpdxSbomTests(unittest.TestCase):
         )
 
     def test_unpinned_syft_version_fails(self) -> None:
+        document = spdx_document(
+            self.base_entries(),
+            creators=["Organization: Anchore, Inc", "Tool: syft-1.57.1"],
+        )
         with tempfile.TemporaryDirectory() as raw:
-            directory = Path(raw)
-            lock = directory / "Cargo.lock"
-            inventory = directory / "release-crates.csv"
-            spdx = directory / "sbom.spdx.json"
-            write_lock(lock, self.base_lock())
-            write_inventory(inventory, self.base_inventory())
-            write_json(
-                spdx,
-                spdx_document(
-                    self.base_entries(),
-                    creators=["Organization: Anchore, Inc", "Tool: syft-1.57.1"],
-                ),
-            )
-            status, _, stderr = self.run_with_paths(lock, inventory, spdx)
+            status, _, stderr = self.run_with_document(Path(raw), document)
         self.assertEqual(status, 1)
         self.assertIn(
             "SPDX SBOM must be made with pinned Syft v1.57.2; "
@@ -233,25 +239,16 @@ class SpdxSbomTests(unittest.TestCase):
         )
 
     def test_extra_tool_creator_fails(self) -> None:
+        document = spdx_document(
+            self.base_entries(),
+            creators=[
+                "Organization: Anchore, Inc",
+                TOOL,
+                "Tool: other-tool-1.0.0",
+            ],
+        )
         with tempfile.TemporaryDirectory() as raw:
-            directory = Path(raw)
-            lock = directory / "Cargo.lock"
-            inventory = directory / "release-crates.csv"
-            spdx = directory / "sbom.spdx.json"
-            write_lock(lock, self.base_lock())
-            write_inventory(inventory, self.base_inventory())
-            write_json(
-                spdx,
-                spdx_document(
-                    self.base_entries(),
-                    creators=[
-                        "Organization: Anchore, Inc",
-                        TOOL,
-                        "Tool: other-tool-1.0.0",
-                    ],
-                ),
-            )
-            status, _, stderr = self.run_with_paths(lock, inventory, spdx)
+            status, _, stderr = self.run_with_document(Path(raw), document)
         self.assertEqual(status, 1)
         self.assertIn("found tool creators:", stderr)
         self.assertIn("Tool: other-tool-1.0.0", stderr)
@@ -260,29 +257,15 @@ class SpdxSbomTests(unittest.TestCase):
         document = spdx_document(self.base_entries())
         del document["creationInfo"]
         with tempfile.TemporaryDirectory() as raw:
-            directory = Path(raw)
-            lock = directory / "Cargo.lock"
-            inventory = directory / "release-crates.csv"
-            spdx = directory / "sbom.spdx.json"
-            write_lock(lock, self.base_lock())
-            write_inventory(inventory, self.base_inventory())
-            write_json(spdx, document)
-            status, _, stderr = self.run_with_paths(lock, inventory, spdx)
+            status, _, stderr = self.run_with_document(Path(raw), document)
         self.assertEqual(status, 1)
         self.assertIn("SPDX document has no creationInfo object", stderr)
 
     def test_release_commit_mismatch_fails(self) -> None:
         other_commit = "fedcba9876543210fedcba9876543210fedcba98"
         with tempfile.TemporaryDirectory() as raw:
-            directory = Path(raw)
-            lock = directory / "Cargo.lock"
-            inventory = directory / "release-crates.csv"
-            spdx = directory / "sbom.spdx.json"
-            write_lock(lock, self.base_lock())
-            write_inventory(inventory, self.base_inventory())
-            write_spdx(spdx, self.base_entries())
-            status, _, stderr = self.run_with_paths(
-                lock, inventory, spdx, commit=other_commit
+            status, _, stderr = self.run_with_document(
+                Path(raw), spdx_document(self.base_entries()), commit=other_commit
             )
         self.assertEqual(status, 1)
         self.assertIn(
@@ -295,28 +278,15 @@ class SpdxSbomTests(unittest.TestCase):
         document = spdx_document(self.base_entries())
         del document["name"]
         with tempfile.TemporaryDirectory() as raw:
-            directory = Path(raw)
-            lock = directory / "Cargo.lock"
-            inventory = directory / "release-crates.csv"
-            spdx = directory / "sbom.spdx.json"
-            write_lock(lock, self.base_lock())
-            write_inventory(inventory, self.base_inventory())
-            write_json(spdx, document)
-            status, _, stderr = self.run_with_paths(lock, inventory, spdx)
+            status, _, stderr = self.run_with_document(Path(raw), document)
         self.assertEqual(status, 1)
         self.assertIn("SPDX SBOM source name is None", stderr)
 
     def test_invalid_release_commit_fails(self) -> None:
+        document = spdx_document(self.base_entries())
         with tempfile.TemporaryDirectory() as raw:
-            directory = Path(raw)
-            lock = directory / "Cargo.lock"
-            inventory = directory / "release-crates.csv"
-            spdx = directory / "sbom.spdx.json"
-            write_lock(lock, self.base_lock())
-            write_inventory(inventory, self.base_inventory())
-            write_spdx(spdx, self.base_entries())
-            status, _, stderr = self.run_with_paths(
-                lock, inventory, spdx, commit="abc"
+            status, _, stderr = self.run_with_document(
+                Path(raw), document, commit="abc"
             )
         self.assertEqual(status, 1)
         self.assertIn(
