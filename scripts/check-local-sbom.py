@@ -15,23 +15,28 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import tarfile
 import tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
+from spdx_metadata import (
+    PINNED_SYFT_VERSION,
+    SOURCE_NAME_PREFIX,
+    normalize_commit,
+)
+
 ROOT = Path(__file__).resolve().parent.parent
 CHECK_SCRIPT = Path(__file__).resolve().parent / "check-spdx-sbom.py"
-PINNED_SYFT_VERSION = "1.57.2"
 DEFAULT_OUTPUT = Path("dist") / "aethermail-linux-x86_64.spdx.json"
 RELEASE_INVENTORY = (
     "docs/superpowers/reviews/"
     "2026-12-15-slice-3-licence-notice-review/"
     "inventory/release-crates.csv"
 )
-COMMIT_RE = re.compile(r"[0-9a-f]{40}")
 
 
 def fail(message: str) -> None:
@@ -53,9 +58,10 @@ def read_head(root: Path) -> str:
     if result.returncode != 0:
         fail("could not read the current HEAD commit")
     commit = result.stdout.strip().lower()
-    if COMMIT_RE.fullmatch(commit) is None:
+    try:
+        return normalize_commit(commit)
+    except ValueError:
         fail(f"HEAD is not a full 40-character SHA: {commit!r}")
-    return commit
 
 
 def require_clean_tree(root: Path) -> None:
@@ -131,7 +137,7 @@ def generate_sbom(
     syft: str, snapshot: Path, output: Path, commit: str
 ) -> None:
     environment = os.environ.copy()
-    environment["SYFT_SOURCE_NAME"] = f"aethermail@{commit}"
+    environment["SYFT_SOURCE_NAME"] = f"{SOURCE_NAME_PREFIX}{commit}"
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:

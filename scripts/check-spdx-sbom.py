@@ -177,9 +177,6 @@ def spdx_packages(
     except json.JSONDecodeError as error:
         fail(f"SPDX file is not valid JSON: {path}: {error}")
 
-    if not isinstance(document, dict):
-        fail(f"SPDX document is not a JSON object: {path}")
-
     try:
         check_spdx_metadata(document, commit)
     except SpdxMetadataError as error:
