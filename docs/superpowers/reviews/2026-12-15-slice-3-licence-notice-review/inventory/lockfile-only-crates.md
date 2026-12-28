@@ -25,6 +25,7 @@ Rows: 108.
 | dotenvy | 0.15.7 | lockfile-only; not in x86 release graph | MIT | `licence-files/lockfile-only/dotenvy-0.15.7/LICENSE` |
 | euclid | 0.22.14 | lockfile-only; not in x86 release graph | MIT OR Apache-2.0 | `licence-files/lockfile-only/euclid-0.22.14/COPYRIGHT`<br>`licence-files/lockfile-only/euclid-0.22.14/LICENSE-APACHE`<br>`licence-files/lockfile-only/euclid-0.22.14/LICENSE-MIT` |
 | fancy-regex | 0.11.0 | lockfile-only; not in x86 release graph | MIT | `licence-files/lockfile-only/fancy-regex-0.11.0/LICENSE` |
+| fastrand | 2.5.0 | lockfile-only; not in x86 release graph | Apache-2.0 OR MIT | `licence-files/lockfile-only/fastrand-2.5.0/LICENSE-APACHE`<br>`licence-files/lockfile-only/fastrand-2.5.0/LICENSE-MIT` |
 | filedescriptor | 0.8.3 | lockfile-only; not in x86 release graph | MIT | **NONE IN CRATE** |
 | find-msvc-tools | 0.1.18 | lockfile-only; not in x86 release graph | MIT OR Apache-2.0 | `licence-files/lockfile-only/find-msvc-tools-0.1.18/LICENSE-APACHE`<br>`licence-files/lockfile-only/find-msvc-tools-0.1.18/LICENSE-MIT` |
 | finl_unicode | 1.5.1 | lockfile-only; not in x86 release graph | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | `licence-files/lockfile-only/finl_unicode-1.5.1/LICENSE-APACHE`<br>`licence-files/lockfile-only/finl_unicode-1.5.1/LICENSE-MIT`<br>`licence-files/lockfile-only/finl_unicode-1.5.1/LICENSE-UNICODE` |
@@ -32,7 +33,6 @@ Rows: 108.
 | fnv | 1.0.7 | lockfile-only; not in x86 release graph | Apache-2.0 / MIT | `licence-files/lockfile-only/fnv-1.0.7/LICENSE-APACHE`<br>`licence-files/lockfile-only/fnv-1.0.7/LICENSE-MIT` |
 | generic-array | 0.14.7 | lockfile-only; not in x86 release graph | MIT | `licence-files/lockfile-only/generic-array-0.14.7/LICENSE` |
 | getrandom | 0.3.4 | lockfile-only; not in x86 release graph | MIT OR Apache-2.0 | `licence-files/lockfile-only/getrandom-0.3.4/LICENSE-APACHE`<br>`licence-files/lockfile-only/getrandom-0.3.4/LICENSE-MIT` |
-| hermit-abi | 0.5.3 | lockfile-only; not in x86 release graph | MIT OR Apache-2.0 | `licence-files/lockfile-only/hermit-abi-0.5.3/LICENSE-APACHE`<br>`licence-files/lockfile-only/hermit-abi-0.5.3/LICENSE-MIT` |
 | js-sys | 0.3.107 | lockfile-only; not in x86 release graph | MIT OR Apache-2.0 | `licence-files/lockfile-only/js-sys-0.3.107/LICENSE-APACHE`<br>`licence-files/lockfile-only/js-sys-0.3.107/LICENSE-MIT` |
 | lab | 0.11.0 | lockfile-only; not in x86 release graph | MIT | `licence-files/lockfile-only/lab-0.11.0/LICENSE` |
 | libm | 0.2.16 | lockfile-only; not in x86 release graph | MIT | `licence-files/lockfile-only/libm-0.2.16/LICENSE.txt` |

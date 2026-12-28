@@ -214,7 +214,7 @@ class MissingLicenceFileTests(unittest.TestCase):
         self.assertEqual(baseline, EXPECTED_BASELINE)
         errors, total, missing, entries = module.check()
         self.assertEqual(errors, [])
-        self.assertEqual(total, 375)
+        self.assertEqual(total, 352)
         self.assertEqual(missing, 20)
         self.assertEqual(entries, 20)
         stdout = io.StringIO()
