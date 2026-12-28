@@ -1,0 +1,125 @@
+{
+  "status": "Known gap baseline. This file records packages that have no licence file in the crate archive. It records no approval and changes no gate decision. Adding or removing an entry needs review.",
+  "packages": [
+    {
+      "package": "bitcoin_hashes",
+      "version": "0.14.101",
+      "scope": "release",
+      "declared_license": "CC0-1.0"
+    },
+    {
+      "package": "crc-catalog",
+      "version": "2.5.0",
+      "scope": "release",
+      "declared_license": "MIT OR Apache-2.0"
+    },
+    {
+      "package": "filedescriptor",
+      "version": "0.8.3",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "instability",
+      "version": "0.3.14",
+      "scope": "release",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "r-efi",
+      "version": "5.3.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later"
+    },
+    {
+      "package": "r-efi",
+      "version": "7.2.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later"
+    },
+    {
+      "package": "ratatui-termina",
+      "version": "0.1.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "rsqlite-vfs",
+      "version": "0.2.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "termwiz",
+      "version": "0.23.3",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "tinyvec",
+      "version": "1.13.3",
+      "scope": "release",
+      "declared_license": "Zlib OR Apache-2.0 OR MIT"
+    },
+    {
+      "package": "valuable",
+      "version": "0.1.1",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "vtparse",
+      "version": "0.6.2",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "wezterm-bidi",
+      "version": "0.2.3",
+      "scope": "lockfile-only",
+      "declared_license": "MIT AND Unicode-DFS-2016"
+    },
+    {
+      "package": "wezterm-blob-leases",
+      "version": "0.1.1",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "wezterm-color-types",
+      "version": "0.3.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "wezterm-dynamic",
+      "version": "0.2.1",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "wezterm-dynamic-derive",
+      "version": "0.1.1",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "wezterm-input-types",
+      "version": "0.1.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT"
+    },
+    {
+      "package": "winapi-i686-pc-windows-gnu",
+      "version": "0.4.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT/Apache-2.0"
+    },
+    {
+      "package": "winapi-x86_64-pc-windows-gnu",
+      "version": "0.4.0",
+      "scope": "lockfile-only",
+      "declared_license": "MIT/Apache-2.0"
+    }
+  ]
+}

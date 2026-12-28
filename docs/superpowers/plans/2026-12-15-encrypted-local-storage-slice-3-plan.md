@@ -847,10 +847,9 @@ It runs this step before tests and build, with caching disabled on the setup
 step. CI has no SBOM job or SPDX validation step.
 
 - Use the same pinned `anchore/sbom-action` revision in CI and release. Set an
-  explicit `syft-version` input to the action revision's pinned default (Syft
-  v1.57.2 for action v0.24.4), or update both workflows and this plan if a
-  different pinned version is chosen. Record it. Do not rely on an unpinned
-  Syft version.
+  explicit `syft-version` input in both workflows. Both workflows pin action
+  v0.24.4 with Syft v1.58.0, and the test fixture matches that version. Record
+  it. Do not rely on an unpinned Syft version.
 - Keep the SBOM generation step before the build and scan the repository root
   with `path: .`. This lets Syft's Rust lockfile cataloger read `Cargo.lock`
   while avoiding build output. Do not scan only the built binary or `target/`;

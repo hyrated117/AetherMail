@@ -34,6 +34,7 @@ needs them. Update the workflow and this table together.
 | [ci.yml](../.github/workflows/ci.yml) | `rust-minimum` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `sbom` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `cross-platform` | 15 minutes |
+| [ci.yml](../.github/workflows/ci.yml) | `licence-files` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `supply-chain` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `audit` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `workflow-lint` | 15 minutes |
@@ -44,6 +45,7 @@ needs them. Update the workflow and this table together.
 | [release.yml](../.github/workflows/release.yml) | `security-audit` | 15 minutes |
 | [release.yml](../.github/workflows/release.yml) | `release` | 60 minutes |
 | [release.yml](../.github/workflows/release.yml) | `publish` | 15 minutes |
+| [release-readiness.yml](../.github/workflows/release-readiness.yml) | `readiness` | 10 minutes |
 
 ## Workflow run status
 
@@ -147,13 +149,15 @@ source code or the release binary and do not replace CodeQL.
 | --- | --- | --- |
 | Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and `cargo test --workspace --doc --locked`. |
 | Rust 1.94.0 minimum version | [ci.yml](../.github/workflows/ci.yml), `rust-minimum` job | `cargo test --workspace --all-targets --locked` with Rust 1.94.0. |
-| Generate and validate SPDX SBOM | [ci.yml](../.github/workflows/ci.yml), `sbom` job | Syft v1.57.2 generates `dist/aethermail-linux-x86_64.spdx.json` and `python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json` validates it. |
+| Check SPDX SBOM coverage | [ci.yml](../.github/workflows/ci.yml), `sbom` job | Runs `scripts/test-check-spdx-sbom.py` and `scripts/test-enrich-spdx-licences.py`, generates `dist/aethermail-linux-x86_64.spdx.json` with Syft v1.58.0 on a clean tree, sets declared licences with `scripts/enrich-spdx-licences.py`, and runs `python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json` for full coverage. |
 | Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |
 | Check x86_64-pc-windows-msvc security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-pc-windows-msvc --locked`. |
+| Missing licence files | [ci.yml](../.github/workflows/ci.yml), `licence-files` job | Runs `scripts/test-check-missing-licence-files.py` and `python3 scripts/check-missing-licence-files.py`. The check fails when a package has no licence file and is not in `missing-licence-file-baseline.json`, or when a baseline entry now has a licence file. |
 | Dependency policy | [ci.yml](../.github/workflows/ci.yml), `supply-chain` job | `cargo deny check` with Rust 1.94.0 through the pinned `cargo-deny-action`. |
 | Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job; [release.yml](../.github/workflows/release.yml), `security-audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. The Release `security-audit` job has only `contents: read` and `checks: write`, and the `release` job depends on it. The `publish` job has only `contents: write`. |
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
+| Check pre-tag release readiness | [release-readiness.yml](../.github/workflows/release-readiness.yml), `readiness` job | Runs `python3 scripts/check-release-readiness.py --tag <tag>`. It checks that the tag matches the app version and that the candidate commit passed the required CI, licence and security checks. It never creates a tag or a release. |
 | Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
 | Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves, `python3 scripts/check-status-docs.py` checks status documents match code features, `python3 scripts/check-slice-3-email-packet.py` checks the slice 3 email packet matches its bundle note, and `python3 scripts/check-ci-docs.py` checks this checklist's documented jobs and timeouts against the workflow YAML. |
 

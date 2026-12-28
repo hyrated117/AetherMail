@@ -1,0 +1,246 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": ".",
+  "documentNamespace": "https://anchore.com/syft/dir/f8038584-fb2a-4720-bf14-32825ebdff3f",
+  "creationInfo": {
+    "licenseListVersion": "3.29",
+    "creators": [
+      "Organization: Anchore, Inc",
+      "Tool: syft-1.58.0"
+    ],
+    "created": "2026-12-27T06:23:39Z"
+  },
+  "packages": [
+    {
+      "name": "EmbarkStudios/cargo-deny-action",
+      "SPDXID": "SPDXRef-Package-github-action-EmbarkStudios-cargo-deny-action-d0f47d6a5a690d64",
+      "versionInfo": "v2.1.5",
+      "supplier": "Organization: EmbarkStudios",
+      "originator": "Organization: EmbarkStudios",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "sourceInfo": "acquired package info from GitHub Actions workflow file or composite action file: /.github/workflows/ci.yml",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo-deny-action:EmbarkStudios\\/cargo-deny-action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo-deny-action:EmbarkStudios\\/cargo_deny_action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo_deny_action:EmbarkStudios\\/cargo-deny-action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo_deny_action:EmbarkStudios\\/cargo_deny_action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo-deny:EmbarkStudios\\/cargo-deny-action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo-deny:EmbarkStudios\\/cargo_deny_action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo_deny:EmbarkStudios\\/cargo-deny-action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo_deny:EmbarkStudios\\/cargo_deny_action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo:EmbarkStudios\\/cargo-deny-action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:EmbarkStudios\\/cargo:EmbarkStudios\\/cargo_deny_action:v2.1.5:*:*:*:*:*:*:*"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/EmbarkStudios/cargo-deny-action@v2.1.5"
+        }
+      ]
+    },
+    {
+      "name": "aethermail-cli",
+      "SPDXID": "SPDXRef-Package-rust-crate-aethermail-cli-a9e0e67ec62dcf04",
+      "versionInfo": "0.1.0",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "sourceInfo": "acquired package info from rust cargo manifest: /Cargo.lock",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail-cli_project:aethermail-cli:0.1.0:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail-cli_project:aethermail_cli:0.1.0:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail-cli:aethermail-cli:0.1.0:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail-cli:aethermail_cli:0.1.0:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail_cli:aethermail-cli:0.1.0:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail_cli:aethermail_cli:0.1.0:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail:aethermail-cli:0.1.0:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:aethermail:aethermail_cli:0.1.0:*:*:*:*:rust:*:*"
+        }
+      ]
+    },
+    {
+      "name": "autocfg",
+      "SPDXID": "SPDXRef-Package-rust-crate-autocfg-994cb50093576116",
+      "versionInfo": "1.5.2",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "sourceInfo": "acquired package info from rust cargo manifest: /Cargo.lock",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:autocfg_project:autocfg:1.5.2:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:autocfg:autocfg:1.5.2:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/autocfg@1.5.2"
+        }
+      ]
+    },
+    {
+      "name": "serde",
+      "SPDXID": "SPDXRef-Package-rust-crate-serde-c6841f8785e2890f",
+      "versionInfo": "1.0.230",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "sourceInfo": "acquired package info from rust cargo manifest: /Cargo.lock",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:serde_project:serde:1.0.230:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceType": "cpe23Type",
+          "referenceLocator": "cpe:2.3:a:serde:serde:1.0.230:*:*:*:*:rust:*:*"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/serde@1.0.230"
+        }
+      ]
+    },
+    {
+      "name": ".",
+      "SPDXID": "SPDXRef-DocumentRoot-Directory-.",
+      "supplier": "NOASSERTION",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": true,
+      "packageVerificationCode": {
+        "packageVerificationCodeValue": "f7e921d495742da041ea74bfc8bbf9b45eb8e039"
+      },
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "primaryPackagePurpose": "FILE"
+    }
+  ],
+  "files": [],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-Package-rust-crate-serde-c6841f8785e2890f",
+      "relatedSpdxElement": "SPDXRef-Package-rust-crate-aethermail-cli-a9e0e67ec62dcf04",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-DocumentRoot-Directory-.",
+      "relatedSpdxElement": "SPDXRef-Package-github-action-EmbarkStudios-cargo-deny-action-d0f47d6a5a690d64",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-DocumentRoot-Directory-.",
+      "relatedSpdxElement": "SPDXRef-Package-rust-crate-aethermail-cli-a9e0e67ec62dcf04",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-DocumentRoot-Directory-.",
+      "relatedSpdxElement": "SPDXRef-Package-rust-crate-autocfg-994cb50093576116",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-DocumentRoot-Directory-.",
+      "relatedSpdxElement": "SPDXRef-Package-rust-crate-serde-c6841f8785e2890f",
+      "relationshipType": "CONTAINS"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relatedSpdxElement": "SPDXRef-DocumentRoot-Directory-.",
+      "relationshipType": "DESCRIBES"
+    }
+  ]
+}

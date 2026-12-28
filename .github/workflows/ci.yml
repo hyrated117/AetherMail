@@ -61,7 +61,7 @@ jobs:
         run: cargo test --workspace --all-targets --locked
 
   sbom:
-    name: Generate and validate SPDX SBOM
+    name: Check SPDX SBOM coverage
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -69,6 +69,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Test SPDX SBOM scripts
+        run: |
+          python3 scripts/test-check-spdx-sbom.py
+          python3 scripts/test-enrich-spdx-licences.py
+
+      - name: Check for a clean tree before the SBOM scan
+        run: test ! -e target
 
       - name: Prepare output directory
         run: mkdir -p dist
@@ -79,9 +87,12 @@ jobs:
           path: .
           format: spdx-json
           output-file: dist/aethermail-linux-x86_64.spdx.json
-          syft-version: v1.57.2
+          syft-version: "v1.58.0"
           upload-artifact: false
           upload-release-assets: false
+
+      - name: Add declared licences to the SPDX SBOM
+        run: python3 scripts/enrich-spdx-licences.py dist/aethermail-linux-x86_64.spdx.json
 
       - name: Validate SPDX SBOM
         run: python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json
@@ -112,6 +123,22 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: cargo check -p aethermail-security --target "${TARGET}" --locked
+
+  licence-files:
+    name: Missing licence files
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test missing licence file guard
+        run: python3 scripts/test-check-missing-licence-files.py
+
+      - name: Check missing licence file baseline
+        run: python3 scripts/check-missing-licence-files.py
 
   supply-chain:
     name: Dependency policy
