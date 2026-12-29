@@ -488,6 +488,15 @@ pub fn authorize_storage_key_rotation(
     open_authorized(&config, &policy).map(|_| ())
 }
 
+/// Check that a key backup is allowed in this mode without touching the
+/// database or credential store.
+pub fn authorize_storage_key_backup(
+    config: AppConfig,
+    policy: PolicyEngine,
+) -> Result<(), MigrationError> {
+    open_authorized(&config, &policy).map(|_| ())
+}
+
 /// Check a recovery phrase against the active database key without changing
 /// the database, key identifier or credential store.
 pub fn check_storage_key_phrase(

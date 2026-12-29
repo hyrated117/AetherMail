@@ -8,6 +8,10 @@ use std::process::{Child, Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use aethermail_security::{
+    DatabaseKey, STORAGE_KEY_ID_FILE_NAME, SecretValue, recovery_phrase as security_recovery_phrase,
+};
+
 struct TestDir(PathBuf);
 
 impl TestDir {
@@ -175,15 +179,16 @@ fn process_crash_during_key_rotation_recovers_on_next_run() {
 }
 
 fn recovery_phrase(dir: &Path) -> String {
-    let backup = run(dir, &["storage", "key", "backup-phrase"]);
-    assert_success(&backup);
-    let phrase = stdout(&backup)
-        .lines()
-        .find(|line| line.split_whitespace().count() == 24)
-        .unwrap_or("")
-        .to_string();
-    assert_eq!(phrase.split_whitespace().count(), 24);
-    phrase
+    let key_id =
+        fs::read_to_string(dir.join(STORAGE_KEY_ID_FILE_NAME)).expect("read storage key id");
+    let key_id_hex = key_id.strip_prefix("v1:").expect("storage key id prefix");
+    let secret_id = format!("storage.sqlite.{key_id_hex}.key");
+    let values: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&fs::read(test_key_file(dir)).expect("read test key store"))
+            .expect("parse test key store");
+    let encoded = values.get(&secret_id).expect("active database key");
+    let key = DatabaseKey::decode(&SecretValue::new(encoded.clone())).expect("decode database key");
+    security_recovery_phrase(&key)
 }
 
 fn message_json(
@@ -686,9 +691,18 @@ fn failed_cli_migration_leaves_plaintext_active_and_audited() {
 }
 
 #[test]
-fn storage_key_backup_phrase_prints_twenty_four_words() {
+fn storage_key_backup_phrase_does_not_print_plaintext_recovery_phrase() {
     let dir = migrated_dir("key-phrase");
-    assert_eq!(recovery_phrase(dir.path()).split_whitespace().count(), 24);
+    let backup = run(dir.path(), &["storage", "key", "backup-phrase"]);
+    assert_success(&backup);
+    let text = stdout(&backup);
+    assert!(text.contains("Plaintext recovery phrase output is disabled."));
+    assert!(text.contains("backup-file --output <path>"));
+    assert!(
+        !text
+            .lines()
+            .any(|line| line.split_whitespace().count() == 24)
+    );
 }
 
 #[test]

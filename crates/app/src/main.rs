@@ -8,9 +8,9 @@ use std::process::ExitCode;
 
 use aethermail_core::{
     APP_NAME, App, MailboxCursor, MailboxPage, MigrationCounts, MigrationOutcome, MigrationPreview,
-    NewMessage, SearchHit, StoredMessage, VERSION, authorize_storage_key_rotation,
-    backup_storage_key_file, check_storage_key_file, check_storage_key_phrase,
-    migrate_plaintext_storage, preview_plaintext_migration, read_storage_recovery_phrase,
+    NewMessage, SearchHit, StoredMessage, VERSION, authorize_storage_key_backup,
+    authorize_storage_key_rotation, backup_storage_key_file, check_storage_key_file,
+    check_storage_key_phrase, migrate_plaintext_storage, preview_plaintext_migration,
     recover_storage_key_from_file, recover_storage_key_from_phrase, rotate_storage_key,
 };
 use aethermail_security::{Decision, PolicyEngine, RuntimeMode};
@@ -141,7 +141,7 @@ enum StorageCommand {
 
 #[derive(Debug, Subcommand)]
 enum KeyCommand {
-    /// Print a 24-word recovery phrase for the current key.
+    /// Disabled. Use backup-file to make a passphrase-protected backup.
     BackupPhrase,
     /// Write a passphrase-encrypted backup file. Reads the passphrase from standard input.
     BackupFile {
@@ -255,10 +255,11 @@ fn run_key_command(
     let (config, policy) = bootstrap::migration_context(safe_mode, config_path)?;
     match command {
         KeyCommand::BackupPhrase => {
-            let phrase = read_storage_recovery_phrase(config, policy)?;
-            println!("Recovery phrase (keep it secret and offline):");
-            println!("{phrase}");
-            println!("Warning: anyone with this phrase can open the database.");
+            authorize_storage_key_backup(config, policy)?;
+            println!("Plaintext recovery phrase output is disabled.");
+            println!(
+                "Use 'aethermail storage key backup-file --output <path>' to create a passphrase-protected backup."
+            );
         }
         KeyCommand::BackupFile { output } => {
             let passphrase = read_secret_line("Backup passphrase: ")?;
@@ -299,7 +300,7 @@ fn run_key_command(
             println!("Rotated database key.");
             println!("Schema version: {}", outcome.schema_version);
             println!(
-                "Reminder: old recovery phrases and backup files no longer work. Make a new backup now with 'aethermail storage key backup-phrase' or 'aethermail storage key backup-file'."
+                "Reminder: old recovery phrases and backup files no longer work. Make a new backup now with 'aethermail storage key backup-file --output <path>'."
             );
         }
     }

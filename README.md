@@ -96,7 +96,7 @@ Set `AETHERMAIL_DATA_DIR` to override it. The database file is `aethermail.sqlit
 
 Limitations:
 
-- **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered unless you have a backup. The CLI can export the database key as a 24-word recovery phrase or a passphrase-encrypted backup file, check a phrase or file against the active key, restore the key from either form, and rotate the key with a verified temp-file swap. Recovery phrases and backup passphrases are read from standard input, not command-line arguments. Rotation needs `--confirm` and warns that old recovery phrases and backup files stop working. Recovery commands work in safe mode because they do not open storage; backup, check, rotation and migration stay blocked. These key commands and confirmed plaintext migration passed Linux tests and native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager CI checks (runs 51017968280 and 51053316458), including process-crash recovery. Release app builds passed on macOS and Windows in run 51053316458. The audit log is not encrypted. Do not use real mailbox data yet.
+- **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered unless you have a backup. The CLI can write a passphrase-encrypted backup file, check a phrase or file against the active key, restore the key from a recovery phrase or backup file, and rotate the key with a verified temp-file swap. Plaintext recovery phrase output is disabled; use `backup-file` to make a backup. Recovery phrases and backup passphrases are read from standard input, not command-line arguments. Rotation needs `--confirm` and warns that old recovery phrases and backup files stop working. Recovery commands work in safe mode because they do not open storage; backup, check, rotation and migration stay blocked. These key commands and confirmed plaintext migration passed Linux tests and native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager CI checks (runs 51017968280 and 51053316458), including process-crash recovery. Release app builds passed on macOS and Windows in run 51053316458. The audit log is not encrypted. Do not use real mailbox data yet.
 - No passwords, OAuth tokens or refresh tokens are stored.
 - The local audit log records storage operations and denials, not message content, subjects, recipients or search queries.
 - Attachments are metadata only: filename, declared content type and size. They are never opened or executed.
@@ -117,7 +117,6 @@ Start with `--safe-mode` if configuration, keybindings or preferences are damage
 ## Key backup, recovery and rotation
 
 ```sh
-aethermail storage key backup-phrase
 aethermail storage key backup-file --output key.bin
 aethermail storage key check-phrase
 aethermail storage key check-file --input key.bin
@@ -126,6 +125,8 @@ aethermail storage key recover-file --input key.bin
 aethermail storage key rotate
 aethermail storage key rotate --confirm
 ```
+
+`backup-phrase` does not print the database key. It checks policy and prints a fixed message that plaintext recovery phrase output is disabled. Use `backup-file` to make a backup. Existing recovery phrases still work with `check-phrase` and `recover-phrase`.
 
 Commands that need a recovery phrase or backup passphrase read it from standard input, not command-line arguments. This keeps the secret out of shell history and process lists. When standard input is a terminal, the command prompts on standard error. To pipe the value, for example:
 
@@ -168,7 +169,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Components: FolderPane, MessageList, MessageViewer, StatusBar, CommandPalette, HelpOverlay, SearchView and ComposeView.
 - SQLite migrations version 2: accounts, folders, drafts, preferences, attachments metadata and starred flag, with foreign keys, WAL and transactions.
 - SQLCipher page encryption for the database, FTS5 index and sidecars, with a random 256-bit key in the OS credential store and a `storage.key-id` identifier file. Safe mode does not read the key or open storage.
-- Key backup, recovery and rotation through `aethermail storage key` CLI commands: export a 24-word recovery phrase, write or read a passphrase-encrypted backup file, check a phrase or file against the active key, recover in safe mode by checking the key against the active database read-only, and rotate the key with a crash-safe verified temp-file swap after `--confirm`. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including safe-mode file recovery, process-crash rotation recovery and release app builds.
+- Key backup, recovery and rotation through `aethermail storage key` CLI commands: write or read a passphrase-encrypted backup file, check a phrase or file against the active key, recover from a phrase or file in safe mode by checking the key against the active database read-only, and rotate the key with a crash-safe verified temp-file swap after `--confirm`. Plaintext recovery phrase output is disabled. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including safe-mode file recovery, process-crash rotation recovery and release app builds.
 - Async SQLx repositories behind the core policy and audit guard, with privacy-safe audit details.
 - Demo mode `aethermail --demo` with deterministic fictional data that is never overwritten.
 - SQLite FTS5 search over subject, sender, recipients and body, with literal term handling, bounds, snippets, index triggers and injection resistance.
