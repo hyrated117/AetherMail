@@ -20,7 +20,10 @@ use aethermail_storage::{
     rollback_key_rotation, verify_encrypted_database,
 };
 
-use crate::rotation::{recover_interrupted_rotation_with_store, rotation_recovery_pending};
+use crate::rotation::{
+    recover_interrupted_rotation_with_store, recover_interrupted_rotation_with_store_locked,
+    rotation_recovery_pending,
+};
 use crate::storage::DATABASE_FILE_NAME;
 use crate::{
     AppConfig, StartupError, VERSION, default_data_dir, open_secret_store_slot,
@@ -439,13 +442,17 @@ fn store_recovered_key(
 ) -> Result<(), MigrationError> {
     let (data_dir, mode) = prepare_context(&config, &policy)?;
     let audit = open_audit(&data_dir, mode)?;
+    // Hold the exclusive storage lock across verification and the credential-store
+    // write so a concurrent rotation cannot replace the key in between.
+    let _lock =
+        aethermail_storage::acquire_exclusive(&data_dir).map_err(MigrationError::Storage)?;
     let key_id_path = data_dir.join(STORAGE_KEY_ID_FILE_NAME);
     let key_id = read_storage_key_id(&key_id_path)
         .map_err(|_| MigrationError::Startup(StartupError::KeyIdentifierInvalid))?
         .ok_or(MigrationError::Startup(StartupError::KeyIdentifierMissing))?;
     let slot = open_secret_store_slot(provided_store)
         .map_err(|error| MigrationError::Startup(store_error(error)))?;
-    recover_interrupted_rotation_with_store(&data_dir, slot.store(), &audit)?;
+    recover_interrupted_rotation_with_store_locked(&data_dir, slot.store(), &audit)?;
     audit
         .append(
             AuditAction::MigrationStarted,
@@ -1233,6 +1240,74 @@ mod tests {
             .expect("get")
             .expect("key");
         assert_eq!(original, restored);
+    }
+
+    #[test]
+    fn recovery_requires_the_exclusive_storage_lock() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use super::read_storage_recovery_phrase_with_secret_store;
+        use super::recover_storage_key_from_phrase_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::{StorageError, acquire_exclusive};
+
+        let dir = TestDir::new("recovery-lock");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let store = MemorySecretStore::new();
+        migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate");
+        let phrase = read_storage_recovery_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            Some(&store),
+        )
+        .expect("read phrase");
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id");
+        let original = store.get(&key_id.secret_id()).expect("get").expect("key");
+        let second_store = MemorySecretStore::new();
+
+        let lock = acquire_exclusive(dir.path()).expect("exclusive lock");
+        let error = recover_storage_key_from_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &phrase,
+            Some(&second_store),
+        )
+        .expect_err("recovery must fail while the storage lock is held");
+        assert!(matches!(
+            error,
+            MigrationError::Storage(StorageError::InUse)
+        ));
+        assert!(
+            second_store
+                .get(&key_id.secret_id())
+                .expect("get")
+                .is_none()
+        );
+        drop(lock);
+
+        recover_storage_key_from_phrase_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &phrase,
+            Some(&second_store),
+        )
+        .expect("recover after lock release");
+        assert_eq!(
+            second_store
+                .get(&key_id.secret_id())
+                .expect("get")
+                .expect("key"),
+            original
+        );
+        acquire_exclusive(dir.path()).expect("recovery released the lock");
     }
 
     #[test]

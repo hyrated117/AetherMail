@@ -38,6 +38,7 @@ All notable changes to this project are recorded in this file. The format follow
 ### Security
 
 - Plaintext recovery phrase output is disabled. `aethermail storage key backup-phrase` checks policy and prints a fixed disabled message after the safe-mode and policy check. Existing recovery phrases still work with `check-phrase` and `recover-phrase`.
+- Key recovery holds the exclusive `storage.lock` across database verification and the credential-store write, so it cannot race with rotation. Interactive recovery phrase and backup passphrase prompts disable terminal echo. Backup files are created with mode `0600` at open time on Unix, and backup reads accept only the fixed backup file size.
 - Safe mode denies every capability, including the CLI storage commands.
 - Storage access checks `mail.sync` and writes an audit event before each read
   or write.

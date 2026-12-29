@@ -831,6 +831,64 @@ fn storage_key_backup_file_round_trips_after_key_loss() {
     assert!(stdout(&list).contains("Invoice for December"));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn interactive_secret_input_disables_terminal_echo() {
+    use std::io::Read;
+
+    let dir = migrated_dir("key-hidden-input");
+    let backup_path = dir.path().join("interactive-backup.bin");
+    let secret = "hidden-passphrase-42";
+    let quote = |value: &str| format!("'{}'", value.replace('\'', "'\\''"));
+    let command = format!(
+        "{} storage key backup-file --output {}",
+        quote(env!("CARGO_BIN_EXE_aethermail")),
+        quote(backup_path.to_str().expect("backup path"))
+    );
+    let mut child = Command::new("script")
+        .env("AETHERMAIL_DATA_DIR", dir.path())
+        .env("AETHERMAIL_TEST_KEY_FILE", test_key_file(dir.path()))
+        .args(["-q", "-e", "-c", &command, "/dev/null"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run aethermail in a pseudo-terminal");
+
+    let mut stdin = child.stdin.take().expect("open script stdin");
+    let mut script_stdout = child.stdout.take().expect("open script stdout");
+    let mut script_stderr = child.stderr.take().expect("open script stderr");
+    let mut output = Vec::new();
+    let mut byte = [0u8; 1];
+    while !output.ends_with(b"Backup passphrase: ") {
+        script_stdout
+            .read_exact(&mut byte)
+            .expect("read passphrase prompt");
+        output.push(byte[0]);
+    }
+    stdin
+        .write_all(format!("{secret}\n").as_bytes())
+        .expect("write passphrase");
+    drop(stdin);
+    script_stdout
+        .read_to_end(&mut output)
+        .expect("read script output");
+    let mut errors = Vec::new();
+    script_stderr
+        .read_to_end(&mut errors)
+        .expect("read script errors");
+    let status = child.wait().expect("wait for script");
+    assert!(
+        status.success(),
+        "script failed: {}",
+        String::from_utf8_lossy(&errors)
+    );
+    let text = String::from_utf8_lossy(&output);
+    assert!(text.contains("Wrote backup file"), "missing output: {text}");
+    assert!(!text.contains(secret), "passphrase was echoed: {text}");
+    assert!(backup_path.is_file());
+}
+
 #[test]
 fn storage_key_rotation_keeps_data_readable() {
     let dir = migrated_dir("key-rotate");

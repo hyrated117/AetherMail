@@ -26,6 +26,25 @@ pub(crate) fn recover_interrupted_rotation_with_store(
     secret_store: &dyn SecretStore,
     audit: &AuditLog,
 ) -> Result<(), StartupError> {
+    recover_interrupted_rotation(data_dir, secret_store, audit, false)
+}
+
+/// Repair or roll back an interrupted rotation while the caller holds the
+/// exclusive storage lock.
+pub(crate) fn recover_interrupted_rotation_with_store_locked(
+    data_dir: &Path,
+    secret_store: &dyn SecretStore,
+    audit: &AuditLog,
+) -> Result<(), StartupError> {
+    recover_interrupted_rotation(data_dir, secret_store, audit, true)
+}
+
+fn recover_interrupted_rotation(
+    data_dir: &Path,
+    secret_store: &dyn SecretStore,
+    audit: &AuditLog,
+    lock_held: bool,
+) -> Result<(), StartupError> {
     let database_path = data_dir.join(DATABASE_FILE_NAME);
     let key_id_path = data_dir.join(STORAGE_KEY_ID_FILE_NAME);
     let key_id = match read_storage_key_id(&key_id_path) {
@@ -48,7 +67,11 @@ pub(crate) fn recover_interrupted_rotation_with_store(
         return Ok(());
     }
 
-    let _lock = aethermail_storage::acquire_exclusive(data_dir).map_err(StartupError::Storage)?;
+    let _lock = if lock_held {
+        None
+    } else {
+        Some(aethermail_storage::acquire_exclusive(data_dir).map_err(StartupError::Storage)?)
+    };
     let state = inspect_key_rotation(&database_path).map_err(StartupError::Storage)?;
     let pending = get_secret(secret_store, &pending_id, audit)?;
     let active = get_secret(secret_store, &active_id, audit)?;

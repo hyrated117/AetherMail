@@ -15,6 +15,8 @@ use aethermail_core::{
 };
 use aethermail_security::{Decision, PolicyEngine, RuntimeMode};
 use clap::{Parser, Subcommand};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use serde::Deserialize;
 
 mod bootstrap;
@@ -308,13 +310,83 @@ fn run_key_command(
 }
 
 fn read_secret_line(prompt: &str) -> Result<String, Box<dyn Error>> {
-    if io::stdin().is_terminal() {
-        eprint!("{prompt}");
-        io::stderr().flush()?;
+    if !io::stdin().is_terminal() {
+        let mut line = String::new();
+        io::stdin().read_line(&mut line)?;
+        return Ok(trim_secret_line(&line));
     }
+    let line = read_hidden_secret_line(prompt);
+    eprintln!();
+    line
+}
+
+fn trim_secret_line(line: &str) -> String {
+    line.trim_end_matches(&['\r', '\n'][..]).to_owned()
+}
+
+fn read_hidden_secret_line(prompt: &str) -> Result<String, Box<dyn Error>> {
+    struct RawModeGuard;
+
+    impl Drop for RawModeGuard {
+        fn drop(&mut self) {
+            let _ = disable_raw_mode();
+        }
+    }
+
+    enable_raw_mode()?;
+    let _guard = RawModeGuard;
+    eprint!("{prompt}");
+    io::stderr().flush()?;
     let mut line = String::new();
-    io::stdin().read_line(&mut line)?;
-    Ok(line.trim_end_matches(&['\r', '\n'][..]).to_owned())
+    loop {
+        if let Event::Key(key) = event::read()? {
+            match handle_secret_key(&mut line, key) {
+                SecretKeyAction::Continue => {}
+                SecretKeyAction::Submit => return Ok(line),
+                SecretKeyAction::Cancel => return Err(invalid_input("secret input cancelled")),
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SecretKeyAction {
+    Continue,
+    Submit,
+    Cancel,
+}
+
+fn handle_secret_key(line: &mut String, key: KeyEvent) -> SecretKeyAction {
+    if !matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
+        return SecretKeyAction::Continue;
+    }
+    match key.code {
+        KeyCode::Enter => SecretKeyAction::Submit,
+        KeyCode::Backspace => {
+            line.pop();
+            SecretKeyAction::Continue
+        }
+        KeyCode::Esc => SecretKeyAction::Cancel,
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            SecretKeyAction::Cancel
+        }
+        KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            if line.is_empty() {
+                SecretKeyAction::Cancel
+            } else {
+                SecretKeyAction::Submit
+            }
+        }
+        KeyCode::Char(character)
+            if !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) =>
+        {
+            line.push(character);
+            SecretKeyAction::Continue
+        }
+        _ => SecretKeyAction::Continue,
+    }
 }
 
 fn print_rotation_warning() {
@@ -721,5 +793,50 @@ fn format_list(items: &[&str]) -> String {
         "none".to_owned()
     } else {
         items.join(", ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SecretKeyAction, handle_secret_key, trim_secret_line};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn secret_line_trims_only_line_endings() {
+        assert_eq!(trim_secret_line("secret phrase\r\n"), "secret phrase");
+        assert_eq!(trim_secret_line("secret phrase"), "secret phrase");
+    }
+
+    #[test]
+    fn hidden_secret_input_handles_editing_and_cancel_keys() {
+        let mut line = String::new();
+        for character in "pass".chars() {
+            assert_eq!(
+                handle_secret_key(
+                    &mut line,
+                    KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE)
+                ),
+                SecretKeyAction::Continue
+            );
+        }
+        assert_eq!(
+            handle_secret_key(
+                &mut line,
+                KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)
+            ),
+            SecretKeyAction::Continue
+        );
+        assert_eq!(line, "pas");
+        assert_eq!(
+            handle_secret_key(&mut line, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
+            SecretKeyAction::Submit
+        );
+        assert_eq!(
+            handle_secret_key(
+                &mut line,
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)
+            ),
+            SecretKeyAction::Cancel
+        );
     }
 }
