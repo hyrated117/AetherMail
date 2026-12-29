@@ -30,8 +30,6 @@ from github_helpers import (
     github_token,
     repository_slug,
     run_git,
-    slug_from_remote,
-    validate_slug,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -394,7 +392,7 @@ def main(
             )
 
         token = github_token()
-        repo = validate_slug(args.repo) if args.repo else repository_slug()
+        repo = repository_slug(args.repo)
         errors = check_required_jobs(
             repo,
             commit,

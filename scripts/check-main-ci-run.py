@@ -29,7 +29,6 @@ from github_helpers import (
     github_token,
     repository_slug,
     run_git,
-    validate_slug,
 )
 
 
@@ -179,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         commit = run_git("rev-parse", "--verify", f"{args.commit}^{{commit}}")
-        repo = validate_slug(args.repo) if args.repo else repository_slug()
+        repo = repository_slug(args.repo)
         record_path = Path(args.record)
         if args.check:
             errors, data = record_check.load_and_check(record_path, commit, repo)

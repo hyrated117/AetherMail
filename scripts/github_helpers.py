@@ -52,7 +52,9 @@ def slug_from_remote(remote: str) -> str:
     raise ValueError(f"could not parse repository from origin URL: {remote}")
 
 
-def repository_slug() -> str:
+def repository_slug(repo: str | None = None) -> str:
+    if repo:
+        return validate_slug(repo)
     env_repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     if env_repo:
         return validate_slug(env_repo)
