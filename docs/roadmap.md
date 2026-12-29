@@ -20,7 +20,7 @@ This page summarises the implementation roadmap. The full proposed release plan 
 - SQLite FTS5 search over subject, sender, recipients and body.
 - SQLCipher encrypted local storage with a key in the operating-system credential store and a `storage.key-id` identifier file.
 - Explicit plaintext migration with preview, confirmation, verification, old-file cleanup, fixed errors and `storage.lock` coordination.
-- Key backup, recovery and rotation through `aethermail storage key` CLI commands: 24-word recovery phrase, passphrase-encrypted backup file, safe-mode recovery, and rotation with a verified temp-file swap. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including release app builds.
+- Key backup, recovery and rotation through `aethermail storage key` CLI commands: passphrase-encrypted backup file, phrase or file recovery, safe-mode recovery, and rotation with a verified temp-file swap. Plaintext recovery phrase output is disabled. Verified on Linux and by native macOS (ARM64 and x86_64) and Windows (x86_64) CI checks (runs 51017968280 and 51053316458), including release app builds.
 - Local draft saving, reopening and discard confirmation.
 - Preferences restore for folder, locale, theme, view and account.
 - Safe mode empty state with storage disabled.

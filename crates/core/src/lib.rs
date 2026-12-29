@@ -45,8 +45,8 @@ pub use domain::{
     FolderId, Message, MessageId, ThreadId,
 };
 pub use migration::{
-    MigrationError, authorize_storage_key_rotation, backup_storage_key_file,
-    backup_storage_key_file_with_secret_store, check_storage_key_file,
+    MigrationError, authorize_storage_key_backup, authorize_storage_key_rotation,
+    backup_storage_key_file, backup_storage_key_file_with_secret_store, check_storage_key_file,
     check_storage_key_file_with_secret_store, check_storage_key_phrase,
     check_storage_key_phrase_with_secret_store, migrate_plaintext_storage,
     migrate_plaintext_storage_with_secret_store, preview_plaintext_migration,

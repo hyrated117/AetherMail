@@ -173,14 +173,13 @@ security default-keychain -d user -s "$original_default" >/dev/null || fail "cou
 original_default=""
 assert_no_state_change "unusable Keychain" "$data_dir" "$original_key_id" "$baseline_db"
 
-# Exercise key backup, check and rotation against the real Keychain.
-phrase_output="$("$binary" storage key backup-phrase)" || fail "backup-phrase failed"
-phrase="$(printf '%s\n' "$phrase_output" | awk 'NF==24 {print; exit}')"
-[[ -n "$phrase" ]] || fail "backup-phrase did not print 24 words"
-printf '%s\n' "$phrase" > "$workdir/recovery-phrase.txt"
-
-check_phrase_output="$(printf '%s\n' "$phrase" | "$binary" storage key check-phrase)" || fail "check-phrase failed"
-[[ "$check_phrase_output" == *'Recovery phrase matches the active database key.'* ]] || fail "check-phrase did not report a match"
+# Plaintext recovery phrase output must be disabled. Exercise backup-file,
+# check-file and rotation against the real Keychain.
+disabled_phrase_output="$("$binary" storage key backup-phrase)" || fail "backup-phrase failed"
+[[ "$disabled_phrase_output" == *'Plaintext recovery phrase output is disabled.'* ]] || fail "backup-phrase did not report that output is disabled: $disabled_phrase_output"
+if printf '%s\n' "$disabled_phrase_output" | awk 'NF==24 {found=1} END {exit !found}'; then
+  fail "backup-phrase printed 24 words"
+fi
 
 printf 'native-check-passphrase\n' | "$binary" storage key backup-file --output "$workdir/backup.aeb" >/dev/null || fail "backup-file failed"
 [[ -f "$workdir/backup.aeb" ]] || fail "backup-file did not create the file"
@@ -192,33 +191,18 @@ check_file_output="$(printf 'native-check-passphrase\n' | "$binary" storage key 
 rotated_output="$("$binary" storage show account-1 m1)" || fail "reopening encrypted storage after rotation failed"
 assert_message_output "$rotated_output" "rotated reopen"
 
-# Old backups must stop matching after rotation, and new backups must be made
-# for the recovery checks against the real Keychain.
-if old_phrase_check="$(printf '%s\n' "$phrase" | "$binary" storage key check-phrase 2>&1)"; then
-  fail "old recovery phrase still matched after rotation"
-fi
-[[ "$(printf '%s\n' "$old_phrase_check" | tail -n 1)" == 'aethermail: backup key does not match the active database key' ]] || fail "unexpected old phrase check error: $old_phrase_check"
+# Old backup files must stop matching after rotation, and a new backup file
+# must be made for the safe-mode recovery check against the real Keychain.
 if old_file_check="$(printf 'native-check-passphrase\n' | "$binary" storage key check-file --input "$workdir/backup.aeb" 2>&1)"; then
   fail "old backup file still matched after rotation"
 fi
 [[ "$(printf '%s\n' "$old_file_check" | tail -n 1)" == 'aethermail: backup key does not match the active database key' ]] || fail "unexpected old file check error: $old_file_check"
 
-rotated_phrase_output="$("$binary" storage key backup-phrase)" || fail "backup-phrase after rotation failed"
-rotated_phrase="$(printf '%s\n' "$rotated_phrase_output" | awk 'NF==24 {print; exit}')"
-[[ -n "$rotated_phrase" ]] || fail "backup-phrase after rotation did not print 24 words"
 printf 'native-recovery-passphrase\n' | "$binary" storage key backup-file --output "$workdir/recovery-backup.aeb" >/dev/null || fail "backup-file after rotation failed"
 [[ -f "$workdir/recovery-backup.aeb" ]] || fail "backup-file after rotation did not create the file"
 
 # Real key recovery: delete the active Keychain entry, then restore the key
-# from the recovery phrase and, after a second loss, from the backup file in
-# safe mode.
-delete_active_key "$data_dir"
-run_expect_failure "missing active key before phrase recovery" "$data_dir" 'aethermail: database key is missing; restore the key or a backup'
-recover_phrase_output="$(printf '%s\n' "$rotated_phrase" | "$binary" storage key recover-phrase)" || fail "recover-phrase failed"
-[[ "$recover_phrase_output" == *'Restored database key from recovery phrase.'* ]] || fail "recover-phrase did not report success: $recover_phrase_output"
-phrase_recovered_output="$("$binary" storage show account-1 m1)" || fail "reopening storage after phrase recovery failed"
-assert_message_output "$phrase_recovered_output" "phrase recovery reopen"
-
+# from the backup file in safe mode.
 delete_active_key "$data_dir"
 run_expect_failure "missing active key before file recovery" "$data_dir" 'aethermail: database key is missing; restore the key or a backup'
 recover_file_output="$(printf 'native-recovery-passphrase\n' | "$binary" --safe-mode storage key recover-file --input "$workdir/recovery-backup.aeb")" || fail "safe-mode recover-file failed"
@@ -249,14 +233,10 @@ if security find-generic-password -s 'AetherMail AI' -a "$pending_account" >/dev
 fi
 crash_rotated_output="$("$binary" storage show account-1 m1)" || fail "reopening storage after rotation crash recovery failed"
 assert_message_output "$crash_rotated_output" "rotation crash recovery reopen"
-crash_rotated_phrase_output="$("$binary" storage key backup-phrase)" || fail "backup-phrase after crash rotation failed"
-crash_rotated_phrase="$(printf '%s\n' "$crash_rotated_phrase_output" | awk 'NF==24 {print; exit}')"
-[[ -n "$crash_rotated_phrase" ]] || fail "backup-phrase after crash rotation did not print 24 words"
-printf '%s\n' "$crash_rotated_phrase" | "$binary" storage key check-phrase >/dev/null || fail "new phrase after crash rotation does not match"
-if old_runtime_check="$(printf '%s\n' "$rotated_phrase" | "$binary" storage key check-phrase 2>&1)"; then
-  fail "recovery phrase from before crash rotation still matches"
-fi
-[[ "$(printf '%s\n' "$old_runtime_check" | tail -n 1)" == 'aethermail: backup key does not match the active database key' ]] || fail "unexpected pre-crash phrase check error: $old_runtime_check"
+printf 'crash-recovery-passphrase\n' | "$binary" storage key backup-file --output "$workdir/crash-recovery-backup.aeb" >/dev/null || fail "backup-file after crash rotation failed"
+[[ -f "$workdir/crash-recovery-backup.aeb" ]] || fail "backup-file after crash rotation did not create the file"
+check_crash_file_output="$(printf 'crash-recovery-passphrase\n' | "$binary" storage key check-file --input "$workdir/crash-recovery-backup.aeb")" || fail "check-file after crash rotation failed"
+[[ "$check_crash_file_output" == *'Backup file matches the active database key.'* ]] || fail "check-file after crash rotation did not report a match"
 
 # Migration preview must report no plaintext database for an encrypted store.
 migration_output="$("$binary" storage migrate 2>&1)" || true

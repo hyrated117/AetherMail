@@ -319,17 +319,14 @@ try {
     [AetherMailCredentialCheck]::DeleteGeneric($unusableTarget)
   }
 
-  # Exercise key backup, check and rotation against real Credential Manager.
-  $phraseOutput = & $binary storage key backup-phrase
+  # Plaintext recovery phrase output must be disabled. Exercise backup-file,
+  # check-file and rotation against real Credential Manager.
+  $disabledPhraseOutput = & $binary storage key backup-phrase
   Assert-True ($LASTEXITCODE -eq 0) "backup-phrase failed"
-  $phraseLine = ($phraseOutput -join "`n") -split "`r?`n" | Where-Object { ($_ -split '\s+').Count -eq 24 } | Select-Object -First 1
-  Assert-True ($null -ne $phraseLine -and $phraseLine.Trim().Length -gt 0) "backup-phrase did not print 24 words"
-  [System.IO.File]::WriteAllText((Join-Path $workdir "recovery-phrase.txt"), $phraseLine)
-
-  $checkPhraseOutput = $phraseLine | & $binary storage key check-phrase
-  Assert-True ($LASTEXITCODE -eq 0) "check-phrase failed"
-  $checkPhraseText = ($checkPhraseOutput -join "`n")
-  Assert-True ($checkPhraseText.Contains("Recovery phrase matches the active database key.")) "check-phrase did not report a match"
+  $disabledPhraseText = ($disabledPhraseOutput -join "`n")
+  Assert-True ($disabledPhraseText.Contains("Plaintext recovery phrase output is disabled.")) "backup-phrase did not report that output is disabled"
+  $printedPhraseLine = ($disabledPhraseOutput -join "`n") -split "`r?`n" | Where-Object { ($_ -split '\s+').Count -eq 24 } | Select-Object -First 1
+  Assert-True ($null -eq $printedPhraseLine) "backup-phrase printed 24 words"
 
   "native-check-passphrase" | & $binary storage key backup-file --output (Join-Path $workdir "backup.aeb") | Out-Null
   Assert-True ($LASTEXITCODE -eq 0) "backup-file failed"
@@ -346,12 +343,9 @@ try {
   Assert-True ($LASTEXITCODE -eq 0) "reopening encrypted storage after rotation failed"
   Assert-MessageOutput $rotatedOutput "rotated reopen"
 
-  # Old backups must stop matching after rotation.
+  # Old backup files must stop matching after rotation.
   $ErrorActionPreference = "Continue"
   try {
-    $oldPhraseCheck = $phraseLine | & $binary storage key check-phrase 2>&1
-    Assert-True ($LASTEXITCODE -ne 0) "old recovery phrase still matched after rotation"
-    Assert-StartupFailure $oldPhraseCheck @("aethermail: backup key does not match the active database key") "old recovery phrase after rotation"
     $oldFileCheck = "native-check-passphrase" | & $binary storage key check-file --input (Join-Path $workdir "backup.aeb") 2>&1
     Assert-True ($LASTEXITCODE -ne 0) "old backup file still matched after rotation"
     Assert-StartupFailure $oldFileCheck @("aethermail: backup key does not match the active database key") "old backup file after rotation"
@@ -359,37 +353,16 @@ try {
     $ErrorActionPreference = "Stop"
   }
 
-  # Make fresh backups for the real recovery checks against Credential Manager.
-  $rotatedPhraseOutput = & $binary storage key backup-phrase
-  Assert-True ($LASTEXITCODE -eq 0) "backup-phrase after rotation failed"
-  $rotatedPhraseLine = ($rotatedPhraseOutput -join "`n") -split "`r?`n" | Where-Object { ($_ -split '\s+').Count -eq 24 } | Select-Object -First 1
-  Assert-True ($null -ne $rotatedPhraseLine -and $rotatedPhraseLine.Trim().Length -gt 0) "backup-phrase after rotation did not print 24 words"
+  # Make a fresh backup file for the real recovery check against Credential Manager.
   "native-recovery-passphrase" | & $binary storage key backup-file --output (Join-Path $workdir "recovery-backup.aeb") | Out-Null
   Assert-True ($LASTEXITCODE -eq 0) "backup-file after rotation failed"
   Assert-True (Test-Path -LiteralPath (Join-Path $workdir "recovery-backup.aeb")) "backup-file after rotation did not create the file"
 
-  # Real key recovery: delete the active credential, restore from the phrase,
-  # then delete it again and restore from the file in safe mode.
+  # Real key recovery: delete the active credential, then restore from the
+  # backup file in safe mode.
   $activePrefix = Get-KeySecretPrefix $dataDir
   $activeTarget = "$activePrefix.key.AetherMail AI"
   Assert-True ([AetherMailCredentialCheck]::HasGeneric($activeTarget)) "active credential entry is missing before recovery test"
-  [AetherMailCredentialCheck]::DeleteGeneric($activeTarget)
-  $ErrorActionPreference = "Continue"
-  try {
-    $missingOutput = & $binary status 2>&1
-    Assert-True ($LASTEXITCODE -ne 0) "missing key before phrase recovery: startup succeeded"
-    Assert-StartupFailure $missingOutput @("aethermail: database key is missing; restore the key or a backup") "missing key before phrase recovery"
-  } finally {
-    $ErrorActionPreference = "Stop"
-  }
-  $recoverPhraseOutput = $rotatedPhraseLine | & $binary storage key recover-phrase
-  Assert-True ($LASTEXITCODE -eq 0) "recover-phrase failed: $($recoverPhraseOutput -join ' ')"
-  Assert-True ((($recoverPhraseOutput -join "`n").Contains("Restored database key from recovery phrase."))) "recover-phrase did not report success"
-  $phraseRecoveredOutput = & $binary storage show account-1 m1
-  Assert-True ($LASTEXITCODE -eq 0) "reopening storage after phrase recovery failed"
-  Assert-MessageOutput $phraseRecoveredOutput "phrase recovery reopen"
-
-  Assert-True ([AetherMailCredentialCheck]::HasGeneric($activeTarget)) "recover-phrase did not restore the credential entry"
   [AetherMailCredentialCheck]::DeleteGeneric($activeTarget)
   $ErrorActionPreference = "Continue"
   try {
@@ -425,21 +398,12 @@ try {
   $crashRotatedOutput = & $binary storage show account-1 m1
   Assert-True ($LASTEXITCODE -eq 0) "reopening storage after rotation crash recovery failed"
   Assert-MessageOutput $crashRotatedOutput "rotation crash recovery reopen"
-  $crashRotatedPhraseOutput = & $binary storage key backup-phrase
-  Assert-True ($LASTEXITCODE -eq 0) "backup-phrase after crash rotation failed"
-  $crashRotatedPhraseLine = ($crashRotatedPhraseOutput -join "`n") -split "`r?`n" | Where-Object { ($_ -split '\s+').Count -eq 24 } | Select-Object -First 1
-  Assert-True ($null -ne $crashRotatedPhraseLine -and $crashRotatedPhraseLine.Trim().Length -gt 0) "backup-phrase after crash rotation did not print 24 words"
-  $checkCrashPhrase = $crashRotatedPhraseLine | & $binary storage key check-phrase
-  Assert-True ($LASTEXITCODE -eq 0) "new phrase after crash rotation does not match"
-  Assert-True ((($checkCrashPhrase -join "`n").Contains("Recovery phrase matches the active database key."))) "new phrase after crash rotation did not report a match"
-  $ErrorActionPreference = "Continue"
-  try {
-    $oldRuntimeCheck = $rotatedPhraseLine | & $binary storage key check-phrase 2>&1
-    Assert-True ($LASTEXITCODE -ne 0) "recovery phrase from before crash rotation still matches"
-    Assert-StartupFailure $oldRuntimeCheck @("aethermail: backup key does not match the active database key") "pre-crash phrase after crash rotation"
-  } finally {
-    $ErrorActionPreference = "Stop"
-  }
+  "crash-recovery-passphrase" | & $binary storage key backup-file --output (Join-Path $workdir "crash-recovery-backup.aeb") | Out-Null
+  Assert-True ($LASTEXITCODE -eq 0) "backup-file after crash rotation failed"
+  Assert-True (Test-Path -LiteralPath (Join-Path $workdir "crash-recovery-backup.aeb")) "backup-file after crash rotation did not create the file"
+  $checkCrashFileOutput = "crash-recovery-passphrase" | & $binary storage key check-file --input (Join-Path $workdir "crash-recovery-backup.aeb")
+  Assert-True ($LASTEXITCODE -eq 0) "check-file after crash rotation failed"
+  Assert-True ((($checkCrashFileOutput -join "`n").Contains("Backup file matches the active database key."))) "check-file after crash rotation did not report a match"
 
   $migrationOutput = & $binary storage migrate 2>&1
   $migrationText = ($migrationOutput -join "`n")
