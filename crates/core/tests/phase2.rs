@@ -202,10 +202,7 @@ async fn async_guard_round_trips_drafts_preferences_demo_and_search() {
         "Quarterly",
         "Archive",
     ] {
-        assert!(
-            !audit.contains(secret),
-            "audit leaked private value: {secret}"
-        );
+        assert!(!audit.contains(secret), "audit leaked a private value");
     }
     assert!(audit.contains("operation=draft_save"));
     assert!(audit.contains("operation=search_fts"));
