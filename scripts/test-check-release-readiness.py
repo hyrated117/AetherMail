@@ -19,6 +19,8 @@ SCRIPT = ROOT / "scripts" / "check-release-readiness.py"
 
 sys.dont_write_bytecode = True
 
+from github_helpers import slug_from_remote
+
 
 def load_script():
     spec = importlib.util.spec_from_file_location("release_readiness", SCRIPT)
@@ -110,12 +112,7 @@ class TagVersionTests(unittest.TestCase):
 
 
 class RepositorySlugTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.module = load_script()
-
     def test_remote_urls(self) -> None:
-        module = self.module
         cases = {
             "https://github.com/owner/repo.git": "owner/repo",
             "https://github.com/owner/repo": "owner/repo",
@@ -124,12 +121,11 @@ class RepositorySlugTests(unittest.TestCase):
         }
         for remote, expected in cases.items():
             with self.subTest(remote=remote):
-                self.assertEqual(module.slug_from_remote(remote), expected)
+                self.assertEqual(slug_from_remote(remote), expected)
 
     def test_unknown_remote_rejected(self) -> None:
-        module = self.module
         with self.assertRaises(ValueError):
-            module.slug_from_remote("/local/path/repo")
+            slug_from_remote("/local/path/repo")
 
 
 def workflow_run(records, run_id, *, conclusion="success", status="completed"):
