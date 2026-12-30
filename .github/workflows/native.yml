@@ -176,7 +176,7 @@ jobs:
     permissions:
       actions: write
     needs: platform-tests
-    if: ${{ always() && github.run_attempt < 3 }}
+    if: ${{ always() && (needs.platform-tests.result == 'failure' || needs.platform-tests.result == 'cancelled') && github.run_attempt < 3 }}
     steps:
       - name: Rerun failed jobs only when macOS ARM64 was cancelled before starting
         env:
