@@ -1,0 +1,42 @@
+name: Test needs
+on: push
+permissions:
+  contents: read
+jobs:
+  platform-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: ok
+          - leg: cancel
+    steps:
+      - name: Ok
+        if: matrix.leg == 'ok'
+        run: echo ok
+      - name: Cancel by timeout
+        if: matrix.leg == 'cancel'
+        run: sleep 200
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: platform-tests
+    if: ${{ always() }}
+    steps:
+      - run: echo "needs=${{ toJSON(needs) }}"
+  probe-bang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: platform-tests
+    if: ${{ always() && !success() }}
+    steps:
+      - run: echo ran-bang
+  probe-explicit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: platform-tests
+    if: ${{ always() && (needs['platform-tests'].result == 'failure' || needs['platform-tests'].result == 'cancelled') }}
+    steps:
+      - run: echo ran-explicit
