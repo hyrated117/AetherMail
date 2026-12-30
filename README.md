@@ -98,7 +98,7 @@ Limitations:
 
 - **Encrypted local storage needs the OS credential store.** SQLCipher encrypts the database and FTS5 index. The key is held in macOS Keychain, Windows Credential Manager or Linux Secret Service. Headless Linux without Secret Service fails closed. Existing plaintext databases are rejected at startup and are left unchanged. Use `aethermail storage migrate` to preview counts and `aethermail storage migrate --confirm` to encrypt the known schema versions 1 and 2. Migration warns that the key is held only in the OS credential store and that deleting old files does not guarantee physical erasure. Lost keys cannot be recovered unless you have a backup. The CLI can write a passphrase-encrypted backup file, check a phrase or file against the active key, restore the key from a recovery phrase or backup file, and rotate the key with a verified temp-file swap. Plaintext recovery phrase output is disabled; use `backup-file` to make a backup. Recovery phrases and backup passphrases are read from standard input, not command-line arguments. Rotation needs `--confirm` and warns that old recovery phrases and backup files stop working. Recovery commands work in safe mode because they do not open storage; backup, check, rotation and migration stay blocked. These key commands and confirmed plaintext migration passed Linux tests and native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager CI checks (runs 51017968280 and 51053316458), including process-crash recovery. Release app builds passed on macOS and Windows in run 51053316458. The audit log is not encrypted. Do not use real mailbox data yet.
 - No passwords, OAuth tokens or refresh tokens are stored.
-- The local audit log records storage operations and denials, not message content, subjects, recipients or search queries.
+- The local audit log records storage operations and denials, not message content, subjects, recipients, account identifiers or search queries.
 - Attachments are metadata only: filename, declared content type and size. They are never opened or executed.
 - Database write and search lists are bounded. There is no real mail sync.
 
@@ -200,7 +200,7 @@ Snapshots live in `crates/ui/tests/snapshots/`. To update snapshots after a deli
 - Secure by default: AI, plugins, telemetry, remote images, HTML mail and attachment auto-open are off in policy.
 - Every storage call goes through the core policy and audit guard.
 - Safe mode denies every capability and does not open storage.
-- Email content is untrusted: plain text only, with escaped control characters.
+- Email content is untrusted: plain text only, with escaped control and bidi control characters.
 - Never log message content, subjects, addresses, search queries, drafts, passwords or tokens.
 - No custom cryptography. SQLCipher uses SQLCipher Community Edition with bundled OpenSSL; the key stays in the OS credential store and never goes into SQL, logs or audit details. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - No control is complete until it is implemented and tested. See [docs/security/controls.md](docs/security/controls.md).

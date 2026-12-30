@@ -80,7 +80,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<Option<StoredMessage>, StorageAccessError> {
-        let detail = format!("operation=get; account={account_id}; message={id}");
+        let detail = format!("operation=get; account=redacted; message={id}");
         let database = self.authorize_storage(AuditAction::StorageRead, "get", &detail)?;
         database
             .messages()
@@ -96,8 +96,7 @@ impl App {
         limit: usize,
         cursor: Option<&MailboxCursor>,
     ) -> Result<MailboxPage, StorageAccessError> {
-        let detail =
-            format!("operation=list; account={account_id}; folder={folder}; limit={limit}");
+        let detail = format!("operation=list; account=redacted; folder={folder}; limit={limit}");
         let database = self.authorize_storage(AuditAction::StorageRead, "list", &detail)?;
         database
             .messages()
@@ -112,7 +111,7 @@ impl App {
         query: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>, StorageAccessError> {
-        let detail = format!("operation=search; account={account_id}; limit={limit}");
+        let detail = format!("operation=search; account=redacted; limit={limit}");
         let database = self.authorize_storage(AuditAction::StorageRead, "search", &detail)?;
         database
             .messages()
@@ -122,10 +121,7 @@ impl App {
 
     /// Insert one message.
     pub fn insert_message(&self, message: &NewMessage) -> Result<(), StorageAccessError> {
-        let detail = format!(
-            "operation=insert; account={}; message={}",
-            message.account_id, message.id
-        );
+        let detail = format!("operation=insert; account=redacted; message={}", message.id);
         let database = self.authorize_storage(AuditAction::StorageWrite, "insert", &detail)?;
         database
             .messages()
@@ -135,7 +131,7 @@ impl App {
 
     /// Delete one message in one account.
     pub fn delete_message(&self, account_id: &str, id: &str) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=delete; account={account_id}; message={id}");
+        let detail = format!("operation=delete; account=redacted; message={id}");
         let database = self.authorize_storage(AuditAction::StorageWrite, "delete", &detail)?;
         database
             .messages()
@@ -146,10 +142,7 @@ impl App {
     /// Save or update one local draft through SQLx. Draft content is not
     /// written to the audit log.
     pub async fn save_draft_async(&self, draft: &DraftRecord) -> Result<(), StorageAccessError> {
-        let detail = format!(
-            "operation=draft_save; account={}; draft={}",
-            draft.account_id, draft.id
-        );
+        let detail = format!("operation=draft_save; account=redacted; draft={}", draft.id);
         let store = self.authorize_phase2(AuditAction::StorageWrite, "draft_save", &detail)?;
         store
             .save_draft(draft)
@@ -162,8 +155,8 @@ impl App {
         &self,
         account_id: &str,
     ) -> Result<Vec<DraftRecord>, StorageAccessError> {
-        let detail = format!("operation=draft_list; account={account_id}");
-        let store = self.authorize_phase2(AuditAction::StorageRead, "draft_list", &detail)?;
+        let detail = "operation=draft_list; account=redacted";
+        let store = self.authorize_phase2(AuditAction::StorageRead, "draft_list", detail)?;
         store
             .list_drafts(account_id)
             .await
@@ -176,7 +169,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=draft_delete; account={account_id}; draft={id}");
+        let detail = format!("operation=draft_delete; account=redacted; draft={id}");
         let store = self.authorize_phase2(AuditAction::StorageWrite, "draft_delete", &detail)?;
         store
             .delete_draft(account_id, id)
@@ -191,8 +184,8 @@ impl App {
         display_name: &str,
         address: &str,
     ) -> Result<(), StorageAccessError> {
-        let detail = format!("operation=account_prepare; account={account_id}");
-        let store = self.authorize_phase2(AuditAction::StorageWrite, "account_prepare", &detail)?;
+        let detail = "operation=account_prepare; account=redacted";
+        let store = self.authorize_phase2(AuditAction::StorageWrite, "account_prepare", detail)?;
         store
             .ensure_account(account_id, display_name, address)
             .await
@@ -224,8 +217,8 @@ impl App {
         &self,
         account_id: &str,
     ) -> Result<Vec<FolderSummary>, StorageAccessError> {
-        let detail = format!("operation=folders; account={account_id}");
-        let store = self.authorize_phase2(AuditAction::StorageRead, "folders", &detail)?;
+        let detail = "operation=folders; account=redacted";
+        let store = self.authorize_phase2(AuditAction::StorageRead, "folders", detail)?;
         store
             .list_folders(account_id)
             .await
@@ -240,7 +233,7 @@ impl App {
         limit: usize,
     ) -> Result<Vec<MessageSummary>, StorageAccessError> {
         let detail =
-            format!("operation=list_bounded; account={account_id}; folder={folder}; limit={limit}");
+            format!("operation=list_bounded; account=redacted; folder={folder}; limit={limit}");
         let store = self.authorize_phase2(AuditAction::StorageRead, "list_bounded", &detail)?;
         store
             .list_messages(account_id, folder, limit)
@@ -254,7 +247,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<Option<MessageDetail>, StorageAccessError> {
-        let detail = format!("operation=detail; account={account_id}; message={id}");
+        let detail = format!("operation=detail; account=redacted; message={id}");
         let store = self.authorize_phase2(AuditAction::StorageRead, "detail", &detail)?;
         store
             .get_message_detail(account_id, id)
@@ -270,7 +263,7 @@ impl App {
         query: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>, StorageAccessError> {
-        let detail = format!("operation=search_fts; account={account_id}; limit={limit}");
+        let detail = format!("operation=search_fts; account=redacted; limit={limit}");
         let store = self.authorize_phase2(AuditAction::StorageRead, "search_fts", &detail)?;
         store
             .search_messages(account_id, query, limit)
@@ -285,8 +278,7 @@ impl App {
         id: &str,
         is_read: bool,
     ) -> Result<bool, StorageAccessError> {
-        let detail =
-            format!("operation=set_read; account={account_id}; message={id}; read={is_read}");
+        let detail = format!("operation=set_read; account=redacted; message={id}; read={is_read}");
         let store = self.authorize_phase2(AuditAction::StorageWrite, "set_read", &detail)?;
         store
             .set_message_read(account_id, id, is_read)
@@ -301,9 +293,8 @@ impl App {
         id: &str,
         is_starred: bool,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!(
-            "operation=set_starred; account={account_id}; message={id}; starred={is_starred}"
-        );
+        let detail =
+            format!("operation=set_starred; account=redacted; message={id}; starred={is_starred}");
         let store = self.authorize_phase2(AuditAction::StorageWrite, "set_starred", &detail)?;
         store
             .set_message_starred(account_id, id, is_starred)
@@ -318,7 +309,7 @@ impl App {
         id: &str,
         folder: &str,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=move; account={account_id}; message={id}; folder={folder}");
+        let detail = format!("operation=move; account=redacted; message={id}; folder={folder}");
         let store = self.authorize_phase2(AuditAction::StorageWrite, "move", &detail)?;
         store
             .move_message(account_id, id, folder)
@@ -332,7 +323,7 @@ impl App {
         account_id: &str,
         id: &str,
     ) -> Result<bool, StorageAccessError> {
-        let detail = format!("operation=delete_async; account={account_id}; message={id}");
+        let detail = format!("operation=delete_async; account=redacted; message={id}");
         let store = self.authorize_phase2(AuditAction::StorageWrite, "delete_async", &detail)?;
         store
             .delete_message(account_id, id)
