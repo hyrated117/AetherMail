@@ -22,9 +22,9 @@ lists the records and approvals still needed to close all open entry gates.
 ## Inventory refresh for this checkout (2026-12-28)
 
 The inventory tables and licence file copies were refreshed against this
-checkout's `Cargo.lock`. They now record all 352 third-party packages in that
-lockfile: 244 release components and 108 lockfile-only packages. The 244
-release components are the 242 third-party packages in the
+checkout's `Cargo.lock`. They now record all 353 third-party packages in that
+lockfile: 245 release components and 108 lockfile-only packages. The 245
+release components are the 243 third-party packages in the
 `aethermail-app` release tree for the three x86 targets (20 of them proc-macro
 crates) plus the two bundled source build dependencies `openssl-src` and
 `sqlcipher-src`.
@@ -214,7 +214,7 @@ changes in this packet.
 - [`README.md`](README.md): this file, findings, decision list and approval
   block.
 - [`inventory/release-crates.md`](inventory/release-crates.md): readable table of
-  the 244 release components in this checkout's `Cargo.lock`, declared
+  the 245 release components in this checkout's `Cargo.lock`, declared
   licences and exact licence file paths.
 - [`inventory/release-crates.csv`](inventory/release-crates.csv): same data plus
   archive names and SHA-256 checksums.
