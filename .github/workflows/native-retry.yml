@@ -1,0 +1,41 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Native CI Retry
+
+on:
+  workflow_run:
+    workflows: ["Native CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry-cancelled-macos-arm64:
+    name: Retry cancelled macOS ARM64 Native CI job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    if: ${{ github.event.workflow_run.run_attempt < 3 && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') }}
+    steps:
+      - name: Rerun failed jobs only when macOS ARM64 was cancelled before starting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="${{ github.event.workflow_run.id }}"
+          jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${run_id}/jobs")
+          job_id=$(jq -r '[.jobs[] | select(.name | contains("macos-latest")) | select(.conclusion == "cancelled") | select((.steps // []) | length == 0) | select(.runner_id == null or .runner_id == 0)][0].id // empty' <<<"$jobs")
+          if [ -z "$job_id" ]; then
+            echo "No cancelled macOS ARM64 job without an acquired runner; skipping retry."
+            exit 0
+          fi
+          other_failures=$(jq --argjson target "$job_id" '[.jobs[] | select(.id != $target) | select(.conclusion == "failure" or .conclusion == "cancelled")] | length' <<<"$jobs")
+          if [ "$other_failures" -ne 0 ]; then
+            echo "Other failed or cancelled jobs exist in run ${run_id}; skipping retry."
+            exit 0
+          fi
+          echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${run_id} (attempt ${{ github.event.workflow_run.run_attempt }})."
+          gh run rerun "$run_id" --failed --repo "${{ github.repository }}"
