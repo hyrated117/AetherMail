@@ -191,4 +191,4 @@ jobs:
             exit 0
           fi
           echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${run_id} (attempt ${{ github.run_attempt }})."
-          gh run rerun "$run_id" --job "$job_id"
+          gh run rerun "$run_id" --job "$job_id" --repo "${{ github.repository }}"
