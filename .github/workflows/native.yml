@@ -208,5 +208,4 @@ jobs:
       - name: Print needs context and status functions
         run: |
           echo "needs=${{ toJSON(needs) }}"
-          echo "success=${{ success() }} failure=${{ failure() }} cancelled=${{ cancelled() }}"
 
