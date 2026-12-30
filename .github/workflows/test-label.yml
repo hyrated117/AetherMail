@@ -1,0 +1,10 @@
+name: Label test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: macos-99
+    timeout-minutes: 2
+    steps:
+      - run: echo hi
