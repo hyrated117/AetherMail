@@ -23,7 +23,7 @@ jobs:
       - name: Rerun failed jobs only when macOS ARM64 was cancelled before starting
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52793325710"
+          RUN_ID: "52787062672"
         run: |
           set -euo pipefail
           run_id="${RUN_ID}"
