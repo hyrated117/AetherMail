@@ -244,7 +244,7 @@ Phase 1 delivered the secure foundation. Phase 2 adds the terminal interface, lo
 - Full RTL layout, accessibility verification and translations beyond English are not implemented.
 - Attachment sandboxing, malware scanning and HTML email rendering are not implemented.
 - The prompt firewall baseline is not a complete injection defence.
-- The release workflow has not run, no test tag was created, and signing, SBOM publication, release security scan and GitHub repository settings remain unverified. The workflow has a manual `dry-run` mode that runs checks, the security audit, SBOM generation and signing without publishing a release. See [how to start it](docs/ci-and-repository-settings-checklist.md#start-the-release-workflow-without-publishing).
+- The Release workflow has no full release run on a tag. Manual dry-run run 52049558480 on `main` passed on 2026-12-27: the `Security audit` and `Build and sign` jobs passed, and its artifact signatures, checksums and SBOM were verified. No test tag was created. No release, release approval record or published SBOM exists. Branch protection, required checks, secret scanning, push protection, private vulnerability reporting, tag protection and release environment approval are enabled (verified via GitHub API on 2026-12-27). The workflow has a manual `dry-run` mode that runs checks, the security audit, SBOM generation and signing without publishing a release. See [how to start it](docs/ci-and-repository-settings-checklist.md#start-the-release-workflow-without-publishing).
 - Basic storage latency was measured once on a temporary debug build; it is not a benchmark or guarantee.
 
 ## Licence and trademarks

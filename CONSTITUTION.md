@@ -143,9 +143,10 @@ checks on macOS and Windows when platform paths change or on manual dispatch.
 handles releases.
 Workflow jobs, job timeouts and recorded run status are in the [CI and
 repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
-Branch protection and required checks still need repository settings. This
-baseline is a target until it is configured and passes. Do not claim it is
-enforced before then.
+Branch protection and the 11 required checks are enabled (verified via GitHub
+API on 2026-12-27). Secret scanning, push protection, private vulnerability
+reporting, the `v*` tag ruleset and the `release` environment approval are also
+enabled. Do not claim a check passed on a pull request unless its run passed.
 
 ## Review, adoption and changes
 

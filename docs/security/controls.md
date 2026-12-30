@@ -31,7 +31,7 @@ The current repository is Phase 2: a terminal interface over a secure local foun
 | Immutable security keybindings | Implemented, used by TUI | Keymap crate parses key strokes, validates duplicates, prefixes and inheritance, protects reserved recovery keys and ignores custom keybindings in safe mode. The TUI resolves normal-mode keys through the keymap engine and handles Compose, Search and Palette text input directly. |
 | Localisation | Implemented, English only | UI labels, status, errors, help, search and compose text use localisation keys with English fallback. Missing translations and RTL layout are not implemented. |
 | Signed releases | Workflow prepared; manual dry-run passed | `.github/workflows/release.yml` builds Linux x86_64, validates the SPDX SBOM, creates SHA-256 checksums and signs artifacts with Sigstore cosign in keyless mode. A manual `dry-run` mode runs checks, SBOM generation and signing without publishing a release; publishing uses a separate job with `contents: write` that runs only for a release. Manual dry-run run 52049558480 on `main` (commit `7407763`) passed on 2026-12-27, and its artifact signatures, checksums and SBOM were verified; see the [test-tag evidence record](../superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md#manual-dry-run-on-main). No test tag was created or pushed, no release run exists and no release has been made. A tag ruleset protects `v*` tags, and the `publish` job uses the protected `release` environment, which requires owner approval before publish. |
-| SBOM generation | Clean-tree SBOM generation passed locally; release workflow not run | Syft v1.57.2 generated `dist/aethermail-linux-x86_64.spdx.json` on a clean tree with no `target/` directory. The SPDX validation script passed for `sqlcipher-src` and `openssl-src`. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](../ci-and-repository-settings-checklist.md#workflow-run-status). CI and release workflows generate and validate the same file; the release workflow has not run. A manual `dry-run` mode generates and validates the file without publishing a release. No SBOM has been published yet. |
+| SBOM generation | Clean-tree and CI verified; release workflow dry-run passed | Syft v1.57.2 generated `dist/aethermail-linux-x86_64.spdx.json` on a clean tree with no `target/` directory. The SPDX validation script passed for `sqlcipher-src` and `openssl-src`. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](../ci-and-repository-settings-checklist.md#workflow-run-status). CI and release workflows generate and validate the same file; manual Release dry-run run 52049558480 generated and validated the file on 2026-12-27 without publishing a release, and the SBOM was verified. No SBOM has been published yet. |
 
 ## Claims to avoid
 
@@ -47,9 +47,10 @@ The current repository is Phase 2: a terminal interface over a secure local foun
 - Do not call `cargo audit` or `cargo deny` a source-code scan or a replacement for CodeQL. They check the locked dependency set; CodeQL source analysis runs through the advanced workflow on the now-public repository.
 - Do not list passkeys, MFA, malware scanning, compliance reports or a security score. None of those features exist.
 
-## GitHub settings still needed
+## GitHub repository settings
 
-These are repository settings, not files:
+These are repository settings, not files. They are enabled and were verified
+via GitHub API on 2026-12-27:
 
 - Branch protection on `main` is enabled: pull requests, review from code owners, one approving review, and the CI, DCO and CodeQL checks listed in the checklist are required. Force pushes and branch deletion are blocked; administrators may still bypass. Verified via GitHub API on 2026-12-27.
 - Secret scanning, push protection and private vulnerability reporting are enabled.
