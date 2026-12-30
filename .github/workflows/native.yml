@@ -168,3 +168,27 @@ jobs:
           Write-Host "release_binary_sha256=$hash"
           & $binary --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  retry-cancelled-macos-arm64:
+    name: Retry cancelled macOS ARM64 Native CI job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    needs: platform-tests
+    if: ${{ needs.platform-tests.result == 'cancelled' && github.run_attempt < 3 }}
+    steps:
+      - name: Rerun failed jobs only when macOS ARM64 was cancelled before starting
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          run_id="${{ github.run_id }}"
+          job_id=$(gh api "repos/${{ github.repository }}/actions/runs/${run_id}/jobs" \
+            --jq '.jobs[] | select(.name | contains("macos-latest")) | select(.conclusion == "cancelled") | select((.steps // []) | length == 0) | select(.runner_id == null or .runner_id == 0) | .id' | head -n 1)
+          if [ -z "$job_id" ]; then
+            echo "No cancelled macOS ARM64 job without an acquired runner; skipping retry."
+            exit 0
+          fi
+          echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${run_id} (attempt ${{ github.run_attempt }})."
+          gh run rerun "$run_id" --job "$job_id"
