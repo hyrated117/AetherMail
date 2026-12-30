@@ -176,18 +176,23 @@ jobs:
     permissions:
       actions: write
     needs: platform-tests
-    if: ${{ always() && github.run_attempt < 3 }}
+    if: ${{ always() && (needs.platform-tests.result == 'failure' || needs.platform-tests.result == 'cancelled') && github.run_attempt < 3 }}
     steps:
       - name: Rerun failed jobs only when macOS ARM64 was cancelled before starting
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
+          set -euo pipefail
           run_id="${{ github.run_id }}"
-          job_id=$(gh api "repos/${{ github.repository }}/actions/runs/${run_id}/jobs" \
-            --jq '.jobs[] | select(.name | contains("macos-latest")) | select(.conclusion == "cancelled") | select((.steps // []) | length == 0) | select(.runner_id == null or .runner_id == 0) | .id' | head -n 1)
+          jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${run_id}/jobs")
+          job_id=$(jq -r '[.jobs[] | select(.name | contains("macos-latest")) | select(.conclusion == "cancelled") | select((.steps // []) | length == 0) | select(.runner_id == null or .runner_id == 0)][0].id // empty' <<<"$jobs")
           if [ -z "$job_id" ]; then
             echo "No cancelled macOS ARM64 job without an acquired runner; skipping retry."
+            exit 0
+          fi
+          other_failures=$(jq --argjson target "$job_id" '[.jobs[] | select(.id != $target) | select(.conclusion == "failure" or .conclusion == "cancelled")] | length' <<<"$jobs")
+          if [ "$other_failures" -ne 0 ]; then
+            echo "Other failed or cancelled jobs exist in run ${run_id}; skipping retry."
             exit 0
           fi
           echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${run_id} (attempt ${{ github.run_attempt }})."
