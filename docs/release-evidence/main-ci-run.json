@@ -3,14 +3,14 @@
   "repository": "hyrated117/AetherMail",
   "workflow": "ci.yml",
   "workflow_name": "CI",
-  "run_id": 52656453535,
-  "run_url": "https://github.com/hyrated117/AetherMail/actions/runs/52656453535",
+  "run_id": 52708789295,
+  "run_url": "https://github.com/hyrated117/AetherMail/actions/runs/52708789295",
   "event": "push",
   "branch": "main",
-  "head_sha": "609649988a238695a45bea683dde62bfdf7d4396",
+  "head_sha": "3e5bde71eaecf6ca289ddc0abe2da0f3c9a375e7",
   "status": "completed",
   "conclusion": "success",
-  "created_at": "2026-12-30T01:40:25Z",
+  "created_at": "2026-12-30T08:07:21Z",
   "jobs": [
     {
       "name": "Check SPDX SBOM coverage",
