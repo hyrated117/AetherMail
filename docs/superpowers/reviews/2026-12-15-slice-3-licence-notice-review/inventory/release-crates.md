@@ -1,6 +1,6 @@
 # Release crate license inventory
 
-Rows: 244.
+Rows: 245.
 
 | Package | Version | Role / targets | Declared license | Exact license files |
 | --- | --- | --- | --- | --- |
@@ -234,10 +234,10 @@ Rows: 244.
 | writeable | 0.6.4 | linux;macos;windows / normal | Unicode-3.0 | `licence-files/release/writeable-0.6.4/LICENSE` |
 | yoke | 0.8.4 | linux;macos;windows / normal | Unicode-3.0 | `licence-files/release/yoke-0.8.4/LICENSE` |
 | yoke-derive | 0.8.4 | linux;macos;windows / proc-macro | Unicode-3.0 | `licence-files/release/yoke-derive-0.8.4/LICENSE` |
-| zbus | 6.9.0 | linux / normal | MIT | `licence-files/release/zbus-6.9.0/LICENSE` |
+| zbus | 6.11.0 | linux / normal | MIT | `licence-files/release/zbus-6.11.0/LICENSE` |
 | zbus-secret-service-keyring-store | 2.0.0 | linux / normal | MIT OR Apache-2.0 | `licence-files/release/zbus-secret-service-keyring-store-2.0.0/LICENSE-APACHE`<br>`licence-files/release/zbus-secret-service-keyring-store-2.0.0/LICENSE-MIT` |
-| zbus_macros | 6.9.0 | linux / proc-macro | MIT | `licence-files/release/zbus_macros-6.9.0/LICENSE` |
-| zbus_utils | 6.2.0 | linux / normal | MIT | `licence-files/release/zbus_utils-6.2.0/LICENSE` |
+| zbus_macros | 6.11.0 | linux / proc-macro | MIT | `licence-files/release/zbus_macros-6.11.0/LICENSE` |
+| zbus_utils | 6.2.1 | linux / normal | MIT | `licence-files/release/zbus_utils-6.2.1/LICENSE` |
 | zcheapstr | 1.4.0 | linux / normal | MIT | `licence-files/release/zcheapstr-1.4.0/LICENSE` |
 | zerofrom | 0.1.8 | linux;macos;windows / normal | Unicode-3.0 | `licence-files/release/zerofrom-0.1.8/LICENSE` |
 | zerofrom-derive | 0.1.8 | linux;macos;windows / proc-macro | Unicode-3.0 | `licence-files/release/zerofrom-derive-0.1.8/LICENSE` |
@@ -246,5 +246,6 @@ Rows: 244.
 | zerovec | 0.11.9 | linux;macos;windows / normal | Unicode-3.0 | `licence-files/release/zerovec-0.11.9/LICENSE` |
 | zerovec-derive | 0.11.7 | linux;macos;windows / proc-macro | Unicode-3.0 | `licence-files/release/zerovec-derive-0.11.7/LICENSE` |
 | zmij | 1.0.23 | linux;macos;windows / normal | MIT | `licence-files/release/zmij-1.0.23/LICENSE-MIT` |
-| zocket | 0.2.2 | linux / normal | MIT | `licence-files/release/zocket-0.2.2/LICENSE` |
+| zocket | 0.3.0 | linux / normal | MIT | `licence-files/release/zocket-0.3.0/LICENSE` |
 | zruntime | 0.2.5 | linux / normal | MIT | `licence-files/release/zruntime-0.2.5/LICENSE` |
+| zruntime | 0.3.1 | linux / normal | MIT | `licence-files/release/zruntime-0.3.1/LICENSE` |
