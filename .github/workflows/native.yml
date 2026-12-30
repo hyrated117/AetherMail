@@ -182,7 +182,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
+          set -euo pipefail
           run_id="${{ github.run_id }}"
           job_id=$(gh api "repos/${{ github.repository }}/actions/runs/${run_id}/jobs" \
             --jq '.jobs[] | select(.name | contains("macos-latest")) | select(.conclusion == "cancelled") | select((.steps // []) | length == 0) | select(.runner_id == null or .runner_id == 0) | .id' | head -n 1)
