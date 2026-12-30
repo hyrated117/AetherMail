@@ -32,9 +32,9 @@ jobs:
             echo "No cancelled macOS ARM64 job without an acquired runner; skipping retry."
             exit 0
           fi
-          other_failures=$(jq --argjson target "$job_id" '[.jobs[] | select(.id != $target) | select(.conclusion == "failure" or .conclusion == "cancelled")] | length' <<<"$jobs")
-          if [ "$other_failures" -ne 0 ]; then
-            echo "Other failed or cancelled jobs exist in run ${run_id}; skipping retry."
+          other_problems=$(jq --argjson target "$job_id" '[.jobs[] | select(.id != $target) | select(.conclusion != "success" and .conclusion != "skipped")] | length' <<<"$jobs")
+          if [ "$other_problems" -ne 0 ]; then
+            echo "Other jobs did not succeed or were not skipped in run ${run_id}; skipping retry."
             exit 0
           fi
           echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${run_id} (attempt ${{ github.event.workflow_run.run_attempt }})."
