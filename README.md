@@ -128,13 +128,13 @@ aethermail storage key rotate --confirm
 
 `backup-phrase` does not print the database key. It checks policy and prints a fixed message that plaintext recovery phrase output is disabled. Use `backup-file` to make a backup. Existing recovery phrases still work with `check-phrase` and `recover-phrase`.
 
-Commands that need a recovery phrase or backup passphrase read it from standard input, not command-line arguments. This keeps the secret out of shell history and process lists. When standard input is a terminal, the command prompts on standard error. To pipe the value, for example:
+Commands that need a recovery phrase or backup passphrase read it from standard input, not command-line arguments. This keeps the secret out of shell history and process lists. When standard input is a terminal, the command prompts on standard error and turns off terminal echo while it reads the secret. To pipe the value, for example:
 
 ```sh
 printf '%s\n' "$PASSPHRASE" | aethermail storage key backup-file --output key.bin
 ```
 
-`rotate` without `--confirm` shows a warning and changes nothing. Rotation replaces the database key, so old recovery phrases and backup files stop working. Make a new backup after rotation. Rotation keeps the old database and a pending credential-store entry until the new key is saved; if it stops, the next run completes or rolls it back. Recovery checks that the recovered key opens the active database before it replaces the credential-store entry; a wrong key fails with `recovered key does not match the active database`. `check-phrase` and `check-file` compare a backup with the active key and change nothing. Invalid check input fails with a fixed error: `recovery phrase is invalid`, `backup file is invalid`, `backup passphrase is invalid` or `backup file operation failed`. Recovery works in safe mode; backup, check, rotation and migration are blocked there. See [docs/storage.md](docs/storage.md).
+`rotate` without `--confirm` shows a warning and changes nothing. Rotation replaces the database key, so old recovery phrases and backup files stop working. Make a new backup after rotation. Rotation keeps the old database and a pending credential-store entry until the new key is saved; if it stops, the next run completes or rolls it back. Recovery holds the exclusive `storage.lock` while it checks that the recovered key opens the active database read-only and replaces the credential-store entry; a wrong key fails with `recovered key does not match the active database`, and a held lock fails with `storage is in use`. `check-phrase` and `check-file` compare a backup with the active key and change nothing. Invalid check input fails with a fixed error: `recovery phrase is invalid`, `backup file is invalid`, `backup passphrase is invalid` or `backup file operation failed`. Recovery works in safe mode; backup, check, rotation and migration are blocked there. See [docs/storage.md](docs/storage.md).
 
 ## Testing
 

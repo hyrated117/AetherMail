@@ -7,7 +7,7 @@
 //! when to store a recovered key.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use argon2::Argon2;
@@ -23,6 +23,9 @@ const BACKUP_VERSION: u8 = 1;
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
 const KEY_LEN: usize = 32;
+const TAG_LEN: usize = 16;
+const HEADER_LEN: usize = BACKUP_MAGIC.len() + 1 + SALT_LEN + NONCE_LEN;
+const BACKUP_FILE_LEN: usize = HEADER_LEN + KEY_LEN + TAG_LEN;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackupError {
@@ -103,17 +106,7 @@ pub fn export_backup_file(
         .encrypt(&nonce, key.expose_for_storage().as_slice())
         .map_err(|_| BackupError::CryptoFailed)?;
 
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|_| BackupError::IoFailed)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o600))
-            .map_err(|_| BackupError::IoFailed)?;
-    }
+    let mut file = open_backup_file(path)?;
     file.write_all(BACKUP_MAGIC)
         .map_err(|_| BackupError::IoFailed)?;
     file.write_all(&[BACKUP_VERSION])
@@ -126,25 +119,41 @@ pub fn export_backup_file(
     Ok(())
 }
 
+fn open_backup_file(path: &Path) -> Result<fs::File, BackupError> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path).map_err(|_| BackupError::IoFailed)
+}
+
 /// Read a passphrase-encrypted backup file and return the database key.
 pub fn import_backup_file(path: &Path, passphrase: &str) -> Result<DatabaseKey, BackupError> {
     if passphrase.is_empty() {
         return Err(BackupError::InvalidPassphrase);
     }
-    let bytes = fs::read(path).map_err(|_| BackupError::IoFailed)?;
-    let header_len = BACKUP_MAGIC.len() + 1 + SALT_LEN + NONCE_LEN;
-    if bytes.len() < header_len + 16 {
+    let file = fs::File::open(path).map_err(|_| BackupError::IoFailed)?;
+    let mut bytes = Vec::with_capacity(BACKUP_FILE_LEN);
+    file.take((BACKUP_FILE_LEN + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| BackupError::IoFailed)?;
+    if bytes.len() != BACKUP_FILE_LEN {
         return Err(BackupError::InvalidFile);
     }
-    if &bytes[..4] != BACKUP_MAGIC {
+    if &bytes[..BACKUP_MAGIC.len()] != BACKUP_MAGIC {
         return Err(BackupError::InvalidFile);
     }
-    if bytes[4] != BACKUP_VERSION {
+    if bytes[BACKUP_MAGIC.len()] != BACKUP_VERSION {
         return Err(BackupError::InvalidFile);
     }
-    let salt = &bytes[5..5 + SALT_LEN];
-    let nonce = &bytes[5 + SALT_LEN..5 + SALT_LEN + NONCE_LEN];
-    let ciphertext = &bytes[header_len..];
+    let salt_start = BACKUP_MAGIC.len() + 1;
+    let salt = &bytes[salt_start..salt_start + SALT_LEN];
+    let nonce_start = salt_start + SALT_LEN;
+    let nonce = &bytes[nonce_start..nonce_start + NONCE_LEN];
+    let ciphertext = &bytes[HEADER_LEN..];
 
     let mut derived = Zeroizing::new([0u8; KEY_LEN]);
     Argon2::default()
@@ -210,6 +219,35 @@ mod tests {
         let path = temp_path("wrong");
         export_backup_file(&key, "passphrase", &path).expect("export");
         assert!(import_backup_file(&path, "wrong-passphrase").is_err());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn backup_file_rejects_extra_bytes_as_invalid() {
+        let key = DatabaseKey::from_fixed_bytes_for_tests([9u8; 32]);
+        let path = temp_path("extra-bytes");
+        export_backup_file(&key, "passphrase", &path).expect("export");
+        let mut bytes = fs::read(&path).expect("read backup");
+        bytes.extend_from_slice(&[0u8; 1024]);
+        fs::write(&path, bytes).expect("write oversized backup");
+        if !matches!(
+            import_backup_file(&path, "passphrase"),
+            Err(BackupError::InvalidFile)
+        ) {
+            panic!("oversized backup must fail as invalid file");
+        }
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_backup_file_has_private_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let key = DatabaseKey::from_fixed_bytes_for_tests([9u8; 32]);
+        let path = temp_path("permissions");
+        export_backup_file(&key, "passphrase", &path).expect("export");
+        let mode = fs::metadata(&path).expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
         let _ = std::fs::remove_file(path);
     }
 }
