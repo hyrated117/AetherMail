@@ -9,10 +9,12 @@
 //! identifier, secret, token, message body, attachment content, search term,
 //! full path or full email address in the detail.
 //!
-//! On Unix, the log file is created with mode 0600, and a symlinked data
-//! directory or log file is rejected. The log is append-only by convention:
-//! the application does not rewrite old records. It is not tamper-evident
-//! against a local user who can modify files.
+//! On Unix, the log file is created with mode 0600. Append opens use
+//! `O_NOFOLLOW` and set permissions on the opened file descriptor, so a path
+//! swap cannot redirect writes or mode changes. A symlinked data directory is
+//! rejected. The log is append-only by convention: the application does not
+//! rewrite old records. It is not tamper-evident against a local user who can
+//! modify files.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -168,7 +170,8 @@ impl AuditLog {
     ///
     /// An existing data directory keeps its current permissions. A new data
     /// directory is created with mode 0700 on Unix. On Unix, a symlinked data
-    /// directory or log file is rejected.
+    /// directory is rejected, and log appends open without following symbolic
+    /// links and set mode 0600 on the opened file.
     pub fn open(data_dir: &Path) -> Result<Self, AuditError> {
         reject_symlink(data_dir, "data directory")?;
         create_data_dir(data_dir)?;
@@ -277,16 +280,39 @@ fn reject_symlink(_path: &Path, _label: &str) -> Result<(), std::io::Error> {
 }
 
 #[cfg(unix)]
-fn open_append(path: &Path) -> Result<File, AuditError> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+fn open_append_file(path: &Path) -> std::io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
 
-    reject_symlink(path, "audit log")?;
-    let file = OpenOptions::new()
+    OpenOptions::new()
         .create(true)
         .append(true)
         .mode(0o600)
-        .open(path)?;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+}
+
+#[cfg(unix)]
+fn open_append(path: &Path) -> Result<File, AuditError> {
+    use std::io::{Error, ErrorKind};
+    use std::os::unix::fs::PermissionsExt;
+
+    let file = open_append_file(path).map_err(|error| {
+        if error.raw_os_error() == Some(libc::ELOOP) {
+            AuditError::Io(Error::new(
+                ErrorKind::InvalidInput,
+                format!("audit log must not be a symbolic link: {}", path.display()),
+            ))
+        } else {
+            AuditError::Io(error)
+        }
+    })?;
+    if !file.metadata()?.file_type().is_file() {
+        return Err(AuditError::Io(Error::new(
+            ErrorKind::InvalidInput,
+            format!("audit log must be a regular file: {}", path.display()),
+        )));
+    }
+    file.set_permissions(fs::Permissions::from_mode(0o600))?;
     Ok(file)
 }
 
@@ -423,20 +449,55 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_symlinked_audit_log_is_rejected() {
+    fn a_symlinked_audit_log_is_rejected_without_changing_the_target() {
         use std::io::ErrorKind;
-        use std::os::unix::fs::symlink;
+        use std::os::unix::fs::{PermissionsExt, symlink};
 
         let dir = TestDir::new("symlink-log");
         fs::create_dir_all(dir.path()).expect("create test dir");
         let target = dir.path().join("target.txt");
         fs::write(&target, "do not touch").expect("write target");
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o644))
+            .expect("set target permissions");
         symlink(&target, dir.path().join(AUDIT_FILE_NAME)).expect("create symlink");
 
         match AuditLog::open(dir.path()) {
             Err(AuditError::Io(error)) => assert_eq!(error.kind(), ErrorKind::InvalidInput),
             other => panic!("expected an invalid input error, got {other:?}"),
         }
+        assert_eq!(
+            fs::read_to_string(&target).expect("read target"),
+            "do not touch"
+        );
+        assert_eq!(
+            fs::metadata(&target)
+                .expect("read target metadata")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o644
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nofollow_open_rejects_a_symlink_without_a_prior_check() {
+        use super::open_append_file;
+        use std::os::unix::fs::symlink;
+
+        let dir = TestDir::new("nofollow-open");
+        fs::create_dir_all(dir.path()).expect("create test dir");
+        let target = dir.path().join("target.txt");
+        fs::write(&target, "do not touch").expect("write target");
+        let link = dir.path().join("link.txt");
+        symlink(&target, &link).expect("create symlink");
+
+        let error = open_append_file(&link).expect_err("symlink must not open");
+        assert_eq!(error.raw_os_error(), Some(libc::ELOOP));
+        assert_eq!(
+            fs::read_to_string(&target).expect("read target"),
+            "do not touch"
+        );
     }
 
     #[cfg(unix)]

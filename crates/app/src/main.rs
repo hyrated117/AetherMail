@@ -618,8 +618,8 @@ fn print_mailbox_page(page: &MailboxPage) {
     if let Some(cursor) = &page.next_cursor {
         println!(
             "Next cursor: --cursor-received-at {} --cursor-id {}",
-            single_line(&cursor.received_at),
-            single_line(&cursor.id)
+            shell_argument(&cursor.received_at),
+            shell_argument(&cursor.id)
         );
     }
 }
@@ -647,7 +647,9 @@ fn single_line(text: &str) -> String {
     for character in text.chars() {
         match character {
             '\n' | '\r' | '\t' => output.push(' '),
-            character if character.is_control() => output.extend(character.escape_default()),
+            character if character.is_control() || is_bidi_control(character) => {
+                output.extend(character.escape_default());
+            }
             character => output.push(character),
         }
     }
@@ -659,11 +661,47 @@ fn safe_body(text: &str) -> String {
     for character in text.chars() {
         match character {
             '\n' | '\t' => output.push(character),
-            character if character.is_control() => output.extend(character.escape_default()),
+            character if character.is_control() || is_bidi_control(character) => {
+                output.extend(character.escape_default());
+            }
             character => output.push(character),
         }
     }
     output
+}
+
+fn is_bidi_control(character: char) -> bool {
+    matches!(
+        character,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn shell_argument(value: &str) -> String {
+    let sanitized = single_line(value);
+    let safe = !sanitized.is_empty()
+        && sanitized.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(
+                    character,
+                    '-' | '_' | '.' | '/' | ':' | '@' | '+' | ',' | '='
+                )
+        });
+    if safe {
+        return sanitized;
+    }
+
+    let mut quoted = String::with_capacity(sanitized.len() + 2);
+    quoted.push('\'');
+    for character in sanitized.chars() {
+        if character == '\'' {
+            quoted.push_str("'\\''");
+        } else {
+            quoted.push(character);
+        }
+    }
+    quoted.push('\'');
+    quoted
 }
 
 fn invalid_input(message: impl Into<String>) -> Box<dyn Error> {

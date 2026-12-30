@@ -929,6 +929,49 @@ mod tests {
     }
 
     #[test]
+    fn plaintext_migration_requires_exclusive_lock_before_key_creation() {
+        use super::migrate_plaintext_storage_with_secret_store;
+        use aethermail_security::MemorySecretStore;
+        use aethermail_storage::acquire_exclusive;
+
+        let dir = TestDir::new("migrate-lock");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let path = dir.path().join("aethermail.sqlite");
+        create_plaintext_fixture(&path);
+        let before = fs::read(&path).expect("read plaintext");
+        let store = MemorySecretStore::new();
+        let lock = acquire_exclusive(dir.path()).expect("exclusive lock");
+
+        let error = migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect_err("migration key creation must fail while the lock is held");
+        assert!(matches!(
+            error,
+            MigrationError::Startup(StartupError::Storage(
+                aethermail_storage::StorageError::InUse
+            ))
+        ));
+        assert!(!dir.path().join(STORAGE_KEY_ID_FILE_NAME).exists());
+        assert_eq!(fs::read(&path).expect("read plaintext"), before);
+
+        drop(lock);
+        let outcome = migrate_plaintext_storage_with_secret_store(
+            standard_config(&dir),
+            PolicyEngine::builtin(RuntimeMode::Standard),
+            &store,
+        )
+        .expect("migrate after lock release");
+        assert_eq!(outcome.counts.messages, 1);
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id exists");
+        assert!(store.get(&key_id.secret_id()).expect("read key").is_some());
+    }
+
+    #[test]
     fn failed_migration_is_fixed_in_audit_and_leaves_plaintext_active() {
         use super::migrate_plaintext_storage_with_secret_store;
         use aethermail_security::MemorySecretStore;

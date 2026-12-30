@@ -354,8 +354,8 @@ fn storage_commands_work_through_the_core_guard() {
     assert_success(&audit);
     let events = stdout(&audit);
     assert!(events.contains("storage_write"));
-    assert!(events.contains("operation=insert; account=account-1; message=m1"));
-    assert!(events.contains("operation=delete; account=account-1; message=m1"));
+    assert!(events.contains("operation=insert; account=redacted; message=m1"));
+    assert!(events.contains("operation=delete; account=redacted; message=m1"));
     assert!(!events.contains("Plain body"));
     assert!(!events.contains("Please pay the invoice."));
 }
@@ -388,7 +388,7 @@ fn safe_mode_denies_storage_commands_and_does_not_open_storage() {
     let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit log");
     assert!(raw.contains("\"action\":\"storage_denied\""));
     assert!(raw.contains(
-        "operation=list; account=account-1; folder=INBOX; limit=20; capability=mail.sync; mode=safe_mode"
+        "operation=list; account=redacted; folder=INBOX; limit=20; capability=mail.sync; mode=safe_mode"
     ));
 }
 
@@ -450,6 +450,53 @@ fn storage_list_paginates_with_a_cursor() {
     assert!(
         stderr(&incomplete).contains("--cursor-received-at and --cursor-id must be used together")
     );
+}
+
+#[test]
+fn storage_cursor_output_shell_quotes_unsafe_values() {
+    let dir = TestDir::new("storage-cursor-quote");
+    let crafted_id = "m2; echo 'PWNED'";
+    let crafted_time = "2026-12-02T10:00:00Z; echo PWNED";
+    for input in [
+        message_json(crafted_id, "account-1", crafted_time, "Crafted", "Body"),
+        message_json("m1", "account-1", "2026-12-01T10:00:00Z", "Older", "Body"),
+    ] {
+        let output = run_with_input(dir.path(), &["storage", "add"], &input);
+        assert_success(&output);
+    }
+
+    let first = run(
+        dir.path(),
+        &["storage", "list", "account-1", "INBOX", "--limit", "1"],
+    );
+    assert_success(&first);
+    let first_page = stdout(&first);
+    let cursor_line = first_page
+        .lines()
+        .find(|line| line.starts_with("Next cursor:"))
+        .expect("cursor line");
+    assert_eq!(
+        cursor_line,
+        "Next cursor: --cursor-received-at '2026-12-02T10:00:00Z; echo PWNED' --cursor-id 'm2; echo '\\''PWNED'\\'''"
+    );
+
+    let second = run(
+        dir.path(),
+        &[
+            "storage",
+            "list",
+            "account-1",
+            "INBOX",
+            "--limit",
+            "1",
+            "--cursor-received-at",
+            crafted_time,
+            "--cursor-id",
+            crafted_id,
+        ],
+    );
+    assert_success(&second);
+    assert!(stdout(&second).lines().any(|line| line.contains("  m1  ")));
 }
 
 #[test]
@@ -532,6 +579,46 @@ fn storage_output_escapes_terminal_control_characters() {
     let events = stdout(&audit);
     assert!(!events.contains('\u{1b}'));
     assert!(events.contains("folder=INBOX\\u{1b}[31m"));
+}
+
+#[test]
+fn storage_output_escapes_bidi_controls() {
+    let dir = TestDir::new("storage-bidi");
+    let input = serde_json::json!({
+        "id": "m1",
+        "account_id": "account-1",
+        "folder": "INBOX",
+        "subject": "Subject \u{202E}desrever",
+        "sender": "sender\u{202E}@example.com",
+        "recipients": "recipient@example.com",
+        "body": "Body \u{2066}hidden\u{2069}",
+        "received_at": "2026-12-01T10:00:00Z",
+        "is_read": false
+    })
+    .to_string();
+    let add = run_with_input(dir.path(), &["storage", "add"], &input);
+    assert_success(&add);
+
+    for args in [
+        vec!["storage", "list", "account-1", "INBOX"],
+        vec!["storage", "show", "account-1", "m1"],
+        vec!["storage", "search", "account-1", "hidden"],
+    ] {
+        let output = run(dir.path(), &args);
+        assert_success(&output);
+        let text = stdout(&output);
+        for control in ['\u{202E}', '\u{2066}', '\u{2069}'] {
+            assert!(!text.contains(control), "{args:?}");
+        }
+    }
+
+    let list = stdout(&run(dir.path(), &["storage", "list", "account-1", "INBOX"]));
+    assert!(list.contains("\\u{202e}"));
+    assert!(list.contains("sender\\u{202e}@example.com"));
+
+    let show = stdout(&run(dir.path(), &["storage", "show", "account-1", "m1"]));
+    assert!(show.contains("Subject \\u{202e}desrever"));
+    assert!(show.contains("Body \\u{2066}hidden\\u{2069}"));
 }
 
 const SCHEMA_V1: &str = include_str!("../../storage/migrations/0001_create_messages.sql");

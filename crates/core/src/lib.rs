@@ -429,6 +429,14 @@ fn resolve_database_key(
     provided_store: Option<&dyn SecretStore>,
     stage: &str,
 ) -> Result<DatabaseKey, StartupError> {
+    // Key identifier and credential-store key creation must be serialized
+    // across processes. An existing encrypted store only reads its key here,
+    // so it does not take the exclusive creation lock.
+    let _creation_lock = if encrypted {
+        None
+    } else {
+        Some(aethermail_storage::acquire_exclusive(data_dir).map_err(StartupError::Storage)?)
+    };
     let key_id_path = data_dir.join(STORAGE_KEY_ID_FILE_NAME);
     let key_id = resolve_key_identifier(&key_id_path, encrypted, audit, stage)?;
     let secret_id = key_id.secret_id();
@@ -890,7 +898,7 @@ mod tests {
         assert_eq!(events[1].action, AuditAction::StorageDenied);
         assert_eq!(
             events[1].detail,
-            "operation=list; account=account-1; folder=INBOX; limit=10; capability=mail.sync; mode=safe_mode"
+            "operation=list; account=redacted; folder=INBOX; limit=10; capability=mail.sync; mode=safe_mode"
         );
     }
 
@@ -936,23 +944,23 @@ mod tests {
         );
         assert_eq!(
             events[2].detail,
-            "operation=insert; account=account-1; message=m1"
+            "operation=insert; account=redacted; message=m1"
         );
         assert_eq!(
             events[3].detail,
-            "operation=search; account=account-1; limit=10"
+            "operation=search; account=redacted; limit=10"
         );
         assert_eq!(
             events[4].detail,
-            "operation=list; account=account-1; folder=INBOX; limit=10"
+            "operation=list; account=redacted; folder=INBOX; limit=10"
         );
         assert_eq!(
             events[5].detail,
-            "operation=get; account=account-1; message=m1"
+            "operation=get; account=redacted; message=m1"
         );
         assert_eq!(
             events[6].detail,
-            "operation=delete; account=account-1; message=m1"
+            "operation=delete; account=redacted; message=m1"
         );
         assert!(
             !events
@@ -1010,12 +1018,12 @@ mod tests {
         assert!(
             events
                 .iter()
-                .any(|event| event.detail == "operation=get; account=account-1; message=b1")
+                .any(|event| event.detail == "operation=get; account=redacted; message=b1")
         );
         assert!(
             events
                 .iter()
-                .any(|event| event.detail == "operation=delete; account=account-1; message=b1")
+                .any(|event| event.detail == "operation=delete; account=redacted; message=b1")
         );
     }
     fn storage_files(dir: &TestDir) -> Vec<(String, Vec<u8>)> {
@@ -1080,6 +1088,61 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[1].action, AuditAction::StorageOpened);
         assert_eq!(events[1].detail, "schema=2");
+    }
+
+    #[test]
+    fn first_start_requires_exclusive_lock_before_key_creation() {
+        let dir = TestDir::new("encrypted-first-lock");
+        fs::create_dir_all(dir.path()).expect("create data dir");
+        let store = MemorySecretStore::new();
+        let lock = aethermail_storage::acquire_exclusive(dir.path()).expect("exclusive lock");
+
+        let error = start_with_store(&dir, &store)
+            .expect_err("first start must fail while the lock is held");
+        assert!(matches!(error, StartupError::Storage(StorageError::InUse)));
+        assert!(!dir.path().join(STORAGE_KEY_ID_FILE_NAME).exists());
+        assert!(!dir.path().join("aethermail.sqlite").exists());
+        let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(audit.contains("app_started"));
+
+        drop(lock);
+        let app = start_with_store(&dir, &store).expect("start after lock release");
+        assert_eq!(app.mode(), RuntimeMode::Standard);
+        let key_id = read_storage_key_id(&dir.path().join(STORAGE_KEY_ID_FILE_NAME))
+            .expect("read key id")
+            .expect("key id exists");
+        assert!(store.get(&key_id.secret_id()).expect("read key").is_some());
+    }
+
+    #[test]
+    fn audit_redacts_email_style_account_identifiers() {
+        let dir = TestDir::new("audit-account-redaction");
+        let app = start_app(&dir, false);
+        let account = "alice@example.com";
+
+        app.insert_message(&message("m1", account))
+            .expect("insert message");
+        let page = app
+            .list_messages(account, "INBOX", 10, None)
+            .expect("list messages");
+        assert_eq!(page.messages.len(), 1);
+        assert!(
+            app.get_message(account, "m1")
+                .expect("get message")
+                .is_some()
+        );
+        assert_eq!(
+            app.search_messages(account, "Body", 10)
+                .expect("search messages")
+                .len(),
+            1
+        );
+        assert!(app.delete_message(account, "m1").expect("delete message"));
+
+        let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
+        assert!(!raw.contains(account));
+        assert!(!raw.contains("alice"));
+        assert!(raw.contains("account=redacted"));
     }
 
     #[test]
