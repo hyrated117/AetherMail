@@ -176,7 +176,8 @@ Current state: `.github/workflows/ci.yml` runs formatting, lint and tests on
 Linux, SBOM generation and validation, cross-platform security checks,
 `cargo deny`, a `cargo audit` job that uses the pinned RustSec `audit-check`
 action, a `workflow-lint` job, and a `docs-links` job. The `workflow-lint` job
-runs `python3 scripts/check-workflow-policy.py`, `actionlint` and `zizmor`.
+runs `python3 scripts/check-workflow-policy.py`,
+`python3 scripts/test-native-retry-filters.py`, `actionlint` and `zizmor`.
 The `docs-links` job runs
 `python3 scripts/check-docs-links.py` to check relative Markdown links and
 heading anchors, `python3 scripts/check-status-docs.py` to keep this page,

@@ -31,6 +31,10 @@ CHECKS = (
         "Workflow policy",
         [PYTHON, "scripts/check-workflow-policy.py"],
     ),
+    (
+        "Native CI Retry filters",
+        [PYTHON, "scripts/test-native-retry-filters.py"],
+    ),
     ("actionlint", ["actionlint"]),
     ("zizmor", ["zizmor", "--collect=workflows", "."]),
     (

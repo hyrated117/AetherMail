@@ -190,6 +190,9 @@ jobs:
       - name: Check workflow policy
         run: python3 scripts/check-workflow-policy.py
 
+      - name: Test Native CI Retry filters
+        run: python3 scripts/test-native-retry-filters.py
+
       - name: Run actionlint
         uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
         with:

@@ -1,0 +1,63 @@
+# Copyright © 2026 AetherMail Contributors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Native CI Retry
+
+on:
+  # zizmor: ignore[dangerous-triggers] -- workflow_run only reruns the cancelled macOS ARM64 job; no untrusted code is checked out
+  workflow_run:
+    workflows: ["Native CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ci-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry-cancelled-macos-arm64:
+    name: Retry cancelled macOS ARM64 Native CI job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rerun the cancelled macOS ARM64 job when safe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          set -euo pipefail
+          encoded_branch=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$HEAD_BRANCH")
+          runs=$(gh api "repos/${GH_REPO}/actions/workflows/native.yml/runs?branch=${encoded_branch}&per_page=100")
+          newer_runs=$(python3 scripts/native_ci_retry.py newer-runs --run-id "$RUN_ID" --branch "$HEAD_BRANCH" --repo "$HEAD_REPO" <<<"$runs")
+          if [ "$newer_runs" -ne 0 ]; then
+            echo "A newer Native CI run exists for this branch or pull request; skipping retry."
+            exit 0
+          fi
+          jobs=$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs")
+          job_id=$(python3 scripts/native_ci_retry.py target-job <<<"$jobs")
+          if [ -z "$job_id" ]; then
+            echo "No cancelled macOS ARM64 job without an acquired runner; skipping retry."
+            exit 0
+          fi
+          other_problems=$(python3 scripts/native_ci_retry.py other-problems --target "$job_id" <<<"$jobs")
+          if [ "$other_problems" -ne 0 ]; then
+            echo "Other jobs did not succeed or were not skipped in run ${RUN_ID}; skipping retry."
+            exit 0
+          fi
+          echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${RUN_ID} (attempt ${RUN_ATTEMPT})."
+          gh run rerun "$RUN_ID" --job "$job_id"

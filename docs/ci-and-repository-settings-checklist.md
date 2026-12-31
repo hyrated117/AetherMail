@@ -28,6 +28,13 @@ and each workflow has a top-level `permissions` block that grants no write
 access. A job may add explicit permissions, including write scopes, when it
 needs them. Update the workflow and this table together.
 
+Native CI Retry runs after a cancelled Native CI run completes. It has one
+job with job-level `contents: read` and `actions: write` permissions so it can
+check out the helper and call `gh run rerun --job <job_id>`. A top-level `concurrency` group keyed on the Native
+CI run ID with `cancel-in-progress: false` stops two retries for the same run
+from overlapping. It skips the retry when a newer Native CI run exists for the
+same branch or pull request.
+
 | Workflow file | Job ID | Timeout |
 | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | `rust` | 15 minutes |
@@ -40,6 +47,7 @@ needs them. Update the workflow and this table together.
 | [ci.yml](../.github/workflows/ci.yml) | `workflow-lint` | 15 minutes |
 | [ci.yml](../.github/workflows/ci.yml) | `docs-links` | 15 minutes |
 | [native.yml](../.github/workflows/native.yml) | `platform-tests` | 60 minutes |
+| [native-retry.yml](../.github/workflows/native-retry.yml) | `retry-cancelled-macos-arm64` | 5 minutes |
 | [codeql.yml](../.github/workflows/codeql.yml) | `analyze` | 30 minutes |
 | [dco.yml](../.github/workflows/dco.yml) | `signoff` | 10 minutes |
 | [release.yml](../.github/workflows/release.yml) | `security-audit` | 15 minutes |
@@ -53,8 +61,9 @@ Last recorded commit for the CI, Native CI, CodeQL and DCO rows: `ac6c087`.
 
 | Workflow | Trigger | Latest recorded run | Earlier recorded runs and notes |
 | --- | --- | --- | --- |
-| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51800586352 on commit `ac6c087` failed before any job started (empty steps, empty runner name). | Run 51791315440 on commit `aa3aecf` failed before any job started. Run 51477969853 on commit `29ece18` also failed before any job started. CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
+| [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51800586352 on commit `ac6c087` failed before any job started (empty steps, empty runner name). | Run 51791315440 on commit `aa3aecf` failed before any job started. Run 51477969853 on commit `29ece18` also failed before any job started. CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job; that job has now run successfully on pull request #6 (run 52914665070, commit ca70b0f). |
 | [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51791315439 failed before any job started. | Run 51477969784 on commit `29ece18` also failed before any job started. Native checks passed on macOS ARM64 (`macos-latest`), macOS x86_64 (`macos-15-intel`) and Windows (`windows-latest`) in run 51053316458 before the split. Not verified in the current workflow. |
+| [Native CI Retry](../.github/workflows/native-retry.yml) | After Native CI completes, when the run was cancelled and the attempt is less than 3. | No run on the default branch is recorded. | The rerun scope and the skip guard passed on a throwaway branch with a push-triggered copy. GitHub starts `workflow_run` workflows only from the default branch, so the trigger needs a run after merge. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51869963106 attempt 2 on pull request #5 (commit `40c4ef2`) succeeded: job `160371279580` `Analyze Rust` completed 2026-12-26T00:44:11Z; SARIF uploaded, analysis `2488130984`, 0 results, 27 rules, CodeQL 2.27.7. | Run 51800586461 on commit `ac6c087` failed before any job started (job `160142624887`, `Analyze Rust`; empty steps, empty runner name). Run 51791315447 on commit `aa3aecf` failed before any job started. Run 51477969772 on commit `29ece18` also failed before any job started. Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning was not enabled for the private repository. The repository is now public and the advanced CodeQL workflow uploads SARIF. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51800586393 on commit `ac6c087` failed before any job started (job `160142624700`, `Check commit sign-offs`; empty steps, empty runner name). | Run 51791315572 on commit `aa3aecf` failed before any job started. Run 51477969790 on commit `29ece18` also failed before any job started. DCO run 51071762424 passed on pull request #3 before the timeout was added. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag, or manual `workflow_dispatch` with `mode=dry-run` or `mode=release`. | Run 52049558480 on `main` (commit `7407763`, run 1, attempt 1) completed with success: manual `workflow_dispatch` with `mode=dry-run`. `Security audit` job `160937122127` passed at 2026-12-27T03:20:25Z. `Build and sign` job `160938097863` passed at 2026-12-27T03:26:39Z. `Publish GitHub release` job `160940200789` was skipped. Artifact `release-artifacts` (id `17952610860`, 6,507,934 bytes, digest `sha256:015489f314615ac9c95883179d63c1655a148660ff7eef71c12e99792c86cc35`, expires 2027-01-03) was downloaded and verified. See the [dry-run record](superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md#manual-dry-run-on-main). | No earlier Release run is recorded. No tag, release or release asset was created. A `dry-run` run never publishes; a manual `mode=release` run publishes only from a `v*` tag ref. |
@@ -92,8 +101,10 @@ repository is made private again.
    earlier failed runs for commit `aa3aecf`: CI 51791315440, Native CI 51791315439,
    DCO 51791315572 and CodeQL 51791315447).
 2. Use **Re-run all jobs** for each run. With a maintainer `gh` login,
-   `gh run rerun <run-id>` does the same. The project `GITHUB_TOKEN` cannot
-   rerun runs; the API returns `403`.
+   `gh run rerun <run-id>` does the same. A workflow token needs the
+   `actions: write` permission to rerun a run. Workflows with read-only
+   permissions get `403` from the API. The Native CI Retry job sets
+   `actions: write` and can rerun Native CI runs.
 3. Check that each job starts on a runner. A run that fails before any job
    starts, with no steps, is still blocked by billing.
 4. Push the branch for new runs with the current workflow files. Native CI runs
@@ -158,7 +169,7 @@ source code or the release binary and do not replace CodeQL.
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
 | Check pre-tag release readiness | [release-readiness.yml](../.github/workflows/release-readiness.yml), `readiness` job | Runs `scripts/test-check-release-readiness.py` and `scripts/test-check-main-ci-run.py`, and runs `python3 scripts/check-release-readiness.py --tag <tag>`. The readiness check verifies `docs/release-evidence/main-ci-run.json` against GitHub for the CI jobs instead of a push run lookup on a branch. It checks that the tag matches the app version and that the candidate commit passed the required CI, licence and security checks. It never creates a tag or a release. |
-| Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
+| Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `python3 scripts/test-native-retry-filters.py` tests the Native CI Retry target and guard helpers in `scripts/native_ci_retry.py`, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
 | Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves, `python3 scripts/check-status-docs.py` checks status documents match code features, `python3 scripts/check-slice-3-email-packet.py` checks the slice 3 email packet matches its bundle note, and `python3 scripts/check-ci-docs.py` checks this checklist's documented jobs and timeouts against the workflow YAML. |
 
 The minimum Rust version moved from 1.89.0 to 1.94.0 because `sqlx` 0.9
