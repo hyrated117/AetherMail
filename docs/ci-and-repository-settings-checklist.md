@@ -118,7 +118,7 @@ repository is made private again.
 | --- | --- | --- | --- |
 | Branch protection on `main` | Require pull requests before merge. | Enabled (verified via GitHub API on 2026-12-27): pull requests required, force pushes and branch deletion blocked, stale reviews dismissed. Administrator bypass stays allowed. | [Security controls](security/controls.md) |
 | Code owner review | Require review from code owners. | Enabled (verified via GitHub API on 2026-12-27): review from code owners required, one approving review required. | [Security controls](security/controls.md) |
-| Required CI and DCO checks | Require the CI and DCO checks listed below on pull requests. CodeQL is required now that code scanning is enabled. | Enabled (verified via GitHub API on 2026-12-27): the 11 checks listed below are required on `main`. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
+| Required CI and DCO checks | Require the CI and DCO checks listed below on pull requests. CodeQL is required now that code scanning is enabled. | Enabled (verified via GitHub API on 2026-12-31): the 12 checks listed below are required on `main`. | [Security controls](security/controls.md), [roadmap](../ROADMAP.md) |
 | Secret scanning | Enable secret scanning for the repository. | Enabled (verified via GitHub API). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Push protection | Enable secret scanning push protection. | Enabled (verified via GitHub API). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
 | Private vulnerability reporting | Enable private vulnerability reporting. | Enabled (verified via GitHub API on 2026-12-27). | [Security controls](security/controls.md), [security policy](../SECURITY.md) |
@@ -133,7 +133,7 @@ supports the required DCO check named in
 [docs/security/controls.md](security/controls.md). Confirm the exact check
 names that GitHub shows after the first successful run before you select them
 as required checks. The checks below are configured as required checks on
-`main` (verified via GitHub API on 2026-12-27).
+`main` (verified via GitHub API on 2026-12-31).
 
 CodeQL code scanning runs through the advanced workflow on the now-public
 repository (run 51869963106, SARIF uploaded, 0 results). The release
@@ -157,9 +157,11 @@ source code or the release binary and do not replace CodeQL.
 | Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job; [release.yml](../.github/workflows/release.yml), `security-audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. The Release `security-audit` job has only `contents: read` and `checks: write`, and the `release` job depends on it. The `publish` job has only `contents: write`. |
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
-| Check pre-tag release readiness | [release-readiness.yml](../.github/workflows/release-readiness.yml), `readiness` job | Runs `scripts/test-check-release-readiness.py` and `scripts/test-check-main-ci-run.py`, and runs `python3 scripts/check-release-readiness.py --tag <tag>`. The readiness check verifies `docs/release-evidence/main-ci-run.json` against GitHub for the CI jobs instead of a push run lookup on a branch. It checks that the tag matches the app version and that the candidate commit passed the required CI, licence and security checks. It never creates a tag or a release. |
 | Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
 | Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves, `python3 scripts/check-status-docs.py` checks status documents match code features, `python3 scripts/check-slice-3-email-packet.py` checks the slice 3 email packet matches its bundle note, and `python3 scripts/check-ci-docs.py` checks this checklist's documented jobs and timeouts against the workflow YAML. |
+
+`Check pre-tag release readiness` runs only on manual workflow dispatch. It is
+not a required pull request check; it remains a release readiness check.
 
 The minimum Rust version moved from 1.89.0 to 1.94.0 because `sqlx` 0.9
 requires Rust 1.94.0. The required check name changed from `Rust 1.89.0 minimum
