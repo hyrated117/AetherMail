@@ -28,15 +28,11 @@ and each workflow has a top-level `permissions` block that grants no write
 access. A job may add explicit permissions, including write scopes, when it
 needs them. Update the workflow and this table together.
 
-CI, Native CI, CodeQL and DCO set `concurrency` with
-`cancel-in-progress: true`, so a new push to the same pull request or branch
-cancels the older run. Release sets `cancel-in-progress: false` so a real tag
-publish is not cancelled. Release uses two jobs: `build` has `contents: read`
-and `id-token: write`, and the tag-only `publish` job has `contents: write`
-and `actions: read`. Manual rehearsal dispatch cannot start `publish`.
-Native CI Retry runs after Native CI completes. It has one job with a
-job-level `actions: write` permission so it can call `gh run rerun --failed`.
-It sets a top-level `concurrency` group keyed on the Native CI run ID with `cancel-in-progress: false` to prevent racing retry runs.
+Native CI Retry runs after a cancelled Native CI run completes. It has one
+job with a job-level `actions: write` permission so it can call
+`gh run rerun --failed`. A top-level `concurrency` group keyed on the Native
+CI run ID with `cancel-in-progress: false` stops two retries for the same run
+from overlapping.
 
 | Workflow file | Job ID | Timeout |
 | --- | --- | --- |
@@ -66,7 +62,7 @@ Last recorded commit for the CI, Native CI, CodeQL and DCO rows: `ac6c087`.
 | --- | --- | --- | --- |
 | [CI](../.github/workflows/ci.yml) | Push to `main`, every pull request and manual dispatch. | Run 51800586352 on commit `ac6c087` failed before any job started (empty steps, empty runner name). | Run 51791315440 on commit `aa3aecf` failed before any job started. Run 51477969853 on commit `29ece18` also failed before any job started. CI runs 51017968280, 51053316458 and 51068999847 passed before the workflow split and timeout changes. The `sbom` job passed in runs 51068294248, 51068999847, 51071762335 and 51072366657. Run 51073429563 passed before the split for the SBOM, dependency policy, audit, documentation, cross-platform security, and macOS and Windows checks. It did not include the `workflow-lint` job, which has not run on GitHub Actions yet. |
 | [Native CI](../.github/workflows/native.yml) | Push to `main` and pull requests that change platform paths, plus manual dispatch. | Run 51791315439 failed before any job started. | Run 51477969784 on commit `29ece18` also failed before any job started. Native checks passed on macOS ARM64 (`macos-latest`), macOS x86_64 (`macos-15-intel`) and Windows (`windows-latest`) in run 51053316458 before the split. Not verified in the current workflow. |
-| [Native CI Retry](../.github/workflows/native-retry.yml) | After Native CI completes, when the run failed or was cancelled and the attempt is less than 3. | No run on the default branch is recorded. | The rerun scope and the skip guard passed on a throwaway branch with a push-triggered copy. GitHub starts `workflow_run` workflows only from the default branch, so the trigger needs a run after merge. |
+| [Native CI Retry](../.github/workflows/native-retry.yml) | After Native CI completes, when the run was cancelled and the attempt is less than 3. | No run on the default branch is recorded. | The rerun scope and the skip guard passed on a throwaway branch with a push-triggered copy. GitHub starts `workflow_run` workflows only from the default branch, so the trigger needs a run after merge. |
 | [CodeQL](../.github/workflows/codeql.yml) | Push to `main`, pull requests to `main` and a weekly schedule (Monday 03:27 UTC). | Run 51869963106 attempt 2 on pull request #5 (commit `40c4ef2`) succeeded: job `160371279580` `Analyze Rust` completed 2026-12-26T00:44:11Z; SARIF uploaded, analysis `2488130984`, 0 results, 27 rules, CodeQL 2.27.7. | Run 51800586461 on commit `ac6c087` failed before any job started (job `160142624887`, `Analyze Rust`; empty steps, empty runner name). Run 51791315447 on commit `aa3aecf` failed before any job started. Run 51477969772 on commit `29ece18` also failed before any job started. Run 51074757496 analyzed 62 Rust files with 0 extraction errors, then failed at upload because code scanning was not enabled for the private repository. The repository is now public and the advanced CodeQL workflow uploads SARIF. |
 | [DCO](../.github/workflows/dco.yml) | Every pull request. | Run 51800586393 on commit `ac6c087` failed before any job started (job `160142624700`, `Check commit sign-offs`; empty steps, empty runner name). | Run 51791315572 on commit `aa3aecf` failed before any job started. Run 51477969790 on commit `29ece18` also failed before any job started. DCO run 51071762424 passed on pull request #3 before the timeout was added. |
 | [Release](../.github/workflows/release.yml) | Push to a `v*` tag, or manual `workflow_dispatch` with `mode=dry-run` or `mode=release`. | Run 52049558480 on `main` (commit `7407763`, run 1, attempt 1) completed with success: manual `workflow_dispatch` with `mode=dry-run`. `Security audit` job `160937122127` passed at 2026-12-27T03:20:25Z. `Build and sign` job `160938097863` passed at 2026-12-27T03:26:39Z. `Publish GitHub release` job `160940200789` was skipped. Artifact `release-artifacts` (id `17952610860`, 6,507,934 bytes, digest `sha256:015489f314615ac9c95883179d63c1655a148660ff7eef71c12e99792c86cc35`, expires 2027-01-03) was downloaded and verified. See the [dry-run record](superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md#manual-dry-run-on-main). | No earlier Release run is recorded. No tag, release or release asset was created. A `dry-run` run never publishes; a manual `mode=release` run publishes only from a `v*` tag ref. |

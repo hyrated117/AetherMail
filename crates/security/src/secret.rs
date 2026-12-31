@@ -407,11 +407,7 @@ impl SecretStore for FileSecretStore {
 /// Without the `test-keys` feature this is always [`OsSecretStore`].
 #[cfg_attr(
     feature = "test-keys",
-    doc = "Test builds compiled with `test-keys` can select [`FileSecretStore`] with"
-)]
-#[cfg_attr(
-    feature = "test-keys",
-    doc = "[`TEST_SECRET_STORE_ENV`]. If the variable is absent, the OS store is used."
+    doc = "Test builds compiled with `test-keys` can select [`FileSecretStore`] with [`TEST_SECRET_STORE_ENV`]. If the variable is absent, the OS store is used."
 )]
 pub fn open_default_secret_store() -> Result<Box<dyn SecretStore>, SecretStoreError> {
     #[cfg(feature = "test-keys")]

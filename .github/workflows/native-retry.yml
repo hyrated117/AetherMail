@@ -4,7 +4,7 @@
 name: Native CI Retry
 
 on:
-  # zizmor: ignore[dangerous-triggers] -- workflow_run only reruns failed Native CI jobs; no untrusted code is checked out
+  # zizmor: ignore[dangerous-triggers] -- workflow_run only reruns the cancelled macOS ARM64 job; no untrusted code is checked out
   workflow_run:
     workflows: ["Native CI"]
     types: [completed]
@@ -23,24 +23,26 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
-    if: ${{ github.event.workflow_run.run_attempt < 3 && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') }}
+    if: github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt < 3
     steps:
-      - name: Rerun failed jobs only when macOS ARM64 was cancelled before starting
+      - name: Rerun the cancelled macOS ARM64 job when safe
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
           set -euo pipefail
-          run_id="${{ github.event.workflow_run.id }}"
-          jobs=$(gh api "repos/${{ github.repository }}/actions/runs/${run_id}/jobs")
-          job_id=$(jq -r '[.jobs[] | select(.name | contains("macos-latest")) | select(.conclusion == "cancelled") | select((.steps // []) | length == 0) | select(.runner_id == null or .runner_id == 0)][0].id // empty' <<<"$jobs")
+          jobs=$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs")
+          job_id=$(jq -r '[.jobs[] | select((.name | contains("macos-latest")) and .conclusion == "cancelled" and (.runner_id // 0) == 0)][0].id // empty' <<<"$jobs")
           if [ -z "$job_id" ]; then
             echo "No cancelled macOS ARM64 job without an acquired runner; skipping retry."
             exit 0
           fi
-          other_problems=$(jq --argjson target "$job_id" '[.jobs[] | select(.id != $target) | select(.conclusion != "success" and .conclusion != "skipped")] | length' <<<"$jobs")
+          other_problems=$(jq --argjson target "$job_id" '[.jobs[] | select(.id != $target and .conclusion != "success" and .conclusion != "skipped")] | length' <<<"$jobs")
           if [ "$other_problems" -ne 0 ]; then
-            echo "Other jobs did not succeed or were not skipped in run ${run_id}; skipping retry."
+            echo "Other jobs did not succeed or were not skipped in run ${RUN_ID}; skipping retry."
             exit 0
           fi
-          echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${run_id} (attempt ${{ github.event.workflow_run.run_attempt }})."
-          gh run rerun "$run_id" --failed --repo "${{ github.repository }}"
+          echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${RUN_ID} (attempt ${RUN_ATTEMPT})."
+          gh run rerun "$RUN_ID" --failed
