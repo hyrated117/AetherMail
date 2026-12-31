@@ -68,7 +68,7 @@ The full DCO 1.1 text is available at <https://developercertificate.org/>.
    python3 scripts/check-local.py
    ```
 
-   It runs the docs checks, workflow checks and Rust `fmt`, `clippy`, `test` and `doc` commands from CI. It needs Python 3, Cargo, `actionlint`, `zizmor` and `jq`. `zizmor` runs online audits by default and needs network access to GitHub. Set `ZIZMOR_OFFLINE=true` to run only offline audits. Install `shellcheck` too so `actionlint` also checks the shell scripts in workflows. It exits with status 1 if any check fails.
+   It runs the docs checks, workflow checks and Rust `fmt`, `clippy`, `test` and `doc` commands from CI. It needs Python 3, Cargo, `actionlint` and `zizmor`. `zizmor` runs online audits by default and needs network access to GitHub. Set `ZIZMOR_OFFLINE=true` to run only offline audits. Install `shellcheck` too so `actionlint` also checks the shell scripts in workflows. It exits with status 1 if any check fails.
 
 5. Do not commit secrets, access tokens, private keys or real mailbox data.
 6. Do not describe a security control as implemented unless code and tests exist. See [docs/security/controls.md](docs/security/controls.md).
