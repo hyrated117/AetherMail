@@ -23,8 +23,8 @@ impl std::error::Error for LoggingError {}
 /// Initialize structured logging to standard error.
 ///
 /// Callers must never pass passwords, tokens, API keys, email bodies,
-/// attachments or private prompts to a tracing field. Use [`Redacted`] for any
-/// private diagnostic value.
+/// attachments or private prompts to a tracing field. Use
+/// [`Redacted`](aethermail_security::Redacted) for any private diagnostic value.
 pub fn init_logging() -> Result<(), LoggingError> {
     tracing_fmt()
         .with_writer(std::io::stderr)
