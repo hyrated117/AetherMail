@@ -1869,10 +1869,20 @@ mod tests {
         compose = reduce(&compose, Action::ComposeNextField).expect("field");
         compose = reduce(&compose, Action::ComposeNextField).expect("field");
         assert_eq!(compose.compose_field, ComposeField::Body);
-        for _ in 0..(super::MAX_COMPOSE_BODY_BYTES + 5) {
-            compose = reduce(&compose, Action::ComposeInput('x')).expect("body input");
-        }
-        assert_eq!(compose.compose_body.len(), super::MAX_COMPOSE_BODY_BYTES);
+        compose.compose_body = "x".repeat(super::MAX_COMPOSE_BODY_BYTES - 1);
+        let at_limit = reduce(&compose, Action::ComposeInput('x')).expect("boundary input");
+        assert_eq!(at_limit.compose_body.len(), super::MAX_COMPOSE_BODY_BYTES);
+        assert!(at_limit.compose_body.ends_with('x'));
+        let capped = reduce(&at_limit, Action::ComposeInput('x')).expect("over limit");
+        assert_eq!(capped.compose_body.len(), super::MAX_COMPOSE_BODY_BYTES);
+        assert_eq!(capped.compose_body, at_limit.compose_body);
+        let rejected_unicode =
+            reduce(&compose, Action::ComposeInput('é')).expect("unicode over limit");
+        assert_eq!(
+            rejected_unicode.compose_body.len(),
+            super::MAX_COMPOSE_BODY_BYTES - 1
+        );
+        assert_eq!(rejected_unicode.compose_body, compose.compose_body);
 
         let palette = reduce(&state(), Action::OpenPalette).expect("palette");
         let mut palette = palette;
