@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run the CI docs, workflow and Rust checks locally."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,10 @@ CHECKS = (
         "Workflow policy",
         [PYTHON, "scripts/check-workflow-policy.py"],
     ),
+    (
+        "Native CI Retry filters",
+        [PYTHON, "scripts/test-native-retry-filters.py"],
+    ),
     ("actionlint", ["actionlint"]),
     ("zizmor", ["zizmor", "--collect=workflows", "."]),
     (
@@ -58,16 +63,34 @@ CHECKS = (
         "Rust doc tests",
         ["cargo", "test", "--workspace", "--doc", "--locked"],
     ),
+    (
+        "Rust docs (default features)",
+        ["cargo", "doc", "--workspace", "--no-deps", "--locked"],
+        {"RUSTDOCFLAGS": "-D warnings"},
+    ),
+    (
+        "Rust docs (all features)",
+        [
+            "cargo",
+            "doc",
+            "--workspace",
+            "--no-deps",
+            "--locked",
+            "--all-features",
+        ],
+        {"RUSTDOCFLAGS": "-D warnings"},
+    ),
 )
 
 
 def main() -> int:
     failed: list[str] = []
-    for name, command in CHECKS:
+    for name, command, *extra in CHECKS:
         print(f"== {name}", flush=True)
         print(f"   $ {' '.join(command)}", flush=True)
+        env = {**os.environ, **extra[0]} if extra else None
         try:
-            result = subprocess.run(command, cwd=ROOT)
+            result = subprocess.run(command, cwd=ROOT, env=env)
         except FileNotFoundError:
             print(f"FAIL {name}: {command[0]} is not installed", file=sys.stderr)
             failed.append(name)
