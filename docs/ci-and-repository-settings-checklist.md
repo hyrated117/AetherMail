@@ -28,6 +28,16 @@ and each workflow has a top-level `permissions` block that grants no write
 access. A job may add explicit permissions, including write scopes, when it
 needs them. Update the workflow and this table together.
 
+CI, Native CI, CodeQL and DCO set `concurrency` with
+`cancel-in-progress: true`, so a new push to the same pull request or branch
+cancels the older run. Release sets `cancel-in-progress: false` so a real tag
+publish is not cancelled. Release uses two jobs: `build` has `contents: read`
+and `id-token: write`, and the tag-only `publish` job has `contents: write`
+and `actions: read`. Manual rehearsal dispatch cannot start `publish`.
+Native CI Retry runs after Native CI completes. It has one job with a
+job-level `actions: write` permission so it can call `gh run rerun --failed`.
+It sets a top-level `concurrency` group keyed on the Native CI run ID with `cancel-in-progress: false` to prevent racing retry runs.
+
 | Workflow file | Job ID | Timeout |
 | --- | --- | --- |
 | [ci.yml](../.github/workflows/ci.yml) | `rust` | 15 minutes |
