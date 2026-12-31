@@ -57,4 +57,4 @@ jobs:
             exit 0
           fi
           echo "Retrying cancelled macOS ARM64 job ${job_id} for run ${RUN_ID} (attempt ${RUN_ATTEMPT})."
-          gh run rerun "$RUN_ID" --failed
+          gh run rerun "$RUN_ID" --job "$job_id"
