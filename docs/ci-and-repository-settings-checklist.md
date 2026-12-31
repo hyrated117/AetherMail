@@ -147,7 +147,7 @@ source code or the release binary and do not replace CodeQL.
 
 | Check name in workflow | Workflow and job | What it runs |
 | --- | --- | --- |
-| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked` and `cargo test --workspace --doc --locked`. |
+| Format, lint and test | [ci.yml](../.github/workflows/ci.yml), `rust` job | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --all-targets --locked`, `cargo test --workspace --doc --locked`, and `cargo doc --workspace --no-deps --locked` with `RUSTDOCFLAGS=-D warnings` in default and `--all-features` modes. |
 | Rust 1.94.0 minimum version | [ci.yml](../.github/workflows/ci.yml), `rust-minimum` job | `cargo test --workspace --all-targets --locked` with Rust 1.94.0. |
 | Check SPDX SBOM coverage | [ci.yml](../.github/workflows/ci.yml), `sbom` job | Runs `scripts/test-check-spdx-sbom.py` and `scripts/test-enrich-spdx-licences.py`, generates `dist/aethermail-linux-x86_64.spdx.json` with Syft v1.58.0 on a clean tree, sets declared licences with `scripts/enrich-spdx-licences.py`, and runs `python3 scripts/check-spdx-sbom.py Cargo.lock dist/aethermail-linux-x86_64.spdx.json` for full coverage. |
 | Check x86_64-apple-darwin security crate | [ci.yml](../.github/workflows/ci.yml), `cross-platform` job | `cargo check -p aethermail-security --target x86_64-apple-darwin --locked`. |
