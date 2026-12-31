@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use aethermail_security::DatabaseKey;
-use aethermail_storage::{Database, DraftRecord, NewMessage, SqliteStore, StorageError};
+use aethermail_storage::{
+    Database, DraftRecord, NewMessage, SearchHit, SqliteStore, StorageError, StoredMessage,
+};
 
 struct TempDatabase {
     directory: PathBuf,
@@ -344,6 +346,120 @@ async fn search_handles_unicode_multi_terms_injection_and_bounds() {
     assert!(!capped.is_empty());
     assert!(capped.len() <= 100);
     store.close().await;
+}
+
+#[tokio::test]
+async fn search_pagination_returns_stable_pages_and_bounded_offsets() {
+    let temp = TempDatabase::new("paginated-search");
+    let store = temp.open();
+    store
+        .ensure_account("account-1", "Local", "local@aethermail.invalid")
+        .await
+        .expect("account");
+    let database = Database::open_encrypted(temp.path(), &test_key()).expect("open database");
+    for index in 0..7 {
+        database
+            .messages()
+            .insert(&stored_message(
+                &format!("page-{index}"),
+                &format!("PaginationToken {index}"),
+                "body",
+            ))
+            .expect("insert message");
+    }
+
+    let first = store
+        .search_messages_page("account-1", "PaginationToken", 3, 0)
+        .await
+        .expect("first page");
+    assert_eq!(first.hits.len(), 3);
+    assert_eq!(first.next_offset, Some(3));
+    let second = store
+        .search_messages_page("account-1", "PaginationToken", 3, 3)
+        .await
+        .expect("second page");
+    assert_eq!(second.hits.len(), 3);
+    assert_eq!(second.next_offset, Some(6));
+    let third = store
+        .search_messages_page("account-1", "PaginationToken", 3, 6)
+        .await
+        .expect("third page");
+    assert_eq!(third.hits.len(), 1);
+    assert_eq!(third.next_offset, None);
+
+    let mut seen: Vec<String> = first
+        .hits
+        .iter()
+        .chain(second.hits.iter())
+        .chain(third.hits.iter())
+        .map(|hit| hit.id.clone())
+        .collect();
+    seen.sort();
+    seen.dedup();
+    assert_eq!(seen.len(), 7);
+
+    let beyond = store
+        .search_messages_page("account-1", "PaginationToken", 3, 10_000)
+        .await
+        .expect("bounded offset");
+    assert!(beyond.hits.is_empty());
+    assert_eq!(beyond.next_offset, None);
+
+    let capped = store
+        .search_messages_page("account-1", "PaginationToken", usize::MAX, 0)
+        .await
+        .expect("capped limit");
+    assert_eq!(capped.hits.len(), 7);
+    assert!(capped.hits.len() <= 100);
+    store.close().await;
+}
+
+#[tokio::test]
+async fn search_and_draft_debug_output_redacts_private_text() {
+    let hit = SearchHit {
+        id: "m1".to_owned(),
+        folder: "INBOX".to_owned(),
+        subject: "Private subject".to_owned(),
+        sender: "private@example.invalid".to_owned(),
+        received_at: "2026-12-10T10:00:00Z".to_owned(),
+        snippet: "private snippet".to_owned(),
+        score: 1.0,
+    };
+    let stored = StoredMessage {
+        id: "m1".to_owned(),
+        account_id: "account-1".to_owned(),
+        folder: "INBOX".to_owned(),
+        remote_uid: Some("uid-secret".to_owned()),
+        subject: "Private subject".to_owned(),
+        sender: "private@example.invalid".to_owned(),
+        recipients: "recipient@example.invalid".to_owned(),
+        body: "Private body".to_owned(),
+        received_at: "2026-12-10T10:00:00Z".to_owned(),
+        is_read: false,
+        is_starred: false,
+        created_at: "2026-12-10T10:00:00Z".to_owned(),
+    };
+    let record = draft("draft-1", "Private draft subject");
+    for debug in [
+        format!("{hit:?}"),
+        format!("{stored:?}"),
+        format!("{record:?}"),
+    ] {
+        for secret in [
+            "Private subject",
+            "private@example.invalid",
+            "recipient@example.invalid",
+            "private snippet",
+            "uid-secret",
+            "Private body",
+            "Private draft subject",
+            "Local draft body",
+            "friend@example.invalid",
+        ] {
+            assert!(!debug.contains(secret), "Debug leaked {secret}");
+        }
+        assert!(debug.contains("[redacted]"));
+    }
 }
 
 #[tokio::test]

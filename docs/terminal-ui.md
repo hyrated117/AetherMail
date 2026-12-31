@@ -33,7 +33,7 @@ Panels:
 - **Message**: subject, sender, recipients, date, attachment metadata and plain-text body. The body scrolls with `PageUp` and `PageDown` when the viewer has focus.
 - **Help overlay**: context shortcuts for the current mode. `Esc` closes it.
 - **Command palette**: searchable command list. Disabled commands show a reason, such as safe mode or disabled optional features.
-- **Search view**: query text, result count, result list with sender, subject and snippet, or a clear error/empty message.
+- **Search view**: query text, result count, result list with sender, subject and snippet, or a clear error/empty message. When more pages exist, a hint says to press `Down` on the last result. At most 500 results are kept in memory.
 - **Compose view**: recipient, subject and body fields with a local save message. It never sends mail.
 
 Focus is shown with text `[ACTIVE]` on the focused pane title, not by colour alone. Unread state uses `[U]` and `[ ]`. Starred messages use `*`. Two themes exist (`default` and `high-contrast`), chosen from configuration or stored preferences. Every status also has text.
@@ -51,6 +51,8 @@ Global and Inbox/Message keys are resolved by the Phase 1 keymap engine:
 | Global | `Esc` | Back or close overlay |
 | Global | `/` | Search |
 | Inbox | `j` / `k` | Move down / up |
+| Inbox | `l` | Open selected message, draft or folder |
+| Inbox | `h` | Back |
 | Inbox | `Enter` | Open selected message, draft or folder |
 | Inbox | `c` | New local draft |
 | Inbox | `a` | Archive selected message locally |
@@ -70,12 +72,14 @@ Global and Inbox/Message keys are resolved by the Phase 1 keymap engine:
 | Compose | `Esc` | Ask before discarding unsaved changes (`y`/`n`) |
 | Search | `Enter` | Submit query, or open selected result |
 | Search | `Ctrl+U` | Clear query |
-| Search | `Up` / `Down` | Move in results |
+| Search | `Up` / `Down` | Move in results; `Down` on the last result loads the next page |
 | Palette | Type, `Up`, `Down`, `Enter`, `Esc` | Filter, select, run, close |
 
 Reserved recovery keys: `Ctrl+C` and `Ctrl+Alt+Esc` quit immediately and restore the terminal.
 
-Compose, Search and Palette handle text input directly. In these modes, ordinary letters are never treated as navigation shortcuts. Normal mode uses the keymap engine, including `g` prefix handling. No binding is both an immediate action and a prefix in the same mode.
+Compose, Search and Palette handle text input directly. In these modes, ordinary letters are never treated as navigation shortcuts. Normal mode uses the keymap engine, including `g` prefix handling. No binding is both an immediate action and a prefix in the same mode. A pending multi-key prefix expires after 750 ms so a stale `g` cannot combine with a later key.
+
+Input buffers are bounded. Search queries accept at most 512 UTF-8 bytes, the palette filter 128 bytes, compose recipient 1,024 bytes, subject 2,048 bytes and body 1 MiB. Input past a limit is ignored without splitting Unicode characters, and a saved draft that exceeds a buffer limit is rejected on open.
 
 ## Compose and drafts
 
@@ -107,8 +111,11 @@ All visible labels, errors, help sections and status messages come from `aetherm
 
 Automated tests:
 
-- Reducer tests for modes, focus, selection bounds, search, compose and flags.
+- Reducer tests for modes, focus, selection bounds, search pagination, input limits, compose and flags.
+- Debug-output redaction tests for domain, state, storage records and search results.
 - Ratatui TestBackend snapshots for main inbox, viewer, compose, search results, palette, help, empty inbox and compact layout.
+- Responsive rendering assertions at exactly 120x40, 80x24, 60x20 and 40x15 in every mode, with line count and width checks.
+- Keymap tests for `l`/`h`, multi-key timeout expiry and safe-mode recovery from malformed config and keybindings.
 - Rendering security test with ESC, bidi, control characters, oversized bodies and small sizes.
 - Session tests that drive the real key handler, async dispatcher and SQLite store for demo navigation, open, search, open result, compose, save, reopen, discard, quit and preference restore.
 - Safe mode session test.

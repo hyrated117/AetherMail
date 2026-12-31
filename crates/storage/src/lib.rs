@@ -29,7 +29,7 @@ pub use error::StorageError;
 pub use lock::{STORAGE_LOCK_FILE_NAME, StorageLock, acquire_exclusive};
 pub use message::{
     MailboxCursor, MailboxPage, MessageRepository, MessageSummary, NewMessage, SearchHit,
-    StoredMessage,
+    SearchPage, StoredMessage,
 };
 pub use migration::{
     KeyRotationState, MigrationCounts, MigrationFolderCount, MigrationOutcome, MigrationPreview,

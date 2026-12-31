@@ -220,7 +220,7 @@ Each public release must include:
 - Release notes.
 - A security scan result.
 
-The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. It has not run yet. Tag protection and release approvals remain repository settings.
+The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. A manual dry-run passed in run 52049558480 (publish job skipped); no release has been published. Tag protection and release approvals remain repository settings.
 
 Before a release tag is created, run `python3 scripts/check-main-ci-run.py` on `main` to record the passing main CI run for the merge commit in `docs/release-evidence/main-ci-run.json`. Then run `python3 scripts/check-release-readiness.py --tag vX.Y.Z` or start the manual **Release readiness** workflow. The readiness check verifies the recorded main CI run against GitHub for the CI jobs instead of a push run lookup on a branch. It checks that the tag matches the app version and that the candidate commit passed the required CI, licence and security checks. It does not create a tag or publish a release.
 

@@ -273,7 +273,7 @@ fn english_text(key: &str) -> Option<&'static str> {
         "notify.info" => Some("[i]"),
         "notify.success" => Some("[OK]"),
         "notify.error" => Some("[ERR]"),
-        "shortcuts.inbox" => Some("j/k Enter / ?  gi/gs/gd/ga"),
+        "shortcuts.inbox" => Some("j/k l h Enter / ? gi/gs/gd/ga"),
         "shortcuts.message" => Some("j/k h r a d u * ?"),
         "shortcuts.compose" => Some("Tab Ctrl+S Esc"),
         "shortcuts.search" => Some("Enter Esc Up/Down"),
@@ -305,6 +305,10 @@ fn english_text(key: &str) -> Option<&'static str> {
             Some("Enter runs search or opens the selected result. Esc returns to Inbox.")
         }
         "search.snippet_hint" => Some("Matched text is shown between [ and ]."),
+        "search.more_available" => {
+            Some("More results available. Press Down on the last result to load more.")
+        }
+        "search.limit_reached" => Some("Result limit reached. Use a narrower search."),
         "compose.to" => Some("To"),
         "compose.subject" => Some("Subject"),
         "compose.body" => Some("Body"),
@@ -350,7 +354,7 @@ fn english_text(key: &str) -> Option<&'static str> {
         "help.close" => Some("Press h or Esc to close"),
         "help.return" => Some("Returns to the previous view"),
         "help.inbox" => Some(
-            "Inbox shortcuts:\nj/k move selection\nEnter open selected item\n/ search\nc compose new local draft\na archive locally\nd delete locally (with confirmation)\nu toggle unread\n* toggle star\ng i Inbox, g s Sent, g d Drafts, g a Archive\nTab / Shift+Tab change pane\nCtrl+P command palette\n? help\nq quit",
+            "Inbox shortcuts:\nj/k move selection\nl or Enter open selected item\nh back\n/ search\nc compose new local draft\na archive locally\nd delete locally (with confirmation)\nu toggle unread\n* toggle star\ng i Inbox, g s Sent, g d Drafts, g a Archive\nTab / Shift+Tab change pane\nCtrl+P command palette\n? help\nq quit",
         ),
         "help.folders" => Some(
             "Folder pane shortcuts:\nj/k choose folder\nEnter open selected folder\nTab / Shift+Tab change pane\ng i Inbox, g s Sent, g d Drafts, g a Archive\nEsc return",
@@ -362,7 +366,7 @@ fn english_text(key: &str) -> Option<&'static str> {
             "Compose shortcuts:\nType in To, Subject or Body\nTab or Enter move to the next field\nEnter adds a newline in Body\nCtrl+S save local draft\nEsc discard with confirmation\nNo message is sent",
         ),
         "help.search" => Some(
-            "Search shortcuts:\nType words and press Enter\nUp/Down select a result\nEnter opens the result once results exist\nEsc return to Inbox\nSearch uses local SQLite FTS5 only",
+            "Search shortcuts:\nType words and press Enter\nUp/Down select a result; Down at the last result loads more\nEnter opens the result once results exist\nEsc return to Inbox\nSearch uses local SQLite FTS5 only",
         ),
         "help.palette" => Some(
             "Command palette:\nType to filter commands\nUp/Down select a command\nEnter run the selected command\nEsc close\nDisabled commands show the policy reason",

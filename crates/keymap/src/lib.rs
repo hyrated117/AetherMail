@@ -624,6 +624,8 @@ impl Keymap {
             (Mode::Global, "Esc", "Back"),
             (Mode::Inbox, "j", "MoveDown"),
             (Mode::Inbox, "k", "MoveUp"),
+            (Mode::Inbox, "l", "OpenMessage"),
+            (Mode::Inbox, "h", "Back"),
             (Mode::Inbox, "Enter", "OpenMessage"),
             (Mode::Inbox, "/", "Search"),
             (Mode::Inbox, "c", "Compose"),
@@ -1218,6 +1220,18 @@ mod tests {
         assert_eq!(
             keymap.resolve(Mode::Inbox, &seq("Enter")),
             Lookup::Exact(KeyAction::OpenMessage)
+        );
+        assert_eq!(
+            keymap.resolve(Mode::Inbox, &seq("l")),
+            Lookup::Exact(KeyAction::OpenMessage)
+        );
+        assert_eq!(
+            keymap.resolve(Mode::Inbox, &seq("h")),
+            Lookup::Exact(KeyAction::Back)
+        );
+        assert_eq!(
+            keymap.resolve(Mode::Message, &seq("h")),
+            Lookup::Exact(KeyAction::Back)
         );
         assert_eq!(
             keymap.resolve(Mode::Message, &seq("Ctrl+P")),

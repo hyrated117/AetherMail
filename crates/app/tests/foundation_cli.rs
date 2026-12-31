@@ -130,3 +130,78 @@ fn safe_mode_ignores_unsafe_config_file_at_runtime() {
     assert!(safe_text.contains("Mode: safe mode"));
     assert!(safe_text.contains("Allowed capabilities: none"));
 }
+
+#[test]
+fn safe_mode_starts_with_corrupted_config_and_keybindings() {
+    let dir = TempDir::new("safe-corrupt");
+    let config_path = dir.0.join("corrupt.toml");
+    let keybindings_path = dir.0.join("corrupt-keybindings.toml");
+    fs::write(&config_path, "this is = [not valid toml\n\u{0}").expect("write corrupt config");
+    fs::write(
+        &keybindings_path,
+        "[bindings\ninbox = [\"Ctrl+C = Quit\"]\n",
+    )
+    .expect("write corrupt keybindings");
+
+    let standard = run(
+        &dir.0,
+        &[
+            "--config",
+            config_path.to_str().expect("utf-8 path"),
+            "--keybindings",
+            keybindings_path.to_str().expect("utf-8 path"),
+            "status",
+        ],
+    );
+    assert!(!standard.status.success());
+
+    let safe = run(
+        &dir.0,
+        &[
+            "--safe-mode",
+            "--config",
+            config_path.to_str().expect("utf-8 path"),
+            "--keybindings",
+            keybindings_path.to_str().expect("utf-8 path"),
+            "status",
+        ],
+    );
+    assert!(safe.status.success());
+    let safe_text = stdout(&safe);
+    assert!(safe_text.contains("Mode: safe mode"));
+    assert!(safe_text.contains("Allowed capabilities: none"));
+}
+
+#[test]
+fn safe_mode_ignores_malformed_keybindings_for_terminal_startup() {
+    let dir = TempDir::new("safe-keymap");
+    let keybindings_path = dir.0.join("malformed-keybindings.toml");
+    fs::write(
+        &keybindings_path,
+        "[bindings]\nglobal = [\"Ctrl+C = Quit\"]\n",
+    )
+    .expect("write keybindings");
+    let config_path = dir.0.join("malformed-config.toml");
+    fs::write(&config_path, "\u{0}\u{1}not toml").expect("write config");
+    let standard = run(
+        &dir.0,
+        &[
+            "--config",
+            config_path.to_str().expect("utf-8 path"),
+            "status",
+        ],
+    );
+    assert!(!standard.status.success());
+    let safe = run(
+        &dir.0,
+        &[
+            "--safe-mode",
+            "--config",
+            config_path.to_str().expect("utf-8 path"),
+            "--keybindings",
+            keybindings_path.to_str().expect("utf-8 path"),
+            "status",
+        ],
+    );
+    assert!(safe.status.success());
+}
