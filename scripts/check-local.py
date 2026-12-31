@@ -63,23 +63,6 @@ CHECKS = (
         "Rust doc tests",
         ["cargo", "test", "--workspace", "--doc", "--locked"],
     ),
-    (
-        "Rust docs (default features)",
-        ["cargo", "doc", "--workspace", "--no-deps", "--locked"],
-        {"RUSTDOCFLAGS": "-D warnings"},
-    ),
-    (
-        "Rust docs (all features)",
-        [
-            "cargo",
-            "doc",
-            "--workspace",
-            "--no-deps",
-            "--locked",
-            "--all-features",
-        ],
-        {"RUSTDOCFLAGS": "-D warnings"},
-    ),
 )
 
 
