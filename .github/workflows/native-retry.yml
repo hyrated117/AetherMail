@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-ci-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
 jobs:
   retry-cancelled-macos-arm64:
     name: Retry cancelled macOS ARM64 Native CI job
