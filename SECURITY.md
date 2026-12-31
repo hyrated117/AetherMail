@@ -29,9 +29,9 @@ The Project Owner will acknowledge the report as soon as practical, investigate 
 
 ## Repository settings
 
-Branch protection on `main`, private vulnerability reporting, secret scanning and push protection are enabled. These settings were verified via GitHub API on 2026-12-27; see the [repository settings table](docs/ci-and-repository-settings-checklist.md#repository-settings).
+Branch protection on `main`, private vulnerability reporting, secret scanning and push protection are enabled. These settings were verified via GitHub API on 2026-12-31; see the [repository settings table](docs/ci-and-repository-settings-checklist.md#repository-settings).
 
-Branch protection on `main` requires pull requests, one code owner approval and the required CI, DCO and CodeQL checks. Force pushes and branch deletion are blocked. Administrator bypass stays allowed.
+Branch protection on `main` requires pull requests, one code owner approval and the 12 required CI, DCO and CodeQL checks. Force pushes and branch deletion are blocked. Administrator bypass stays allowed. No branch ruleset targets `main`; classic branch protection provides the branch rules.
 
 Private vulnerability reporting lets security reporters open a private GitHub advisory. Secret scanning checks the repository for known secret patterns. Push protection blocks pushes that contain detected secrets before they reach the repository.
 

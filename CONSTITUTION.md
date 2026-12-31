@@ -143,9 +143,11 @@ checks on macOS and Windows when platform paths change or on manual dispatch.
 handles releases.
 Workflow jobs, job timeouts and recorded run status are in the [CI and
 repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
-Branch protection and required checks still need repository settings. This
-baseline is a target until it is configured and passes. Do not claim it is
-enforced before then.
+Branch protection on `main` is enabled with 12 required checks, including
+formatting, lint, tests, dependency policy, security audit, CodeQL and the DCO
+sign-off check. Administrators may bypass protection. Repository settings are
+recorded in the [CI and repository settings
+checklist](docs/ci-and-repository-settings-checklist.md#repository-settings).
 
 ## Review, adoption and changes
 

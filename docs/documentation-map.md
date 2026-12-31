@@ -2,7 +2,7 @@
 
 Status: Guide only. No decision or approval is recorded here.
 
-Date: 2026-12-18
+Date: 2026-12-31
 
 This short map shows where to find each kind of document. It also explains
 the status words used in document headers.
@@ -54,8 +54,8 @@ Follow the [review outcome recording guide](review-outcome-guide.md).
   how to publish the two prepared public review requests and record real
   answers.
 - [docs/ci-and-repository-settings-checklist.md](ci-and-repository-settings-checklist.md):
-  pending CI checks, repository settings and release requirements. All items
-  are not verified.
+  workflow jobs, timeouts, recorded run status, required checks and repository
+  settings with verification dates.
 - [docs/pre-release-verification-checklist.md](pre-release-verification-checklist.md):
   release requirements from the roadmap and release workflow. All items are
   not verified.
