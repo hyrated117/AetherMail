@@ -42,7 +42,6 @@ jobs:
       - name: Run doc tests
         run: cargo test --workspace --doc --locked
 
-
   rust-minimum:
     name: Rust 1.94.0 minimum version
     runs-on: ubuntu-latest

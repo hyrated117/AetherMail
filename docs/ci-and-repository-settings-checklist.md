@@ -29,8 +29,8 @@ access. A job may add explicit permissions, including write scopes, when it
 needs them. Update the workflow and this table together.
 
 Native CI Retry runs after a cancelled Native CI run completes. It has one
-job with a job-level `actions: write` permission so it can call
-`gh run rerun --job <job_id>`. A top-level `concurrency` group keyed on the Native
+job with job-level `contents: read` and `actions: write` permissions so it can
+check out the helper and call `gh run rerun --job <job_id>`. A top-level `concurrency` group keyed on the Native
 CI run ID with `cancel-in-progress: false` stops two retries for the same run
 from overlapping. It skips the retry when a newer Native CI run exists for the
 same branch or pull request.

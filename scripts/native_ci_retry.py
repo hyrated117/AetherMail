@@ -16,20 +16,12 @@ import sys
 from typing import Any
 
 
-def _jobs(payload: Any) -> list[dict[str, Any]]:
-    if isinstance(payload, dict):
-        jobs = payload.get("jobs", [])
-    else:
-        jobs = payload
-    return list(jobs or [])
+def _jobs(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    return list(payload.get("jobs") or [])
 
 
-def _runs(payload: Any) -> list[dict[str, Any]]:
-    if isinstance(payload, dict):
-        runs = payload.get("workflow_runs", [])
-    else:
-        runs = payload
-    return list(runs or [])
+def _runs(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    return list(payload.get("workflow_runs") or [])
 
 
 def target_job_id(payload: Any) -> int | None:
@@ -46,11 +38,11 @@ def target_job_id(payload: Any) -> int | None:
     return None
 
 
-def other_problem_count(payload: Any, target_id: int | None) -> int:
+def other_problem_count(payload: dict[str, Any], target_id: int) -> int:
     """Count jobs that are neither the target nor success/skipped."""
     count = 0
     for job in _jobs(payload):
-        if target_id is not None and job.get("id") == target_id:
+        if job.get("id") == target_id:
             continue
         if job.get("conclusion") not in {"success", "skipped"}:
             count += 1
@@ -93,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     other_parser = subparsers.add_parser(
         "other-problems", help="count other non-success/skipped jobs"
     )
-    other_parser.add_argument("--target", default="")
+    other_parser.add_argument("--target", type=int, required=True)
 
     newer_parser = subparsers.add_parser(
         "newer-runs", help="count newer runs for one branch and repository"
@@ -110,8 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "other-problems":
-        target = int(args.target) if args.target not in {"", "None"} else None
-        print(other_problem_count(_read_stdin(), target))
+        print(other_problem_count(_read_stdin(), args.target))
         return 0
 
     if args.command == "newer-runs":
