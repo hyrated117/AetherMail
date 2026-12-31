@@ -31,8 +31,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
           set -euo pipefail
+          encoded_branch=$(jq -rn --arg value "$HEAD_BRANCH" '$value | @uri')
+          runs=$(gh api "repos/${GH_REPO}/actions/workflows/native.yml/runs?branch=${encoded_branch}&per_page=100")
+          newer_runs=$(jq --argjson run_id "$RUN_ID" --arg branch "$HEAD_BRANCH" --arg repo "$HEAD_REPO" '
+            [.workflow_runs[]
+              | select(.id > $run_id and .head_branch == $branch and ((.head_repository.full_name // "") == $repo))]
+            | length' <<<"$runs")
+          if [ "$newer_runs" -ne 0 ]; then
+            echo "A newer Native CI run exists for this branch or pull request; skipping retry."
+            exit 0
+          fi
           jobs=$(gh api "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs")
           job_id=$(jq -r '[.jobs[] | select((.name | contains("macos-latest")) and .conclusion == "cancelled" and (.runner_id // 0) == 0)][0].id // empty' <<<"$jobs")
           if [ -z "$job_id" ]; then

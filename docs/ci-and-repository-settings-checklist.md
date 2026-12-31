@@ -32,7 +32,8 @@ Native CI Retry runs after a cancelled Native CI run completes. It has one
 job with a job-level `actions: write` permission so it can call
 `gh run rerun --failed`. A top-level `concurrency` group keyed on the Native
 CI run ID with `cancel-in-progress: false` stops two retries for the same run
-from overlapping.
+from overlapping. It skips the retry when a newer Native CI run exists for the
+same branch or pull request.
 
 | Workflow file | Job ID | Timeout |
 | --- | --- | --- |
