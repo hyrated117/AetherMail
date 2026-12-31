@@ -1927,14 +1927,14 @@ mod tests {
     fn app_state_debug_output_redacts_private_content() {
         let opened = reduce(&state(), Action::OpenMessage).expect("open");
         let debug = format!("{opened:?}");
-        for secret in [
+        for needle in [
             "First",
             "Second",
             "sender@example.invalid",
             "recipient@example.invalid",
             "Body",
         ] {
-            assert!(!debug.contains(secret), "leaked {secret}");
+            assert!(!debug.contains(needle), "leaked a redacted value");
         }
         assert!(debug.contains("AppState"));
         assert!(debug.contains("message_count"));

@@ -445,7 +445,7 @@ async fn search_and_draft_debug_output_redacts_private_text() {
         format!("{stored:?}"),
         format!("{record:?}"),
     ] {
-        for secret in [
+        for needle in [
             "Private subject",
             "private@example.invalid",
             "recipient@example.invalid",
@@ -456,7 +456,7 @@ async fn search_and_draft_debug_output_redacts_private_text() {
             "Local draft body",
             "friend@example.invalid",
         ] {
-            assert!(!debug.contains(secret), "Debug leaked {secret}");
+            assert!(!debug.contains(needle), "Debug leaked a redacted value");
         }
         assert!(debug.contains("[redacted]"));
     }

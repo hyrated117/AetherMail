@@ -522,13 +522,13 @@ mod tests {
     fn debug_output_redacts_message_and_draft_content() {
         let message = base_message();
         let message_debug = format!("{message:?}");
-        for secret in [
+        for needle in [
             "sender@example.invalid",
             "recipient@example.invalid",
             "Subject",
             "Body",
         ] {
-            assert!(!message_debug.contains(secret), "leaked {secret}");
+            assert!(!message_debug.contains(needle), "leaked a redacted value");
         }
         assert!(message_debug.contains("[redacted]"));
 
@@ -547,12 +547,12 @@ mod tests {
         )
         .expect("draft");
         let draft_debug = format!("{draft:?}");
-        for secret in [
+        for needle in [
             "recipient@example.invalid",
             "Private subject",
             "Private body",
         ] {
-            assert!(!draft_debug.contains(secret), "leaked {secret}");
+            assert!(!draft_debug.contains(needle), "leaked a redacted value");
         }
     }
 }
