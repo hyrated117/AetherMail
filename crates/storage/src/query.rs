@@ -9,6 +9,9 @@ pub(crate) const MAX_QUERY_BYTES: usize = 512;
 /// Maximum number of search terms kept in one MATCH expression.
 pub(crate) const MAX_QUERY_TERMS: usize = 16;
 
+/// Maximum offset accepted by paged search queries.
+pub(crate) const MAX_SEARCH_OFFSET: usize = 10_000;
+
 fn truncate_on_char_boundary(input: &str, max_bytes: usize) -> &str {
     if input.len() <= max_bytes {
         return input;

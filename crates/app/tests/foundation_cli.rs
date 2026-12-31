@@ -171,37 +171,3 @@ fn safe_mode_starts_with_corrupted_config_and_keybindings() {
     assert!(safe_text.contains("Mode: safe mode"));
     assert!(safe_text.contains("Allowed capabilities: none"));
 }
-
-#[test]
-fn safe_mode_ignores_malformed_keybindings_for_terminal_startup() {
-    let dir = TempDir::new("safe-keymap");
-    let keybindings_path = dir.0.join("malformed-keybindings.toml");
-    fs::write(
-        &keybindings_path,
-        "[bindings]\nglobal = [\"Ctrl+C = Quit\"]\n",
-    )
-    .expect("write keybindings");
-    let config_path = dir.0.join("malformed-config.toml");
-    fs::write(&config_path, "\u{0}\u{1}not toml").expect("write config");
-    let standard = run(
-        &dir.0,
-        &[
-            "--config",
-            config_path.to_str().expect("utf-8 path"),
-            "status",
-        ],
-    );
-    assert!(!standard.status.success());
-    let safe = run(
-        &dir.0,
-        &[
-            "--safe-mode",
-            "--config",
-            config_path.to_str().expect("utf-8 path"),
-            "--keybindings",
-            keybindings_path.to_str().expect("utf-8 path"),
-            "status",
-        ],
-    );
-    assert!(safe.status.success());
-}

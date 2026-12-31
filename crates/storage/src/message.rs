@@ -7,10 +7,9 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::database::Database;
 use crate::error::StorageError;
-use crate::query::build_match_query;
+use crate::query::{MAX_SEARCH_OFFSET, build_match_query};
 
 const MAX_LIMIT: usize = 100;
-const MAX_SEARCH_OFFSET: usize = 10_000;
 
 /// A message to insert into the local store.
 #[derive(Clone, PartialEq, Eq)]

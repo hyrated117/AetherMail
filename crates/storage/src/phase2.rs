@@ -22,11 +22,10 @@ use zeroize::Zeroizing;
 use crate::error::StorageError;
 use crate::message::{SearchHit, SearchPage, StoredMessage};
 use crate::migrations::latest_version;
-use crate::query::build_match_query;
+use crate::query::{MAX_SEARCH_OFFSET, build_match_query};
 
 /// Maximum rows returned by a message list or search query.
 const MAX_LIMIT: usize = 100;
-const MAX_SEARCH_OFFSET: usize = 10_000;
 
 type MessageDetailRow = (
     String,

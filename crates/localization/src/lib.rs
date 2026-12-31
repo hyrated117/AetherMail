@@ -308,7 +308,6 @@ fn english_text(key: &str) -> Option<&'static str> {
         "search.more_available" => {
             Some("More results available. Press Down on the last result to load more.")
         }
-        "search.limit_reached" => Some("Result limit reached. Use a narrower search."),
         "compose.to" => Some("To"),
         "compose.subject" => Some("Subject"),
         "compose.body" => Some("Body"),

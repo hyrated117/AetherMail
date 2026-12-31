@@ -4,7 +4,7 @@ Date: 2026-12-31
 
 ## 1. Executive summary
 
-The Phase 2 repository was inspected, repaired and validated on the Linux workspace. Baseline validation passed before any edits. Ten confirmed defects and coverage gaps were fixed or verified, and 18 regression tests/checks were added across keymap, reducer, storage, TUI, UI and CLI tests. Final validation passed: formatting, workspace build, clippy with `-D warnings`, workspace tests, all-features tests, rustdoc (exit 0 with 3 pre-existing warnings owned by open PR #32), `cargo deny check`, four documentation check scripts, scale measurements and a pseudo-terminal smoke run.
+The Phase 2 repository was inspected, repaired and validated on the Linux workspace. Baseline validation passed before any edits. Ten confirmed defects and coverage gaps were fixed or verified, and 13 new test functions (2 ignored performance measurements) plus extended existing assertions and checks were added across keymap, reducer, storage, TUI, UI and CLI tests. Final validation passed: formatting, workspace build, clippy with `-D warnings`, workspace tests, all-features tests, rustdoc (exit 0 with 3 pre-existing warnings owned by open PR #32), `cargo deny check`, four documentation check scripts, scale measurements and a pseudo-terminal smoke run.
 
 The implemented Phase 2 local feature set works offline with synthetic data: encrypted SQLCipher storage, SQLx repositories, versioned migrations, FTS5 search with bounded offset pagination, local drafts, preferences, safe mode, responsive Ratatui UI, keyboard navigation, command palette, help, notifications, empty states and English localization. AI, plugins, telemetry, remote images, HTML execution, attachment auto-open and SMTP sending remain disabled or absent. No real account was connected and no network client was started.
 
@@ -40,22 +40,22 @@ Each finding records ID, severity, file and line (current repaired location wher
 - File and line: `crates/keymap/src/lib.rs:627-628`; `configs/keybindings.toml:16-17`
 - Root cause: builtin keymap and factory TOML omitted required Inbox `l = OpenMessage` and `h = Back` bindings.
 - Fix: added both bindings, help/shortcut text and documentation.
-- Regression test: `builtin_matches_the_initial_shortcuts` (`crates/keymap/src/lib.rs:1196`), `factory_file_loads_initial_shortcuts` (`crates/app/src/keymap_config.rs:123`), `inbox_l_opens_message_and_h_returns_to_inbox` (`crates/app/src/tui.rs:1402`).
+- Regression test: `builtin_matches_the_initial_shortcuts` (`crates/keymap/src/lib.rs:1196`), `factory_file_loads_initial_shortcuts` (`crates/app/src/keymap_config.rs:123`), `inbox_l_opens_message_and_h_returns_to_inbox` (`crates/app/src/tui.rs:1391`).
 - Status: FIXED
 
 ### F-02 — Multi-key prefix had no timeout
 - Finding ID: F-02
 - Severity: Medium
-- File and line: `crates/app/src/tui.rs:57`, `:143`, `:1000` (dispatcher)
+- File and line: `crates/app/src/tui.rs:56`, `:91`, `:140-150`, `:941`
 - Root cause: a pending `g` prefix remained indefinitely, so a later unrelated key could trigger an old folder shortcut.
 - Fix: added `pending_since`, a 750 ms `MULTI_KEY_TIMEOUT`, expiry in the event loop and on each key, and explicit clearing in text modes.
-- Regression test: `stale_multi_key_prefix_expires_after_timeout` (`crates/app/src/tui.rs:1415`).
+- Regression test: `stale_multi_key_prefix_expires_after_timeout` (`crates/app/src/tui.rs:1404`).
 - Status: FIXED
 
 ### F-03 — Unbounded search, compose and palette input buffers
 - Finding ID: F-03
 - Severity: Medium (resource exhaustion)
-- File and line: `crates/core/src/state.rs:18-28`, `:1005`, `:1100-1170`
+- File and line: `crates/core/src/state.rs:18-28`, `:996`, `:1328`, `:1352`
 - Root cause: reducer appended characters without byte limits; oversized pasted/input data could grow memory without bound.
 - Fix: added UTF-8 byte caps (search 512, palette 128, recipient 1,024, subject 2,048, body 1 MiB), ignored input past a cap without splitting Unicode, bounded total search rows to 500, and rejected oversized stored drafts on open with `InvalidInput`.
 - Regression test: `input_buffers_enforce_size_limits_without_splitting_unicode` (`crates/core/src/state.rs:1856`).
@@ -73,10 +73,10 @@ Each finding records ID, severity, file and line (current repaired location wher
 ### F-05 — Search pagination missing
 - Finding ID: F-05
 - Severity: Medium
-- File and line: `crates/storage/src/message.rs:295` (`search_page`); `crates/storage/src/phase2.rs:505` (`search_messages_page`); `crates/core/src/storage.rs:293`; `crates/app/src/tui.rs:697`; `crates/core/src/state.rs:256,1064`
+- File and line: `crates/storage/src/message.rs:304` (`search_page`); `crates/storage/src/phase2.rs:522` (`search_messages_page`); `crates/core/src/storage.rs:293`; `crates/app/src/tui.rs:690`; `crates/core/src/state.rs:256,1064`
 - Root cause: search exposed only a single `LIMIT` result list with no offset or next-page state; documentation stated pagination was absent.
 - Fix: added `SearchPage { hits, next_offset }`, storage sync/async offset APIs with offset cap 10,000 and `limit + 1` lookahead, core guarded async API, `SearchCompleted { results, next_offset }` and `SearchPageAppended` actions, TUI load-more when `Down` is pressed at the last result, 500-result TUI memory cap, localized hint and updated `docs/search.md`.
-- Regression test: `search_pagination_returns_stable_pages_and_bounded_offsets` (`crates/storage/tests/phase2.rs:352`), `search_down_at_last_result_loads_next_page` (`crates/app/src/tui.rs:1438`), reducer pagination assertions in `crates/core/src/state.rs`, guarded API assertions in `crates/core/tests/phase2.rs`.
+- Regression test: `search_pagination_returns_stable_pages_and_bounded_offsets` (`crates/storage/tests/phase2.rs:352`), `search_down_at_last_result_loads_next_page` (`crates/app/src/tui.rs:1427`), reducer pagination assertions in `crates/core/src/state.rs`, guarded API assertions in `crates/core/tests/phase2.rs`.
 - Status: FIXED
 
 ### F-06 — Oversized FTS query built unbounded MATCH expression
@@ -100,10 +100,10 @@ Each finding records ID, severity, file and line (current repaired location wher
 ### F-08 — Safe-mode corrupted-config recovery lacked regression coverage
 - Finding ID: F-08
 - Severity: Medium
-- File and line: `crates/app/tests/foundation_cli.rs:135,176`
+- File and line: `crates/app/tests/foundation_cli.rs:135`
 - Root cause: safe-mode behavior existed in `bootstrap`/`keymap_config`, but no CLI regression test proved malformed config and keybindings are ignored in safe mode while standard startup fails closed.
-- Fix: added CLI tests for corrupted TOML config and malformed keybinding file; safe mode returns success with factory defaults and no storage opening.
-- Regression test: `safe_mode_starts_with_corrupted_config_and_keybindings`, `safe_mode_ignores_malformed_keybindings_for_terminal_startup`; existing `safe_mode_ignores_custom_keybindings_and_rejects_bad_file_for_standard`.
+- Fix: added a CLI test for a corrupted TOML config and malformed keybinding file; safe mode returns success with factory defaults and no storage opening.
+- Regression test: `safe_mode_starts_with_corrupted_config_and_keybindings`; existing `safe_mode_ignores_custom_keybindings_and_rejects_bad_file_for_standard`.
 - Status: VERIFIED
 
 ### F-09 — Stale release dry-run documentation
@@ -211,7 +211,7 @@ Each finding records ID, severity, file and line (current repaired location wher
 - F-02 (medium, FIXED): stale multi-key prefix could fire an unintended action; timeout and tests added.
 - F-03 (medium, FIXED): unbounded input buffers could exhaust resources; byte caps and tests added.
 - F-04 (high, FIXED): derived `Debug` leaked private message/draft/address/search/attachment content; redacted `Debug` and tests added.
-- F-08 (medium, VERIFIED): safe mode ignores corrupted config and keybindings; CLI regression tests added. Safe mode already forced factory config, empty state, storage disabled and all capabilities denied.
+- F-08 (medium, VERIFIED): safe mode ignores corrupted config and keybindings; a CLI regression test was added. Safe mode already forced factory config, empty state, storage disabled and all capabilities denied.
 - Existing controls verified by passing tests: terminal escape/control/bidi escaping in safe-text rendering; policy defaults disable AI, plugins, telemetry, remote images, HTML execution and attachment auto-open; structured tracing; audit log excludes search query, draft content and message private values; storage key backup/recovery/rotation fail-closed tests; no test suppression or security findings suppressed.
 - F-15 (medium, NOT IMPLEMENTED future scope): attachment sandboxing, OAuth, refresh-token rotation and AI safety controls are not implemented and are not claimed. F-17 (medium, PARTIAL): `cargo audit` unavailable locally; `cargo deny check` passed. F-18 (low, PARTIAL): no kernel-level network trace; source/dependency/policy inspection shows no network client path.
 
@@ -252,10 +252,10 @@ Each finding records ID, severity, file and line (current repaired location wher
 - `crates/storage/src/query.rs`: `oversized_queries_are_bounded`.
 - `crates/storage/tests/phase2.rs`: `search_pagination_returns_stable_pages_and_bounded_offsets`, `search_and_draft_debug_output_redacts_private_text`.
 - `crates/core/tests/phase2.rs`: guarded paginated search denial/round-trip assertions.
-- `crates/app/tests/foundation_cli.rs`: `safe_mode_starts_with_corrupted_config_and_keybindings`, `safe_mode_ignores_malformed_keybindings_for_terminal_startup`.
+- `crates/app/tests/foundation_cli.rs`: `safe_mode_starts_with_corrupted_config_and_keybindings`.
 - `crates/ui/tests/snapshots.rs`: `required_responsive_sizes_render_without_overflow`, `measure_large_inbox_rendering` (ignored performance measurement); four snapshots intentionally updated and reviewed.
 - `crates/storage/tests/performance.rs`: `mailbox_scale_measurement` (ignored; 100, 1,000 and 10,000 synthetic messages).
-- Workspace totals: 302 passed, 0 failed, 2 ignored (both performance tests). Baseline had 0 ignored new scale tests; all pre-existing tests continued passing.
+- Workspace totals after review simplification: 301 passed, 0 failed, 2 ignored (both performance tests). Formatting, clippy, workspace tests and all-features tests were rerun after the review changes and passed.
 
 ## 12. Actual command results
 
@@ -266,8 +266,8 @@ Final validation run in `/workspace/chats/7e7ed2226c5739699d3000d2` with rustc/c
 | `cargo fmt --all -- --check` | 0 | No formatting diff |
 | `cargo build --workspace` | 0 | Finished dev profile; production binary rebuilt without test-key switch (`AETHERMAIL_TEST_KEY_FILE` string count 0) |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 | Finished with no warnings |
-| `cargo test --workspace` | 0 | 302 passed, 0 failed, 2 ignored |
-| `cargo test --workspace --all-features` | 0 | 302 passed, 0 failed, 2 ignored |
+| `cargo test --workspace` | 0 | 301 passed, 0 failed, 2 ignored |
+| `cargo test --workspace --all-features` | 0 | 301 passed, 0 failed, 2 ignored |
 | `cargo doc --workspace --no-deps` | 0 | Generated docs; 3 pre-existing warnings (2 security, 1 app; owned by open PR #32) |
 
 Additional checks:
@@ -332,7 +332,7 @@ Phase 2 completion gate (Section 19):
 - [x] Safe mode works (session, CLI corrupted-config and PTY tests; no database created)
 - [x] Security defaults remain enforced (policy-default tests and disabled palette entries)
 - [x] No unauthorised network access occurs (source/dependency/policy inspection; no runtime syscall trace, see F-18)
-- [x] Tests pass (302 passed, 0 failed, 2 ignored performance measurements; also passed with `--all-features`)
+- [x] Tests pass (301 passed, 0 failed, 2 ignored performance measurements; also passed with `--all-features`)
 - [x] Clippy passes (`-D warnings`)
 - [x] Formatting passes
 - [x] Documentation is updated (Phase 2 docs, stale release wording, search/TUI docs and this report; doc check scripts pass; rustdoc warnings remain under PR #32)

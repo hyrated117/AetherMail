@@ -9,10 +9,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aethermail_core::{
     AccountId, Action, App, AppError, AppMode, AppState, AttachmentMetadata, DEMO_ACCOUNT_ID,
-    DraftRecord, EmailAddress, FOLDERS, FocusedPane, FolderId, MAX_SEARCH_RESULTS, Message,
-    MessageDetail, MessageId, MessageSummary, Notification, NotificationKind, PaletteCommand,
-    SearchHit, SearchResultItem, StorageAccessError, StorageStatus, ThreadId, UserPreferences,
-    filtered_commands, reduce,
+    DraftRecord, EmailAddress, FOLDERS, FocusedPane, FolderId, Message, MessageDetail, MessageId,
+    MessageSummary, Notification, NotificationKind, PaletteCommand, SearchHit, SearchResultItem,
+    StorageAccessError, StorageStatus, ThreadId, UserPreferences, filtered_commands, reduce,
 };
 use aethermail_keymap::{
     KeyAction, KeyCode as MapKeyCode, KeySequence, KeyStroke, Keymap, Lookup, Mode, Modifiers,
@@ -89,9 +88,7 @@ async fn run_loop(session: &mut Session) -> Result<(), Box<dyn Error>> {
 
     let mut dirty = true;
     loop {
-        if session.expire_pending() {
-            dirty = true;
-        }
+        session.expire_pending();
         if dirty {
             let theme = Theme::for_name(&session.state.theme);
             terminal.draw(|frame| {
@@ -140,19 +137,15 @@ impl Session {
         session
     }
 
-    fn expire_pending(&mut self) -> bool {
+    fn expire_pending(&mut self) {
         if self.pending.is_empty() {
             self.pending_since = None;
-            return false;
-        }
-        let expired = self
+        } else if self
             .pending_since
-            .is_some_and(|since| since.elapsed() >= MULTI_KEY_TIMEOUT);
-        if expired {
-            self.pending.clear();
-            self.pending_since = None;
+            .is_some_and(|since| since.elapsed() >= MULTI_KEY_TIMEOUT)
+        {
+            self.clear_pending();
         }
-        expired
     }
 
     fn clear_pending(&mut self) {
@@ -703,10 +696,6 @@ impl Session {
         let Some(offset) = self.state.search_next_offset else {
             return;
         };
-        if self.state.search_results.len() >= MAX_SEARCH_RESULTS {
-            self.notify(NotificationKind::Info, "search.limit_reached");
-            return;
-        }
         let account = self.state.account_id.clone();
         let query = self.state.search_query.clone();
         match self

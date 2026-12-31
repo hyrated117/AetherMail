@@ -1865,27 +1865,24 @@ mod tests {
                 .is_char_boundary(search.search_query.len())
         );
 
+        let body_limit = super::MAX_COMPOSE_BODY_BYTES;
         let mut compose = reduce(&state(), Action::ComposeNew).expect("compose");
         compose = reduce(&compose, Action::ComposeNextField).expect("field");
         compose = reduce(&compose, Action::ComposeNextField).expect("field");
         assert_eq!(compose.compose_field, ComposeField::Body);
-        compose.compose_body = "x".repeat(super::MAX_COMPOSE_BODY_BYTES - 1);
+        compose.compose_body = "a".repeat(body_limit - 1);
         let at_limit = reduce(&compose, Action::ComposeInput('x')).expect("boundary input");
-        assert_eq!(at_limit.compose_body.len(), super::MAX_COMPOSE_BODY_BYTES);
-        assert!(at_limit.compose_body.ends_with('x'));
+        assert_eq!(at_limit.compose_body.len(), body_limit);
+        assert!(at_limit.compose_body.ends_with("ax"));
         let capped = reduce(&at_limit, Action::ComposeInput('x')).expect("over limit");
-        assert_eq!(capped.compose_body.len(), super::MAX_COMPOSE_BODY_BYTES);
+        assert_eq!(capped.compose_body.len(), body_limit);
         assert_eq!(capped.compose_body, at_limit.compose_body);
         let rejected_unicode =
             reduce(&compose, Action::ComposeInput('é')).expect("unicode over limit");
-        assert_eq!(
-            rejected_unicode.compose_body.len(),
-            super::MAX_COMPOSE_BODY_BYTES - 1
-        );
+        assert_eq!(rejected_unicode.compose_body.len(), body_limit - 1);
         assert_eq!(rejected_unicode.compose_body, compose.compose_body);
 
-        let palette = reduce(&state(), Action::OpenPalette).expect("palette");
-        let mut palette = palette;
+        let mut palette = reduce(&state(), Action::OpenPalette).expect("palette");
         for _ in 0..(super::MAX_PALETTE_FILTER_BYTES + 5) {
             palette = reduce(&palette, Action::PaletteInput('x')).expect("filter");
         }
@@ -1942,17 +1939,15 @@ mod tests {
         assert!(debug.contains("AppState"));
         assert!(debug.contains("message_count"));
 
-        let compose = reduce(&opened, Action::ComposeNew).expect("compose");
-        let typed = reduce(&compose, Action::ComposeInput('s')).expect("typing");
-        let typed = reduce(&typed, Action::ComposeInput('e')).expect("typing");
-        let typed = reduce(&typed, Action::ComposeInput('c')).expect("typing");
-        let debug = format!("{typed:?}");
-        assert!(!debug.contains("sec"));
+        let mut compose = reduce(&opened, Action::ComposeNew).expect("compose");
+        compose.compose_to = "compose-private-token".to_owned();
+        let debug = format!("{compose:?}");
+        assert!(!debug.contains("compose-private-token"));
 
-        let search = reduce(&opened, Action::OpenSearch).expect("search");
-        let search = reduce(&search, Action::SearchInput('q')).expect("query");
+        let mut search = reduce(&opened, Action::OpenSearch).expect("search");
+        search.search_query = "search-private-token".to_owned();
         let debug = format!("{search:?}");
-        assert!(!debug.contains("search_query\": \"q"));
+        assert!(!debug.contains("search-private-token"));
     }
 
     #[test]
