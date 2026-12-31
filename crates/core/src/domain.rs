@@ -528,7 +528,7 @@ mod tests {
             "Subject",
             "Body",
         ] {
-            assert!(!message_debug.contains(needle), "leaked a redacted value");
+            assert!(!message_debug.contains(needle), "leaked {needle}");
         }
         assert!(message_debug.contains("[redacted]"));
 
@@ -552,7 +552,7 @@ mod tests {
             "Private subject",
             "Private body",
         ] {
-            assert!(!draft_debug.contains(needle), "leaked a redacted value");
+            assert!(!draft_debug.contains(needle), "leaked {needle}");
         }
     }
 }

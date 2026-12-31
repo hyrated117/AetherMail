@@ -1934,7 +1934,7 @@ mod tests {
             "recipient@example.invalid",
             "Body",
         ] {
-            assert!(!debug.contains(needle), "leaked a redacted value");
+            assert!(!debug.contains(needle), "leaked {needle}");
         }
         assert!(debug.contains("AppState"));
         assert!(debug.contains("message_count"));

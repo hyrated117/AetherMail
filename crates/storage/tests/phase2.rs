@@ -456,7 +456,7 @@ async fn search_and_draft_debug_output_redacts_private_text() {
             "Local draft body",
             "friend@example.invalid",
         ] {
-            assert!(!debug.contains(needle), "Debug leaked a redacted value");
+            assert!(!debug.contains(needle), "Debug leaked {needle}");
         }
         assert!(debug.contains("[redacted]"));
     }
