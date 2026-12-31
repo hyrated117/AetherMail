@@ -4,6 +4,7 @@
 name: Native CI Retry
 
 on:
+  # zizmor: ignore[dangerous-triggers] -- workflow_run only reruns failed Native CI jobs; no untrusted code is checked out
   workflow_run:
     workflows: ["Native CI"]
     types: [completed]
