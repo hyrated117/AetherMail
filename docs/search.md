@@ -11,7 +11,7 @@ The index is the FTS5 virtual table `messages_fts` in `crates/storage/migrations
 - Tokenizer: `unicode61 remove_diacritics 2`. Case and common accents are folded. Unicode text is supported.
 - Triggers keep the index in sync on insert, update and delete.
 
-The Phase 2 async repository (`SqliteStore::search_messages`) and the Phase 1 synchronous repository (`MessageRepository::search`) use the same index. The TUI uses the async core guard method `App::search_messages_async`.
+The Phase 2 async repository (`SqliteStore::search_messages` and `SqliteStore::search_messages_page`) and the Phase 1 synchronous repository (`MessageRepository::search` and `MessageRepository::search_page`) use the same index. The TUI uses the async core guard method `App::search_messages_page_async`.
 
 ## Query handling
 
@@ -22,7 +22,7 @@ The user's text is converted to an FTS5 MATCH expression in `crates/storage/src/
 3. Keep only terms that contain a letter or digit.
 4. Wrap each kept term in double quotes and join them with `AND`.
 
-This means FTS5 operators such as `*`, `-`, `OR`, `NEAR` and column filters are treated as literal text. An empty query, or a query with only punctuation, returns no results. A query with an unmatched quote or bad operator does not cause an FTS5 syntax error.
+This means FTS5 operators such as `*`, `-`, `OR`, `NEAR` and column filters are treated as literal text. An empty query, or a query with only punctuation, returns no results. A query with an unmatched quote or bad operator does not cause an FTS5 syntax error. Oversized query input is bounded to 512 bytes on a UTF-8 boundary and at most 16 terms before the MATCH expression is built, so an oversized request cannot create an unbounded expression.
 
 The MATCH expression and the account id are bound as SQL parameters. No user text is concatenated into SQL. Results are filtered by `m.account_id = ?`, so one account cannot see another account's rows.
 
@@ -30,11 +30,13 @@ The MATCH expression and the account id are bound as SQL parameters. No user tex
 
 - `limit` is clamped to a maximum of 100.
 - A limit of zero returns an empty list.
+- `offset` is bounded to a maximum of 10,000. An offset at or above the bound returns an empty page.
 - Results are ordered by BM25 score, then newest received time, then id.
-- The TUI requests at most 50 results.
+- `next_offset` is set only when another page can exist. The query fetches one extra row to detect this without a second count query.
+- The TUI requests 50 results per page and keeps at most 500 results in memory.
 - The result list contains id, folder, subject, sender, received time and an FTS5 snippet with `[` and `]` match markers.
 
-There is no cursor pagination for search in Phase 2. Increase the limit up to 100 or use a narrower query. Folder listing and Phase 1 storage listing have cursor pagination.
+Search has offset pagination. The TUI loads the next page when `Down` is pressed on the last visible result. Folder listing and Phase 1 storage listing keep cursor pagination.
 
 ## Search screen
 
@@ -42,7 +44,7 @@ Press `/` in Inbox or Message mode. The Search screen supports:
 
 - Typing a query. Text input is handled directly, so `j`, `k`, `q` and other keys are characters, not navigation shortcuts.
 - `Enter` to submit the query when no results are shown.
-- `Up` and `Down` to move through results.
+- `Up` and `Down` to move through results. `Down` on the last result loads the next page when one exists; up to 500 results are kept in memory.
 - `Enter` to open the selected result when results are shown.
 - `Ctrl+U` to clear the query and results.
 - `Esc` to return to Inbox.
@@ -82,5 +84,5 @@ Covered cases:
 
 - No ranking controls, filters by folder or date, saved searches or phrase queries.
 - No incremental search while typing; submit runs the query.
-- No search pagination beyond the bounded result list.
+- Offset pagination is bounded: the TUI keeps at most 500 results and the storage offset cap is 10,000. New rows inserted during a paged scan can shift offsets.
 - No fixed latency claim is made. See [storage.md](storage.md) for one local smoke measurement.

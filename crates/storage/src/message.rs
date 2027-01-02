@@ -7,12 +7,12 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::database::Database;
 use crate::error::StorageError;
-use crate::query::build_match_query;
+use crate::query::{MAX_SEARCH_OFFSET, build_match_query};
 
 const MAX_LIMIT: usize = 100;
 
 /// A message to insert into the local store.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct NewMessage {
     /// Local stable identifier.
     pub id: String,
@@ -36,8 +36,26 @@ pub struct NewMessage {
     pub is_read: bool,
 }
 
+impl std::fmt::Debug for NewMessage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("NewMessage")
+            .field("id", &self.id)
+            .field("account_id", &"[redacted]")
+            .field("folder", &self.folder)
+            .field("remote_uid", &"[redacted]")
+            .field("subject", &"[redacted]")
+            .field("sender", &"[redacted]")
+            .field("recipients", &"[redacted]")
+            .field("body_len", &self.body.len())
+            .field("received_at", &self.received_at)
+            .field("is_read", &self.is_read)
+            .finish()
+    }
+}
+
 /// A message read from the local store.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StoredMessage {
     /// Local stable identifier.
     pub id: String,
@@ -65,8 +83,28 @@ pub struct StoredMessage {
     pub created_at: String,
 }
 
+impl std::fmt::Debug for StoredMessage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("StoredMessage")
+            .field("id", &self.id)
+            .field("account_id", &"[redacted]")
+            .field("folder", &self.folder)
+            .field("remote_uid", &"[redacted]")
+            .field("subject", &"[redacted]")
+            .field("sender", &"[redacted]")
+            .field("recipients", &"[redacted]")
+            .field("body_len", &self.body.len())
+            .field("received_at", &self.received_at)
+            .field("is_read", &self.is_read)
+            .field("is_starred", &self.is_starred)
+            .field("created_at", &self.created_at)
+            .finish()
+    }
+}
+
 /// One FTS5 search result for one account.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct SearchHit {
     /// Local message identifier.
     pub id: String,
@@ -84,8 +122,32 @@ pub struct SearchHit {
     pub score: f64,
 }
 
+impl std::fmt::Debug for SearchHit {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SearchHit")
+            .field("id", &self.id)
+            .field("folder", &self.folder)
+            .field("subject", &"[redacted]")
+            .field("sender", &"[redacted]")
+            .field("received_at", &self.received_at)
+            .field("snippet", &"[redacted]")
+            .field("score", &self.score)
+            .finish()
+    }
+}
+
+/// One bounded page of FTS5 search results.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SearchPage {
+    /// Result rows for this page, ordered by BM25 score.
+    pub hits: Vec<SearchHit>,
+    /// Offset for the next page, when more rows exist.
+    pub next_offset: Option<usize>,
+}
+
 /// A message summary for mailbox listing.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MessageSummary {
     /// Local message identifier.
     pub id: String,
@@ -101,6 +163,21 @@ pub struct MessageSummary {
     pub is_read: bool,
     /// Whether the message is marked with a local star.
     pub is_starred: bool,
+}
+
+impl std::fmt::Debug for MessageSummary {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("MessageSummary")
+            .field("id", &self.id)
+            .field("subject", &"[redacted]")
+            .field("sender", &"[redacted]")
+            .field("recipients", &"[redacted]")
+            .field("received_at", &self.received_at)
+            .field("is_read", &self.is_read)
+            .field("is_starred", &self.is_starred)
+            .finish()
+    }
 }
 
 /// Cursor for the next page of a mailbox listing.
@@ -215,16 +292,39 @@ impl<'a> MessageRepository<'a> {
         query: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>, StorageError> {
+        self.search_page(account_id, query, limit, 0)
+            .map(|page| page.hits)
+    }
+
+    /// Search one account and return one bounded page.
+    ///
+    /// `limit` is capped at 100 and `offset` at 10,000. `next_offset` is set
+    /// only when another page can exist. An empty or oversized query returns
+    /// an empty page.
+    pub fn search_page(
+        &self,
+        account_id: &str,
+        query: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<SearchPage, StorageError> {
         self.database.restrict_sidecars()?;
         let limit = limit.min(MAX_LIMIT);
-        if limit == 0 {
-            return Ok(Vec::new());
+        if limit == 0 || offset >= MAX_SEARCH_OFFSET {
+            return Ok(SearchPage {
+                hits: Vec::new(),
+                next_offset: None,
+            });
         }
 
         let Some(match_query) = build_match_query(query) else {
-            return Ok(Vec::new());
+            return Ok(SearchPage {
+                hits: Vec::new(),
+                next_offset: None,
+            });
         };
 
+        let fetch_limit = (limit + 1) as i64;
         let mut statement = self.database.connection().prepare(
             "SELECT m.id, m.folder, m.subject, m.sender, m.received_at,
                     snippet(messages_fts, -1, '[', ']', '...', 16) AS snippet,
@@ -234,26 +334,34 @@ impl<'a> MessageRepository<'a> {
              WHERE messages_fts MATCH ?1
                AND m.account_id = ?2
              ORDER BY score, m.received_at DESC, m.id
-             LIMIT ?3",
+             LIMIT ?3 OFFSET ?4",
         )?;
 
-        let rows = statement.query_map(params![match_query, account_id, limit as i64], |row| {
-            Ok(SearchHit {
-                id: row.get(0)?,
-                folder: row.get(1)?,
-                subject: row.get(2)?,
-                sender: row.get(3)?,
-                received_at: row.get(4)?,
-                snippet: row.get(5)?,
-                score: row.get(6)?,
-            })
-        })?;
+        let rows = statement.query_map(
+            params![match_query, account_id, fetch_limit, offset as i64],
+            |row| {
+                Ok(SearchHit {
+                    id: row.get(0)?,
+                    folder: row.get(1)?,
+                    subject: row.get(2)?,
+                    sender: row.get(3)?,
+                    received_at: row.get(4)?,
+                    snippet: row.get(5)?,
+                    score: row.get(6)?,
+                })
+            },
+        )?;
 
-        let hits = rows
+        let mut hits = rows
             .collect::<Result<Vec<_>, _>>()
             .map_err(StorageError::from)?;
+        let has_more = hits.len() > limit;
+        hits.truncate(limit);
+        let next_offset = offset
+            .checked_add(limit)
+            .filter(|next| has_more && *next < MAX_SEARCH_OFFSET);
         self.database.restrict_sidecars()?;
-        Ok(hits)
+        Ok(SearchPage { hits, next_offset })
     }
 
     /// List one mailbox folder in pages, newest first.

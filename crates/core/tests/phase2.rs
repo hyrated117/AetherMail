@@ -84,6 +84,16 @@ async fn safe_mode_denies_async_storage_and_does_not_create_a_database() {
             ..
         })
     ));
+    let paged = app
+        .search_messages_page_async("account-private", "private", 10, 0)
+        .await;
+    assert!(matches!(
+        paged,
+        Err(StorageAccessError::Denied {
+            operation: "search_page_fts",
+            ..
+        })
+    ));
     let preferences = app.load_preferences_async().await;
     assert!(matches!(
         preferences,
@@ -101,7 +111,7 @@ async fn safe_mode_denies_async_storage_and_does_not_create_a_database() {
         .iter()
         .filter(|event| event.action == AuditAction::StorageDenied)
         .count();
-    assert_eq!(denied, 4);
+    assert_eq!(denied, 5);
     let raw = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
     assert!(!raw.contains("secret-recipient@example.invalid"));
     assert!(!raw.contains("Private Subject Line"));
@@ -192,6 +202,13 @@ async fn async_guard_round_trips_drafts_preferences_demo_and_search() {
         .expect("demo message");
     assert_eq!(detail.message.subject, "CEO Update");
     assert_eq!(detail.attachments.len(), 1);
+
+    let page = app
+        .search_messages_page_async("demo-account", "roadmap", 10, 0)
+        .await
+        .expect("paged search");
+    assert_eq!(page.hits.len(), 1);
+    assert_eq!(page.next_offset, None);
 
     let audit = fs::read_to_string(dir.path().join("audit.jsonl")).expect("read audit");
     for secret in [

@@ -85,8 +85,14 @@ id_type!(ThreadId, "thread");
 id_type!(DraftId, "draft");
 
 /// A validated email address. It is a basic shape check, not RFC validation.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct EmailAddress(String);
+
+impl fmt::Debug for EmailAddress {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("EmailAddress([redacted])")
+    }
+}
 
 impl EmailAddress {
     /// Validate a basic `local@domain` email address.
@@ -182,7 +188,7 @@ impl Folder {
 }
 
 /// Metadata for one attachment. No content is held here.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AttachmentMetadata {
     /// File name.
     pub filename: String,
@@ -190,6 +196,17 @@ pub struct AttachmentMetadata {
     pub media_type: String,
     /// Size in bytes.
     pub size_bytes: u64,
+}
+
+impl fmt::Debug for AttachmentMetadata {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AttachmentMetadata")
+            .field("filename", &"[redacted]")
+            .field("media_type", &"[redacted]")
+            .field("size_bytes", &self.size_bytes)
+            .finish()
+    }
 }
 
 impl AttachmentMetadata {
@@ -216,7 +233,7 @@ impl AttachmentMetadata {
 }
 
 /// A message record.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Message {
     /// Message identifier.
     pub id: MessageId,
@@ -242,6 +259,26 @@ pub struct Message {
     pub is_starred: bool,
     /// Attachment metadata only.
     pub attachments: Vec<AttachmentMetadata>,
+}
+
+impl fmt::Debug for Message {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Message")
+            .field("id", &self.id)
+            .field("thread_id", &self.thread_id)
+            .field("account_id", &self.account_id)
+            .field("folder_id", &self.folder_id)
+            .field("from", &"[redacted]")
+            .field("to_count", &self.to.len())
+            .field("subject", &"[redacted]")
+            .field("body_len", &self.body.len())
+            .field("received_at", &self.received_at)
+            .field("is_read", &self.is_read)
+            .field("is_starred", &self.is_starred)
+            .field("attachment_count", &self.attachments.len())
+            .finish()
+    }
 }
 
 impl Message {
@@ -293,7 +330,7 @@ impl Message {
 }
 
 /// A local draft message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Draft {
     /// Draft identifier.
     pub id: DraftId,
@@ -311,6 +348,22 @@ pub struct Draft {
     pub body: String,
     /// Attachment metadata only.
     pub attachments: Vec<AttachmentMetadata>,
+}
+
+impl fmt::Debug for Draft {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Draft")
+            .field("id", &self.id)
+            .field("account_id", &self.account_id)
+            .field("to_count", &self.to.len())
+            .field("cc_count", &self.cc.len())
+            .field("bcc_count", &self.bcc.len())
+            .field("subject", &"[redacted]")
+            .field("body_len", &self.body.len())
+            .field("attachment_count", &self.attachments.len())
+            .finish()
+    }
 }
 
 impl Draft {
@@ -463,5 +516,43 @@ mod tests {
         )
         .expect("draft");
         assert_eq!(draft.subject, "Re: Subject");
+    }
+
+    #[test]
+    fn debug_output_redacts_message_and_draft_content() {
+        let message = base_message();
+        let message_debug = format!("{message:?}");
+        for needle in [
+            "sender@example.invalid",
+            "recipient@example.invalid",
+            "Subject",
+            "Body",
+        ] {
+            assert!(!message_debug.contains(needle), "leaked {needle}");
+        }
+        assert!(message_debug.contains("[redacted]"));
+
+        let address_debug = format!("{:?}", email("person@example.com"));
+        assert!(!address_debug.contains("person@example.com"));
+
+        let draft = Draft::new(
+            DraftId::new("draft-1").expect("draft id"),
+            account(),
+            vec![email("recipient@example.invalid")],
+            vec![],
+            vec![],
+            "Private subject",
+            "Private body",
+            vec![],
+        )
+        .expect("draft");
+        let draft_debug = format!("{draft:?}");
+        for needle in [
+            "recipient@example.invalid",
+            "Private subject",
+            "Private body",
+        ] {
+            assert!(!draft_debug.contains(needle), "leaked {needle}");
+        }
     }
 }

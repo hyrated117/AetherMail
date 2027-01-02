@@ -20,9 +20,9 @@ use tokio::sync::OnceCell;
 use zeroize::Zeroizing;
 
 use crate::error::StorageError;
-use crate::message::{SearchHit, StoredMessage};
+use crate::message::{SearchHit, SearchPage, StoredMessage};
 use crate::migrations::latest_version;
-use crate::query::build_match_query;
+use crate::query::{MAX_SEARCH_OFFSET, build_match_query};
 
 /// Maximum rows returned by a message list or search query.
 const MAX_LIMIT: usize = 100;
@@ -59,7 +59,7 @@ pub struct FolderSummary {
 }
 
 /// Attachment metadata. Metadata is untrusted text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StoredAttachment {
     /// Declared filename.
     pub filename: String,
@@ -69,8 +69,19 @@ pub struct StoredAttachment {
     pub size_bytes: u64,
 }
 
+impl std::fmt::Debug for StoredAttachment {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("StoredAttachment")
+            .field("filename", &"[redacted]")
+            .field("media_type", &"[redacted]")
+            .field("size_bytes", &self.size_bytes)
+            .finish()
+    }
+}
+
 /// One message and its attachment metadata.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MessageDetail {
     /// Message record with plain-text body.
     pub message: StoredMessage,
@@ -78,8 +89,18 @@ pub struct MessageDetail {
     pub attachments: Vec<StoredAttachment>,
 }
 
+impl std::fmt::Debug for MessageDetail {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("MessageDetail")
+            .field("message", &self.message)
+            .field("attachment_count", &self.attachments.len())
+            .finish()
+    }
+}
+
 /// One local draft record.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DraftRecord {
     /// Stable draft identifier.
     pub id: String,
@@ -91,6 +112,19 @@ pub struct DraftRecord {
     pub subject: String,
     /// Plain-text body.
     pub body: String,
+}
+
+impl std::fmt::Debug for DraftRecord {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DraftRecord")
+            .field("id", &self.id)
+            .field("account_id", &"[redacted]")
+            .field("recipient", &"[redacted]")
+            .field("subject", &"[redacted]")
+            .field("body_len", &self.body.len())
+            .finish()
+    }
 }
 
 /// Async SQLx store for Phase 2 features.
@@ -475,13 +509,37 @@ impl SqliteStore {
         query: &str,
         limit: usize,
     ) -> Result<Vec<SearchHit>, StorageError> {
+        self.search_messages_page(account_id, query, limit, 0)
+            .await
+            .map(|page| page.hits)
+    }
+
+    /// Search one account and return one bounded page.
+    ///
+    /// `limit` is capped at 100 and `offset` at 10,000. `next_offset` is set
+    /// only when another page can exist. An empty or oversized query returns
+    /// an empty page.
+    pub async fn search_messages_page(
+        &self,
+        account_id: &str,
+        query: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<SearchPage, StorageError> {
         let limit = limit.min(MAX_LIMIT);
-        if limit == 0 {
-            return Ok(Vec::new());
+        if limit == 0 || offset >= MAX_SEARCH_OFFSET {
+            return Ok(SearchPage {
+                hits: Vec::new(),
+                next_offset: None,
+            });
         }
         let Some(match_query) = build_match_query(query) else {
-            return Ok(Vec::new());
+            return Ok(SearchPage {
+                hits: Vec::new(),
+                next_offset: None,
+            });
         };
+        let fetch_limit = (limit + 1) as i64;
         let pool = self.pool().await?;
         let rows: Vec<(String, String, String, String, String, String, f64)> = sqlx::query_as(
             "SELECT m.id, m.folder, m.subject, m.sender, m.received_at,
@@ -492,14 +550,15 @@ impl SqliteStore {
              WHERE messages_fts MATCH ?
                AND m.account_id = ?
              ORDER BY score, m.received_at DESC, m.id
-             LIMIT ?",
+             LIMIT ? OFFSET ?",
         )
         .bind(match_query)
         .bind(account_id)
-        .bind(limit as i64)
+        .bind(fetch_limit)
+        .bind(offset as i64)
         .fetch_all(pool)
         .await?;
-        Ok(rows
+        let mut hits: Vec<SearchHit> = rows
             .into_iter()
             .map(
                 |(id, folder, subject, sender, received_at, snippet, score)| SearchHit {
@@ -512,7 +571,13 @@ impl SqliteStore {
                     score,
                 },
             )
-            .collect())
+            .collect();
+        let has_more = hits.len() > limit;
+        hits.truncate(limit);
+        let next_offset = offset
+            .checked_add(limit)
+            .filter(|next| has_more && *next < MAX_SEARCH_OFFSET);
+        Ok(SearchPage { hits, next_offset })
     }
 
     /// Save or update one local draft in a transaction.

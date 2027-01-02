@@ -5,12 +5,12 @@
 
 use std::error::Error;
 use std::io::{self, stdout};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aethermail_core::{
     AccountId, Action, App, AppError, AppMode, AppState, AttachmentMetadata, DEMO_ACCOUNT_ID,
     DraftRecord, EmailAddress, FOLDERS, FocusedPane, FolderId, Message, MessageDetail, MessageId,
-    MessageSummary, Notification, NotificationKind, PaletteCommand, SearchResultItem,
+    MessageSummary, Notification, NotificationKind, PaletteCommand, SearchHit, SearchResultItem,
     StorageAccessError, StorageStatus, ThreadId, UserPreferences, filtered_commands, reduce,
 };
 use aethermail_keymap::{
@@ -52,6 +52,11 @@ impl Drop for TerminalGuard {
     }
 }
 
+/// Maximum time a multi-key sequence prefix stays pending.
+const MULTI_KEY_TIMEOUT: Duration = Duration::from_millis(750);
+/// Number of FTS5 results requested per page.
+const SEARCH_PAGE_SIZE: usize = 50;
+
 struct Session {
     app: App,
     state: AppState,
@@ -61,6 +66,7 @@ struct Session {
     config_locale: String,
     config_theme: String,
     pending: Vec<KeyStroke>,
+    pending_since: Option<Instant>,
 }
 
 /// Run the terminal interface until quit. The terminal guard restores raw mode
@@ -82,6 +88,7 @@ async fn run_loop(session: &mut Session) -> Result<(), Box<dyn Error>> {
 
     let mut dirty = true;
     loop {
+        session.expire_pending();
         if dirty {
             let theme = Theme::for_name(&session.state.theme);
             terminal.draw(|frame| {
@@ -124,9 +131,26 @@ impl Session {
             config_locale: config.localization.locale.clone(),
             config_theme: config.ui.theme.clone(),
             pending: Vec::new(),
+            pending_since: None,
         };
         session.initialize(demo).await;
         session
+    }
+
+    fn expire_pending(&mut self) {
+        if self.pending.is_empty() {
+            self.pending_since = None;
+        } else if self
+            .pending_since
+            .is_some_and(|since| since.elapsed() >= MULTI_KEY_TIMEOUT)
+        {
+            self.clear_pending();
+        }
+    }
+
+    fn clear_pending(&mut self) {
+        self.pending.clear();
+        self.pending_since = None;
     }
 
     async fn initialize(&mut self, demo: bool) {
@@ -644,25 +668,49 @@ impl Session {
         }
         let account = self.state.account_id.clone();
         let query = self.state.search_query.clone();
-        match self.app.search_messages_async(&account, &query, 50).await {
-            Ok(hits) => {
-                let items: Vec<SearchResultItem> = hits
-                    .into_iter()
-                    .map(|hit| SearchResultItem {
-                        id: hit.id,
-                        folder: hit.folder,
-                        subject: hit.subject,
-                        sender: hit.sender,
-                        received_at: hit.received_at,
-                        snippet: hit.snippet,
-                    })
-                    .collect();
-                self.apply(Action::SearchCompleted(items));
+        match self
+            .app
+            .search_messages_page_async(&account, &query, SEARCH_PAGE_SIZE, 0)
+            .await
+        {
+            Ok(page) => {
+                self.apply(Action::SearchCompleted {
+                    results: search_items(page.hits),
+                    next_offset: page.next_offset,
+                });
             }
             Err(error) => {
                 let key = storage_error_key(&error, "error.search_failed");
                 self.apply(Action::SearchFailed(key));
                 self.notify(NotificationKind::Error, key);
+            }
+        }
+    }
+
+    async fn dispatch_search_load_more(&mut self) {
+        if !self.storage_ready() {
+            let key = self.storage_denied_key();
+            self.notify(NotificationKind::Error, key);
+            return;
+        }
+        let Some(offset) = self.state.search_next_offset else {
+            return;
+        };
+        let account = self.state.account_id.clone();
+        let query = self.state.search_query.clone();
+        match self
+            .app
+            .search_messages_page_async(&account, &query, SEARCH_PAGE_SIZE, offset)
+            .await
+        {
+            Ok(page) => {
+                self.apply(Action::SearchPageAppended {
+                    results: search_items(page.hits),
+                    next_offset: page.next_offset,
+                });
+            }
+            Err(error) => {
+                self.notify_storage_error(&error, "error.search_failed");
             }
         }
     }
@@ -793,7 +841,16 @@ impl Session {
                 }
             }
             TermKeyCode::Up => self.apply(Action::MoveUp),
-            TermKeyCode::Down => self.apply(Action::MoveDown),
+            TermKeyCode::Down => {
+                let was_last = self
+                    .state
+                    .selected_search_index
+                    .is_some_and(|index| index + 1 >= self.state.search_results.len());
+                self.apply(Action::MoveDown);
+                if was_last && self.state.search_next_offset.is_some() {
+                    self.dispatch_search_load_more().await;
+                }
+            }
             TermKeyCode::Char('u' | 'U') if ctrl && !alt => self.apply(Action::SearchClear),
             TermKeyCode::Char(character) if !ctrl && !alt && !character.is_control() => {
                 self.apply(Action::SearchInput(character));
@@ -846,25 +903,29 @@ impl Session {
         let mut strokes = self.pending.clone();
         strokes.push(stroke);
         let Ok(sequence) = KeySequence::new(strokes.clone()) else {
-            self.pending.clear();
+            self.clear_pending();
             return;
         };
         match self.keymap.resolve(mode, &sequence) {
             Lookup::Exact(action) => {
-                self.pending.clear();
+                self.clear_pending();
                 self.handle_key_action(action).await;
             }
             Lookup::Incomplete => {
                 self.pending = strokes;
+                self.pending_since = Some(Instant::now());
             }
             Lookup::Unknown => {
-                self.pending.clear();
+                self.clear_pending();
                 if strokes.len() > 1
                     && let Ok(single) = KeySequence::new(vec![stroke])
                 {
                     match self.keymap.resolve(mode, &single) {
                         Lookup::Exact(action) => self.handle_key_action(action).await,
-                        Lookup::Incomplete => self.pending.push(stroke),
+                        Lookup::Incomplete => {
+                            self.pending.push(stroke);
+                            self.pending_since = Some(Instant::now());
+                        }
                         Lookup::Unknown => {}
                     }
                 }
@@ -877,6 +938,8 @@ impl Session {
         if key.kind == KeyEventKind::Release {
             return false;
         }
+        self.expire_pending();
+
         let ctrl = key.modifiers.contains(TermModifiers::CONTROL);
         let alt = key.modifiers.contains(TermModifiers::ALT);
         let reserved = (matches!(key.code, TermKeyCode::Char('c' | 'C')) && ctrl)
@@ -890,15 +953,15 @@ impl Session {
         }
         match self.state.mode {
             AppMode::Compose => {
-                self.pending.clear();
+                self.clear_pending();
                 self.handle_compose_key(key).await;
             }
             AppMode::Search => {
-                self.pending.clear();
+                self.clear_pending();
                 self.handle_search_key(key).await;
             }
             AppMode::Palette => {
-                self.pending.clear();
+                self.clear_pending();
                 self.handle_palette_key(key).await;
             }
             AppMode::Inbox | AppMode::Message | AppMode::Help => {
@@ -982,6 +1045,19 @@ fn storage_error_key(error: &StorageAccessError, fallback: &'static str) -> &'st
         StorageAccessError::Unavailable => "error.storage_unavailable",
         StorageAccessError::Storage(_) => fallback,
     }
+}
+
+fn search_items(hits: Vec<SearchHit>) -> Vec<SearchResultItem> {
+    hits.into_iter()
+        .map(|hit| SearchResultItem {
+            id: hit.id,
+            folder: hit.folder,
+            subject: hit.subject,
+            sender: hit.sender,
+            received_at: hit.received_at,
+            snippet: hit.snippet,
+        })
+        .collect()
 }
 
 fn generate_draft_id() -> String {
@@ -1074,7 +1150,8 @@ mod tests {
     use super::{Session, map_key_event};
     use crate::bootstrap::Started;
     use aethermail_core::{
-        App, AppConfig, AppMode, AppState, ApplicationConfig, FocusedPane, NotificationKind,
+        App, AppConfig, AppMode, AppState, ApplicationConfig, FocusedPane, NewMessage,
+        NotificationKind,
     };
     use aethermail_keymap::{KeyCode, KeyStroke, Modifiers};
     use aethermail_security::MemorySecretStore;
@@ -1082,7 +1159,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::OnceLock;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     fn temp_dir(label: &str) -> PathBuf {
         let unique = SystemTime::now()
@@ -1306,6 +1383,86 @@ mod tests {
         press(&mut session, TermKeyCode::Char('q'), KeyModifiers::NONE).await;
         assert!(session.state.quit_requested);
         assert!(!dir.join("aethermail.sqlite").exists());
+        session.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn inbox_l_opens_message_and_h_returns_to_inbox() {
+        let dir = temp_dir("inbox-lh");
+        let mut session = new_session(&dir, false, true).await;
+        press(&mut session, TermKeyCode::Char('l'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Message);
+        assert!(session.state.viewer_message.is_some());
+        press(&mut session, TermKeyCode::Char('h'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Inbox);
+        session.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn stale_multi_key_prefix_expires_after_timeout() {
+        let dir = temp_dir("key-timeout");
+        let mut session = new_session(&dir, false, true).await;
+        press(&mut session, TermKeyCode::Char('g'), KeyModifiers::NONE).await;
+        assert_eq!(session.pending.len(), 1);
+        assert!(session.pending_since.is_some());
+
+        // Simulate a prefix older than the timeout, then press the second key.
+        session.pending_since = Some(Instant::now() - Duration::from_secs(2));
+        press(&mut session, TermKeyCode::Char('s'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.current_folder, "INBOX");
+        assert!(session.pending.is_empty());
+        assert!(session.pending_since.is_none());
+
+        // A fresh prefix still resolves the folder shortcut.
+        press(&mut session, TermKeyCode::Char('g'), KeyModifiers::NONE).await;
+        press(&mut session, TermKeyCode::Char('s'), KeyModifiers::NONE).await;
+        assert_eq!(session.state.current_folder, "Sent");
+        session.app.close_async().await;
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn search_down_at_last_result_loads_next_page() {
+        let dir = temp_dir("search-pages");
+        let mut session = new_session(&dir, false, true).await;
+        for index in 0..60 {
+            session
+                .app
+                .insert_message(&NewMessage {
+                    id: format!("page-{index:03}"),
+                    account_id: "demo-account".to_owned(),
+                    folder: "INBOX".to_owned(),
+                    remote_uid: None,
+                    subject: format!("PaginationToken {index}"),
+                    sender: "sender@aethermail.invalid".to_owned(),
+                    recipients: "demo@aethermail.invalid".to_owned(),
+                    body: "Local pagination body".to_owned(),
+                    received_at: format!("2026-12-20T10:{:02}:00Z", index % 60),
+                    is_read: false,
+                })
+                .expect("insert pagination message");
+        }
+
+        press(&mut session, TermKeyCode::Char('/'), KeyModifiers::NONE).await;
+        type_text(&mut session, "PaginationToken").await;
+        press(&mut session, TermKeyCode::Enter, KeyModifiers::NONE).await;
+        assert_eq!(session.state.mode, AppMode::Search);
+        assert_eq!(session.state.search_results.len(), 50);
+        assert_eq!(session.state.search_next_offset, Some(50));
+
+        for _ in 0..49 {
+            press(&mut session, TermKeyCode::Down, KeyModifiers::NONE).await;
+        }
+        assert_eq!(session.state.selected_search_index, Some(49));
+        press(&mut session, TermKeyCode::Down, KeyModifiers::NONE).await;
+        assert_eq!(session.state.search_results.len(), 60);
+        assert_eq!(session.state.search_next_offset, None);
+        assert_eq!(session.state.selected_search_index, Some(49));
+        press(&mut session, TermKeyCode::Down, KeyModifiers::NONE).await;
+        assert_eq!(session.state.selected_search_index, Some(50));
+
         session.app.close_async().await;
         let _ = fs::remove_dir_all(&dir);
     }

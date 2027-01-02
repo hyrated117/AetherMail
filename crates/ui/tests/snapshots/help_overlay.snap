@@ -3,7 +3,8 @@
 │  Sent       │Current mode: Inbox                                                   │             │
 │  Drafts     │Inbox shortcuts:                                                      │             │
 │  Archive    │j/k move selection                                                    │             │
-│             │Enter open selected item                                              │             │
+│             │l or Enter open selected item                                         │             │
+│             │h back                                                                │             │
 │             │/ search                                                              │             │
 │             │c compose new local draft                                             │             │
 │             │a archive locally                                                     │             │
@@ -17,7 +18,6 @@
 │             │q quit                                                                │             │
 │             │                                                                      │             │
 │             │Press h or Esc to close - Returns to the previous view                │             │
-│             │                                                                      │             │
 │             │                                                                      │             │
 │             └──────────────────────────────────────────────────────────────────────┘             │
 └────────────────┘└──────────────────────────────────┘└────────────────────────────────────────────┘

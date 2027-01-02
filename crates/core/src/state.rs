@@ -14,6 +14,19 @@ pub const FOLDERS: [&str; 4] = ["INBOX", "Sent", "Drafts", "Archive"];
 /// Count of command palette entries. Kept here so selection stays bounded.
 pub const PALETTE_COMMAND_COUNT: usize = crate::palette::PaletteCommand::ALL.len();
 
+/// Maximum UTF-8 bytes kept in the search query input buffer.
+pub const MAX_SEARCH_QUERY_BYTES: usize = 512;
+/// Maximum UTF-8 bytes kept in the compose recipient buffer.
+pub const MAX_COMPOSE_TO_BYTES: usize = 1024;
+/// Maximum UTF-8 bytes kept in the compose subject buffer.
+pub const MAX_COMPOSE_SUBJECT_BYTES: usize = 2048;
+/// Maximum UTF-8 bytes kept in the compose body buffer.
+pub const MAX_COMPOSE_BODY_BYTES: usize = 1024 * 1024;
+/// Maximum UTF-8 bytes kept in the command palette filter.
+pub const MAX_PALETTE_FILTER_BYTES: usize = 128;
+/// Maximum search result rows kept in memory by the TUI.
+pub const MAX_SEARCH_RESULTS: usize = 500;
+
 /// Initial application modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AppMode {
@@ -163,7 +176,7 @@ pub enum StorageStatus {
 }
 
 /// One bounded search result row shown by the terminal UI.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SearchResultItem {
     /// Local message identifier.
     pub id: String,
@@ -177,6 +190,20 @@ pub struct SearchResultItem {
     pub received_at: String,
     /// Safe-to-render snippet, sanitized again by the UI.
     pub snippet: String,
+}
+
+impl fmt::Debug for SearchResultItem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SearchResultItem")
+            .field("id", &self.id)
+            .field("folder", &self.folder)
+            .field("subject", &"[redacted]")
+            .field("sender", &"[redacted]")
+            .field("received_at", &self.received_at)
+            .field("snippet", &"[redacted]")
+            .finish()
+    }
 }
 
 /// Application actions handled by the pure reducer or side-effect dispatcher.
@@ -218,8 +245,20 @@ pub enum Action {
     SearchClear,
     /// Submit the current search query for a side effect.
     SearchSubmit,
-    /// Store completed search results.
-    SearchCompleted(Vec<SearchResultItem>),
+    /// Store the first page of search results and the next offset.
+    SearchCompleted {
+        /// Result rows for the first page.
+        results: Vec<SearchResultItem>,
+        /// Offset for the next page, when one exists.
+        next_offset: Option<usize>,
+    },
+    /// Append one search result page.
+    SearchPageAppended {
+        /// Result rows for this page.
+        results: Vec<SearchResultItem>,
+        /// Offset for the next page, when one exists.
+        next_offset: Option<usize>,
+    },
     /// Store a localized search error key.
     SearchFailed(&'static str),
     /// Replace the folder list.
@@ -319,7 +358,8 @@ impl fmt::Display for Action {
             Self::SearchBackspace => "SearchBackspace",
             Self::SearchClear => "SearchClear",
             Self::SearchSubmit => "SearchSubmit",
-            Self::SearchCompleted(_) => "SearchCompleted",
+            Self::SearchCompleted { .. } => "SearchCompleted",
+            Self::SearchPageAppended { .. } => "SearchPageAppended",
             Self::SearchFailed(_) => "SearchFailed",
             Self::FoldersLoaded(_) => "FoldersLoaded",
             Self::MessagesLoaded(_) => "MessagesLoaded",
@@ -391,7 +431,7 @@ impl fmt::Display for AppError {
 impl std::error::Error for AppError {}
 
 /// Complete pure state for the terminal application.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AppState {
     /// Current mode.
     pub mode: AppMode,
@@ -437,6 +477,8 @@ pub struct AppState {
     pub search_results: Vec<SearchResultItem>,
     /// Selected search result index.
     pub selected_search_index: Option<usize>,
+    /// Offset for the next search result page, when more rows exist.
+    pub search_next_offset: Option<usize>,
     /// Localized search error key.
     pub search_error: Option<&'static str>,
     /// Focused main pane.
@@ -469,6 +511,34 @@ pub struct AppState {
     pub theme: String,
 }
 
+impl fmt::Debug for AppState {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AppState")
+            .field("mode", &self.mode)
+            .field("current_folder", &self.current_folder)
+            .field("message_count", &self.messages.len())
+            .field("draft_count", &self.drafts.len())
+            .field("folder_count", &self.folders.len())
+            .field("selected_index", &self.selected_index)
+            .field("open_message", &self.open_message)
+            .field("compose_field", &self.compose_field)
+            .field("compose_dirty", &self.compose_dirty)
+            .field("search_query_len", &self.search_query.len())
+            .field("search_result_count", &self.search_results.len())
+            .field("search_next_offset", &self.search_next_offset)
+            .field("selected_search_index", &self.selected_search_index)
+            .field("focused_pane", &self.focused_pane)
+            .field("palette_selected", &self.palette_selected)
+            .field("locale", &self.locale)
+            .field("theme", &self.theme)
+            .field("safe_mode", &self.safe_mode)
+            .field("offline", &self.offline)
+            .field("storage_status", &self.storage_status)
+            .finish_non_exhaustive()
+    }
+}
+
 impl AppState {
     /// Create inbox state from messages. Selects the first message when present.
     pub fn new(messages: Vec<Message>) -> Self {
@@ -496,6 +566,7 @@ impl AppState {
             search_query: String::new(),
             search_results: Vec::new(),
             selected_search_index: None,
+            search_next_offset: None,
             search_error: None,
             focused_pane: FocusedPane::Messages,
             scroll: ScrollPositions::default(),
@@ -854,9 +925,7 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
                     next.mode = AppMode::Inbox;
                     next.return_mode = AppMode::Inbox;
                     next.search_query.clear();
-                    next.search_results.clear();
-                    next.selected_search_index = None;
-                    next.search_error = None;
+                    clear_search_results(&mut next);
                     next.status = None;
                 }
                 AppMode::Palette | AppMode::Help => {
@@ -931,7 +1000,10 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
                     mode: next.mode,
                 });
             }
-            if !character.is_control() {
+            if !character.is_control()
+                && next.search_query.len().saturating_add(character.len_utf8())
+                    <= MAX_SEARCH_QUERY_BYTES
+            {
                 next.search_query.push(character);
                 clear_search_results(&mut next);
             }
@@ -964,7 +1036,10 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
                 });
             }
         }
-        Action::SearchCompleted(results) => {
+        Action::SearchCompleted {
+            results,
+            next_offset,
+        } => {
             if next.mode != AppMode::Search {
                 return Err(AppError::InvalidMode {
                     action: Box::new(snapshot),
@@ -972,13 +1047,47 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
                 });
             }
             next.search_results = results;
+            next.search_results.truncate(MAX_SEARCH_RESULTS);
             next.search_error = None;
             next.selected_search_index = if next.search_results.is_empty() {
                 None
             } else {
                 Some(0)
             };
+            next.search_next_offset = if next.search_results.len() >= MAX_SEARCH_RESULTS {
+                None
+            } else {
+                next_offset
+            };
             next.scroll.search = 0;
+        }
+        Action::SearchPageAppended {
+            results,
+            next_offset,
+        } => {
+            if next.mode != AppMode::Search {
+                return Err(AppError::InvalidMode {
+                    action: Box::new(snapshot),
+                    mode: next.mode,
+                });
+            }
+            let remaining = MAX_SEARCH_RESULTS.saturating_sub(next.search_results.len());
+            let mut results = results;
+            results.truncate(remaining);
+            next.search_results.extend(results);
+            if next.selected_search_index.is_none() && !next.search_results.is_empty() {
+                next.selected_search_index = Some(0);
+            }
+            next.scroll.search = next
+                .selected_search_index
+                .unwrap_or(0)
+                .min(next.search_results.len().saturating_sub(1));
+            next.search_error = None;
+            next.search_next_offset = if next.search_results.len() >= MAX_SEARCH_RESULTS {
+                None
+            } else {
+                next_offset
+            };
         }
         Action::SearchFailed(key) => {
             if next.mode != AppMode::Search {
@@ -1217,6 +1326,14 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
             next.notification = None;
         }
         Action::LoadDraft(record) => {
+            if record.recipient.len() > MAX_COMPOSE_TO_BYTES
+                || record.subject.len() > MAX_COMPOSE_SUBJECT_BYTES
+                || record.body.len() > MAX_COMPOSE_BODY_BYTES
+            {
+                return Err(AppError::InvalidInput(
+                    "draft exceeds local size limit".to_owned(),
+                ));
+            }
             if next.mode != AppMode::Compose {
                 next.return_mode = next.mode;
             }
@@ -1240,13 +1357,22 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
                 });
             }
             if !character.is_control() {
-                match next.compose_field {
-                    ComposeField::To => next.compose_to.push(character),
-                    ComposeField::Subject => next.compose_subject.push(character),
-                    ComposeField::Body => next.compose_body.push(character),
+                let (current_len, limit) = match next.compose_field {
+                    ComposeField::To => (next.compose_to.len(), MAX_COMPOSE_TO_BYTES),
+                    ComposeField::Subject => {
+                        (next.compose_subject.len(), MAX_COMPOSE_SUBJECT_BYTES)
+                    }
+                    ComposeField::Body => (next.compose_body.len(), MAX_COMPOSE_BODY_BYTES),
+                };
+                if current_len.saturating_add(character.len_utf8()) <= limit {
+                    match next.compose_field {
+                        ComposeField::To => next.compose_to.push(character),
+                        ComposeField::Subject => next.compose_subject.push(character),
+                        ComposeField::Body => next.compose_body.push(character),
+                    }
+                    next.compose_dirty = true;
+                    next.notification = None;
                 }
-                next.compose_dirty = true;
-                next.notification = None;
             }
         }
         Action::ComposeBackspace => {
@@ -1274,8 +1400,10 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
                 });
             }
             if next.compose_field == ComposeField::Body {
-                next.compose_body.push('\n');
-                next.compose_dirty = true;
+                if next.compose_body.len() < MAX_COMPOSE_BODY_BYTES {
+                    next.compose_body.push('\n');
+                    next.compose_dirty = true;
+                }
             } else {
                 next.compose_field = next.compose_field.next();
             }
@@ -1356,7 +1484,13 @@ pub fn reduce(state: &AppState, action: Action) -> Result<AppState, AppError> {
                     mode: next.mode,
                 });
             }
-            if !character.is_control() {
+            if !character.is_control()
+                && next
+                    .palette_filter
+                    .len()
+                    .saturating_add(character.len_utf8())
+                    <= MAX_PALETTE_FILTER_BYTES
+            {
                 next.palette_filter.push(character);
                 next.palette_selected = 0;
                 next.scroll.palette = 0;
@@ -1430,6 +1564,7 @@ fn clear_compose(state: &mut AppState) {
 fn clear_search_results(state: &mut AppState) {
     state.search_results.clear();
     state.selected_search_index = None;
+    state.search_next_offset = None;
     state.search_error = None;
     state.scroll.search = 0;
 }
@@ -1687,16 +1822,132 @@ mod tests {
             received_at: "2026-01-01T00:00:00Z".to_owned(),
             snippet: "match".to_owned(),
         };
-        let results =
-            reduce(&typed, Action::SearchCompleted(vec![item.clone(), item])).expect("results");
+        let results = reduce(
+            &typed,
+            Action::SearchCompleted {
+                results: vec![item.clone(), item.clone()],
+                next_offset: Some(50),
+            },
+        )
+        .expect("results");
         assert_eq!(results.selected_search_index, Some(0));
+        assert_eq!(results.search_next_offset, Some(50));
         let moved = reduce(&results, Action::MoveDown).expect("move");
         assert_eq!(moved.selected_search_index, Some(1));
+        let appended = reduce(
+            &results,
+            Action::SearchPageAppended {
+                results: vec![item],
+                next_offset: None,
+            },
+        )
+        .expect("page");
+        assert_eq!(appended.search_results.len(), 3);
+        assert_eq!(appended.selected_search_index, Some(0));
+        assert_eq!(appended.search_next_offset, None);
         let failed = reduce(&typed, Action::SearchFailed("error.search_failed")).expect("error");
         assert_eq!(failed.search_error, Some("error.search_failed"));
         let back = reduce(&results, Action::Back).expect("back");
         assert_eq!(back.mode, AppMode::Inbox);
         assert!(back.search_query.is_empty());
+    }
+
+    #[test]
+    fn input_buffers_enforce_size_limits_without_splitting_unicode() {
+        let mut search = reduce(&state(), Action::OpenSearch).expect("search");
+        for _ in 0..(super::MAX_SEARCH_QUERY_BYTES / 2 + 10) {
+            search = reduce(&search, Action::SearchInput('é')).expect("unicode input");
+        }
+        assert!(search.search_query.len() <= super::MAX_SEARCH_QUERY_BYTES);
+        assert!(
+            search
+                .search_query
+                .is_char_boundary(search.search_query.len())
+        );
+
+        let body_limit = super::MAX_COMPOSE_BODY_BYTES;
+        let mut compose = reduce(&state(), Action::ComposeNew).expect("compose");
+        compose = reduce(&compose, Action::ComposeNextField).expect("field");
+        compose = reduce(&compose, Action::ComposeNextField).expect("field");
+        assert_eq!(compose.compose_field, ComposeField::Body);
+        compose.compose_body = "a".repeat(body_limit - 1);
+        let at_limit = reduce(&compose, Action::ComposeInput('x')).expect("boundary input");
+        assert_eq!(at_limit.compose_body.len(), body_limit);
+        assert!(at_limit.compose_body.ends_with("ax"));
+        let capped = reduce(&at_limit, Action::ComposeInput('x')).expect("over limit");
+        assert_eq!(capped.compose_body.len(), body_limit);
+        assert_eq!(capped.compose_body, at_limit.compose_body);
+        let rejected_unicode =
+            reduce(&compose, Action::ComposeInput('é')).expect("unicode over limit");
+        assert_eq!(rejected_unicode.compose_body.len(), body_limit - 1);
+        assert_eq!(rejected_unicode.compose_body, compose.compose_body);
+
+        let mut palette = reduce(&state(), Action::OpenPalette).expect("palette");
+        for _ in 0..(super::MAX_PALETTE_FILTER_BYTES + 5) {
+            palette = reduce(&palette, Action::PaletteInput('x')).expect("filter");
+        }
+        assert_eq!(
+            palette.palette_filter.len(),
+            super::MAX_PALETTE_FILTER_BYTES
+        );
+
+        let search = reduce(&state(), Action::OpenSearch).expect("search");
+        let item = SearchResultItem {
+            id: "m1".to_owned(),
+            folder: "INBOX".to_owned(),
+            subject: "Subject".to_owned(),
+            sender: "sender@example.invalid".to_owned(),
+            received_at: "2026-01-01T00:00:00Z".to_owned(),
+            snippet: "match".to_owned(),
+        };
+        let full = vec![item.clone(); super::MAX_SEARCH_RESULTS];
+        let search = reduce(
+            &search,
+            Action::SearchCompleted {
+                results: full,
+                next_offset: Some(500),
+            },
+        )
+        .expect("full");
+        assert_eq!(search.search_results.len(), super::MAX_SEARCH_RESULTS);
+        assert_eq!(search.search_next_offset, None);
+        let capped = reduce(
+            &search,
+            Action::SearchPageAppended {
+                results: vec![item],
+                next_offset: Some(550),
+            },
+        )
+        .expect("capped");
+        assert_eq!(capped.search_results.len(), super::MAX_SEARCH_RESULTS);
+        assert_eq!(capped.search_next_offset, None);
+    }
+
+    #[test]
+    fn app_state_debug_output_redacts_private_content() {
+        let opened = reduce(&state(), Action::OpenMessage).expect("open");
+        let debug = format!("{opened:?}");
+        for needle in [
+            "First",
+            "Second",
+            "sender@example.invalid",
+            "recipient@example.invalid",
+            "Body",
+        ] {
+            assert!(!debug.contains(needle), "leaked {needle}");
+        }
+        assert!(debug.contains("AppState"));
+        assert!(debug.contains("message_count"));
+
+        let mut compose = reduce(&opened, Action::ComposeNew).expect("compose");
+        compose.compose_to = "compose-private-token".to_owned();
+        let debug = format!("{compose:?}");
+        assert!(!debug.contains("compose-private-token"));
+
+        let mut search = reduce(&opened, Action::OpenSearch).expect("search");
+        search.search_query = "search-private-token".to_owned();
+        let debug = format!("{search:?}");
+        assert!(!debug.contains("search-private-token"));
     }
 
     #[test]

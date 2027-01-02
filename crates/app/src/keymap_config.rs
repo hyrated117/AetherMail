@@ -141,6 +141,20 @@ mod tests {
             ),
             Lookup::Exact(KeyAction::OpenMessage)
         );
+        for (sequence, action) in [("l", KeyAction::OpenMessage), ("h", KeyAction::Back)] {
+            assert_eq!(
+                keymap.resolve(
+                    Mode::Inbox,
+                    &KeySequence::parse(sequence).expect("inbox sequence")
+                ),
+                Lookup::Exact(action)
+            );
+        }
+        let builtin = aethermail_keymap::Keymap::builtin();
+        for (mode, sequence, action) in builtin.bindings() {
+            assert_eq!(keymap.resolve(mode, sequence), Lookup::Exact(action));
+        }
+        assert_eq!(keymap.bindings().count(), builtin.bindings().count());
     }
 
     #[test]

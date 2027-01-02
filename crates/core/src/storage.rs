@@ -10,7 +10,7 @@ use std::fmt;
 use aethermail_security::{AuditAction, AuditError, Capability, Decision};
 use aethermail_storage::{
     Database, DraftRecord, FolderSummary, MailboxCursor, MailboxPage, MessageDetail,
-    MessageSummary, NewMessage, SearchHit, SqliteStore, StorageError, StoredMessage,
+    MessageSummary, NewMessage, SearchHit, SearchPage, SqliteStore, StorageError, StoredMessage,
 };
 
 use crate::App;
@@ -116,6 +116,23 @@ impl App {
         database
             .messages()
             .search(account_id, query, limit)
+            .map_err(StorageAccessError::Storage)
+    }
+
+    /// Search one account's messages and return one bounded page.
+    pub fn search_messages_page(
+        &self,
+        account_id: &str,
+        query: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<SearchPage, StorageAccessError> {
+        let detail =
+            format!("operation=search_page; account=redacted; limit={limit}; offset={offset}");
+        let database = self.authorize_storage(AuditAction::StorageRead, "search_page", &detail)?;
+        database
+            .messages()
+            .search_page(account_id, query, limit, offset)
             .map_err(StorageAccessError::Storage)
     }
 
@@ -267,6 +284,24 @@ impl App {
         let store = self.authorize_phase2(AuditAction::StorageRead, "search_fts", &detail)?;
         store
             .search_messages(account_id, query, limit)
+            .await
+            .map_err(StorageAccessError::Storage)
+    }
+
+    /// Search one account with FTS5 through SQLx and return one bounded page.
+    /// Query text is not written to the audit log.
+    pub async fn search_messages_page_async(
+        &self,
+        account_id: &str,
+        query: &str,
+        limit: usize,
+        offset: usize,
+    ) -> Result<SearchPage, StorageAccessError> {
+        let detail =
+            format!("operation=search_page_fts; account=redacted; limit={limit}; offset={offset}");
+        let store = self.authorize_phase2(AuditAction::StorageRead, "search_page_fts", &detail)?;
+        store
+            .search_messages_page(account_id, query, limit, offset)
             .await
             .map_err(StorageAccessError::Storage)
     }

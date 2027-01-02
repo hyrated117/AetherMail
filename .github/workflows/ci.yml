@@ -222,5 +222,8 @@ jobs:
       - name: Check slice 3 email packet matches bundle note
         run: python3 scripts/check-slice-3-email-packet.py
 
+      - name: Test slice 3 bundle stale-value check
+        run: python3 scripts/test-make-slice-3-evidence-bundle.py
+
       - name: Check CI docs match workflow jobs and timeouts
         run: python3 scripts/check-ci-docs.py

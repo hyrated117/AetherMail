@@ -95,6 +95,12 @@ pub fn render_search_view(
         width,
     )));
     lines.push(Line::from(fit(t(translator, "search.snippet_hint"), width)));
+    if state.search_next_offset.is_some() {
+        lines.push(Line::from(fit(
+            t(translator, "search.more_available"),
+            width,
+        )));
+    }
     let remaining = height.saturating_sub(lines.len());
     let visible_results = (remaining / 3).max(1);
     let selected = state

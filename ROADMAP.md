@@ -30,7 +30,7 @@ What exists now:
 - Structured logging with redaction for private values.
 - `SecretStore` trait and OS credential store backend in `crates/security` for macOS Keychain, Windows Credential Manager and Linux Secret Service. Core startup and confirmed migration use it to store and read the database key. Missing, denied or unavailable entries stop startup with fixed errors. Safe mode does not call it.
 - Startup configuration validation that rejects an empty data directory before policy and audit startup.
-- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status). Repository settings still need verification.
+- CI configuration runs formatting, lint, tests, cross-platform security checks, native macOS (ARM64 and x86_64) Keychain and Windows Credential Manager checks, release app builds on macOS and Windows, dependency policy, audit, workflow lint and policy checks, CodeQL and documentation checks. Workflow jobs, job timeouts and recorded run status are in the [CI and repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status), and repository settings are recorded in the [repository settings table](docs/ci-and-repository-settings-checklist.md#repository-settings).
 - Governance files under Apache-2.0, DCO workflow, CodeQL, pinned actions, cargo-deny policy and Dependabot.
 - Release workflow prepared with checksums, Sigstore signing, an SPDX JSON SBOM, a separate `cargo audit` security audit job and a separate `publish` job for releases only. A manual `dry-run` mode runs checks, SBOM generation and signing without publishing a release; a `v*` tag push still publishes. No release has been made and no dry-run or test-tag run is recorded.
 
@@ -193,9 +193,11 @@ commit sign-offs, and `.github/workflows/release.yml` handles dry-run and
 release runs with a separate `cargo audit` job.
 Workflow jobs, job timeouts and recorded run status are in the [CI and
 repository settings checklist](docs/ci-and-repository-settings-checklist.md#workflow-run-status).
-Branch protection, required checks and other repository settings still need
-setup. Do not claim these checks are required and passing on every pull
-request until they are configured and pass.
+Branch protection on `main` is enabled (verified via GitHub API on 2026-12-31):
+pull requests, one code owner approval and the 12 required CI, DCO and CodeQL
+checks are required. Force pushes and branch deletion are blocked, and
+administrators may bypass. Other repository settings are recorded in the
+[repository settings table](docs/ci-and-repository-settings-checklist.md#repository-settings).
 
 ## Build order
 
@@ -218,7 +220,7 @@ Each public release must include:
 - Release notes.
 - A security scan result.
 
-The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. It has not run yet. Tag protection and release approvals remain repository settings.
+The workflow already prepares checksums, keyless Sigstore signing and an SBOM on Linux x86_64, runs a separate `cargo audit` job, and has a manual `dry-run` mode. A manual dry-run passed in run 52049558480 (publish job skipped); no release has been published. Tag protection and release approvals remain repository settings.
 
 Before a release tag is created, run `python3 scripts/check-main-ci-run.py` on `main` to record the passing main CI run for the merge commit in `docs/release-evidence/main-ci-run.json`. Then run `python3 scripts/check-release-readiness.py --tag vX.Y.Z` or start the manual **Release readiness** workflow. The readiness check verifies the recorded main CI run against GitHub for the CI jobs instead of a push run lookup on a branch. It checks that the tag matches the app version and that the candidate commit passed the required CI, licence and security checks. It does not create a tag or publish a release.
 

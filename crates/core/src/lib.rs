@@ -36,8 +36,8 @@ pub mod state;
 pub use aethermail_storage::{
     DEFAULT_FOLDERS, DEMO_ACCOUNT_ID, DraftRecord, FolderSummary, MailboxCursor, MailboxPage,
     MessageDetail, MessageSummary, MigrationCounts, MigrationFolderCount, MigrationOutcome,
-    MigrationPreview, MigrationState, NewMessage, SearchHit, StorageError, StoredAttachment,
-    StoredMessage,
+    MigrationPreview, MigrationState, NewMessage, SearchHit, SearchPage, StorageError,
+    StoredAttachment, StoredMessage,
 };
 pub use config::{ApplicationConfig, ConfigError, LocalizationSettings, UiSettings};
 pub use domain::{
@@ -61,7 +61,9 @@ pub use preferences::{
     UserPreferences,
 };
 pub use state::{
-    Action, AppError, AppMode, AppState, ComposeField, FOLDERS, FocusedPane, Notification,
+    Action, AppError, AppMode, AppState, ComposeField, FOLDERS, FocusedPane,
+    MAX_COMPOSE_BODY_BYTES, MAX_COMPOSE_SUBJECT_BYTES, MAX_COMPOSE_TO_BYTES,
+    MAX_PALETTE_FILTER_BYTES, MAX_SEARCH_QUERY_BYTES, MAX_SEARCH_RESULTS, Notification,
     NotificationKind, PALETTE_COMMAND_COUNT, ScrollPositions, SearchResultItem, StorageStatus,
     reduce,
 };
