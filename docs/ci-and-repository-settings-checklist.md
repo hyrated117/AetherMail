@@ -46,6 +46,7 @@ needs them. Update the workflow and this table together.
 | [release.yml](../.github/workflows/release.yml) | `release` | 60 minutes |
 | [release.yml](../.github/workflows/release.yml) | `publish` | 15 minutes |
 | [release-readiness.yml](../.github/workflows/release-readiness.yml) | `readiness` | 10 minutes |
+| [main-ci-record.yml](../.github/workflows/main-ci-record.yml) | `record` | 20 minutes |
 
 ## Workflow run status
 
@@ -157,7 +158,7 @@ source code or the release binary and do not replace CodeQL.
 | Security audit | [ci.yml](../.github/workflows/ci.yml), `audit` job; [release.yml](../.github/workflows/release.yml), `security-audit` job | `cargo audit` through the pinned RustSec `audit-check` action, with `checks: write`. The Release `security-audit` job has only `contents: read` and `checks: write`, and the `release` job depends on it. The `publish` job has only `contents: write`. |
 | Check commit sign-offs | [dco.yml](../.github/workflows/dco.yml), `signoff` job | `Signed-off-by` line with the commit author's email on each non-merge commit. Dependabot pull requests are skipped. |
 | Analyze Rust | [codeql.yml](../.github/workflows/codeql.yml), `analyze` job | CodeQL Rust analysis with build mode `none`. |
-| Check pre-tag release readiness | [release-readiness.yml](../.github/workflows/release-readiness.yml), `readiness` job | Runs `scripts/test-check-release-readiness.py` and `scripts/test-check-main-ci-run.py`, and runs `python3 scripts/check-release-readiness.py --tag <tag>`. The readiness check verifies `docs/release-evidence/main-ci-run.json` against GitHub for the CI jobs instead of a push run lookup on a branch. It checks that the tag matches the app version and that the candidate commit passed the required CI, licence and security checks. It never creates a tag or a release. |
+| Check pre-tag release readiness | [release-readiness.yml](../.github/workflows/release-readiness.yml), `readiness` job | Runs `scripts/test-check-release-readiness.py` and `scripts/test-check-main-ci-run.py`, and runs `python3 scripts/check-release-readiness.py --tag <tag>`. The readiness check reads the recorded commit from `docs/release-evidence/main-ci-run.json`, checks that an existing tag points to that recorded commit (the record file may be stored in a later commit), verifies the main CI record against GitHub for the CI jobs, verifies the CodeQL `Analyze Rust` check run for the recorded commit against GitHub by commit and check name instead of a workflow run lookup on a branch, and checks that the tag matches the app version and that the recorded commit passed the required CI, licence and security checks. It fails closed when the check run is missing, incomplete, failed or from another app. It never creates a tag or a release. |
 | Workflow lint and policy | [ci.yml](../.github/workflows/ci.yml), `workflow-lint` job | `python3 scripts/check-workflow-policy.py` checks job timeouts, full commit SHA action pins, a read-only top-level `permissions` block and explicit scopes in job-level `permissions` blocks, `actionlint` checks workflow syntax and `zizmor` checks workflow security. |
 | Documentation links | [ci.yml](../.github/workflows/ci.yml), `docs-links` job | `python3 scripts/check-docs-links.py` checks that every relative Markdown link and heading anchor resolves, `python3 scripts/check-status-docs.py` checks status documents match code features, `python3 scripts/check-slice-3-email-packet.py` checks the slice 3 email packet matches its bundle note, and `python3 scripts/check-ci-docs.py` checks this checklist's documented jobs and timeouts against the workflow YAML. |
 
@@ -211,6 +212,28 @@ repository write access to start the workflow. Manual dry-run run `52049558480`
 on `main` (commit `7407763`) passed on 2026-12-27; its artifact verification is
 recorded in the [evidence record](superpowers/reviews/2026-12-22-release-workflow-test-tag-evidence.md#manual-dry-run-on-main).
 No release run is recorded yet.
+
+## Main CI record automation
+
+[main-ci-record.yml](../.github/workflows/main-ci-record.yml) runs on every
+push to `main`. Its `record` job waits for the `CI` push run for the pushed
+commit, runs `python3 scripts/check-main-ci-run.py --commit <sha> --wait
+--skip-if-not-head --skip-record-only --require-main-head`, verifies the
+record against GitHub, and opens or updates the `main-ci-record` pull request
+when `docs/release-evidence/main-ci-run.json` changes.
+
+The job skips a commit that changes only `docs/release-evidence/main-ci-run.json`
+and skips when `main` has moved to a newer commit. A record pull request merge
+changes only the record file, so it does not start another record pull request.
+The job has only `actions: read`, `contents: write` and `pull-requests: write`,
+pins every action to a full commit SHA, and sets a 20-minute timeout. It creates
+no approval and changes no gate status. The record pull request still needs the
+normal review and required checks before merge.
+
+Run `python3 scripts/check-main-ci-run.py --verify --commit <sha>` to verify a
+record against GitHub without writing it. Run
+`python3 scripts/test-check-main-ci-run.py` when you change the script or the
+workflow.
 
 ## Release requirements
 

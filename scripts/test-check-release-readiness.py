@@ -8,6 +8,8 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -128,16 +130,18 @@ class RepositorySlugTests(unittest.TestCase):
             slug_from_remote("/local/path/repo")
 
 
-def workflow_run(records, run_id, *, conclusion="success", status="completed"):
-    return {
-        "id": run_id,
-        "head_sha": records.commit,
-        "event": "push",
-        "head_branch": "main",
-        "status": status,
-        "conclusion": conclusion,
-        "created_at": "2026-12-27T00:00:00Z",
+def check_run(commit="abc123", **overrides):
+    run = {
+        "id": 99,
+        "name": "Analyze Rust",
+        "head_sha": commit,
+        "status": "completed",
+        "conclusion": "success",
+        "app": {"slug": "github-actions"},
+        "details_url": "https://github.com/owner/repo/actions/runs/20/job/99",
     }
+    run.update(overrides)
+    return run
 
 
 ALL_CI_JOB_NAMES = [
@@ -217,14 +221,7 @@ class RequiredChecksTests(unittest.TestCase):
     def passing_records(self):
         records = type("Records", (), {})()
         records.commit = "abc123"
-        records.jobs = {
-            "Analyze Rust": {
-                "name": "Analyze Rust",
-                "status": "completed",
-                "conclusion": "success",
-            }
-        }
-        records.runs = {"codeql.yml": [workflow_run(records, 20)]}
+        records.check_runs = [check_run(records.commit)]
         records.github_run = github_ci_run(records.commit)
         records.github_jobs = github_ci_jobs()
         return records
@@ -233,12 +230,10 @@ class RequiredChecksTests(unittest.TestCase):
         api = "https://api.example"
         repo = "owner/repo"
         responses = {
-            f"{api}/repos/{repo}/actions/workflows/codeql.yml/runs"
-            f"?head_sha={records.commit}&per_page=100": {
-                "workflow_runs": records.runs.get("codeql.yml", [])
-            },
-            f"{api}/repos/{repo}/actions/runs/20/jobs?per_page=100": {
-                "jobs": list(records.jobs.values())
+            f"{api}/repos/{repo}/commits/{records.commit}/check-runs"
+            "?check_name=Analyze+Rust&filter=latest&per_page=100": {
+                "total_count": len(records.check_runs),
+                "check_runs": records.check_runs,
             },
             f"{api}/repos/{repo}/actions/runs/42": records.github_run,
             f"{api}/repos/{repo}/actions/runs/42/jobs?per_page=100": {
@@ -246,10 +241,9 @@ class RequiredChecksTests(unittest.TestCase):
             },
         }
         opener, requested = make_opener(responses)
-        errors = self.module.check_required_jobs(
+        errors = self.module.check_required_checks(
             repo,
             records.commit,
-            "main",
             "test-token",
             api,
             self.record_path,
@@ -260,76 +254,109 @@ class RequiredChecksTests(unittest.TestCase):
     def test_all_required_checks_pass(self) -> None:
         errors, requested = self.build(self.passing_records())
         self.assertEqual(errors, [])
-        self.assertEqual(len(requested), 4)
+        self.assertEqual(len(requested), 3)
         for request in requested:
-            self.assertNotIn("/workflows/ci.yml/runs", request.full_url)
+            self.assertNotIn("/actions/workflows/", request.full_url)
             self.assertEqual(
                 request.get_header("Authorization"), "Bearer test-token"
             )
+        self.assertTrue(
+            any(
+                "/commits/abc123/check-runs" in request.full_url
+                for request in requested
+            )
+        )
 
-    def test_failed_job_fails(self) -> None:
+    def test_failed_check_run_fails(self) -> None:
         records = self.passing_records()
-        records.jobs["Analyze Rust"]["conclusion"] = "failure"
+        records.check_runs[0]["conclusion"] = "failure"
         errors, _ = self.build(records)
         self.assertEqual(len(errors), 1)
         self.assertIn("Analyze Rust", errors[0])
+        self.assertIn("did not pass", errors[0])
 
-    def test_missing_job_fails(self) -> None:
+    def test_skipped_check_run_fails(self) -> None:
         records = self.passing_records()
-        records.jobs = {}
-        errors, _ = self.build(records)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Analyze Rust", errors[0])
-
-    def test_skipped_job_fails(self) -> None:
-        records = self.passing_records()
-        records.jobs["Analyze Rust"]["conclusion"] = "skipped"
-        errors, _ = self.build(records)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("Analyze Rust", errors[0])
-
-    def test_missing_workflow_run_fails(self) -> None:
-        records = self.passing_records()
-        records.runs["codeql.yml"] = []
-        errors, _ = self.build(records)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("no push run of codeql.yml", errors[0])
-
-    def test_failed_workflow_run_fails(self) -> None:
-        records = self.passing_records()
-        records.runs["codeql.yml"] = [
-            workflow_run(records, 20, conclusion="failure")
-        ]
+        records.check_runs[0]["conclusion"] = "skipped"
         errors, _ = self.build(records)
         self.assertEqual(len(errors), 1)
         self.assertIn("did not pass", errors[0])
 
-    def test_incomplete_workflow_run_fails(self) -> None:
+    def test_incomplete_check_run_fails(self) -> None:
         records = self.passing_records()
-        records.runs["codeql.yml"] = [
-            workflow_run(records, 20, status="in_progress", conclusion=None)
-        ]
+        records.check_runs[0]["status"] = "in_progress"
+        records.check_runs[0]["conclusion"] = None
         errors, _ = self.build(records)
         self.assertEqual(len(errors), 1)
         self.assertIn("not complete", errors[0])
 
-    def test_pull_request_run_is_ignored(self) -> None:
+    def test_missing_check_run_fails(self) -> None:
         records = self.passing_records()
-        pull_request = workflow_run(records, 20)
-        pull_request["event"] = "pull_request"
-        records.runs["codeql.yml"] = [pull_request]
+        records.check_runs = []
         errors, _ = self.build(records)
         self.assertEqual(len(errors), 1)
-        self.assertIn("no push run of codeql.yml", errors[0])
+        self.assertIn("no check run found", errors[0])
 
-    def test_other_branch_run_is_ignored(self) -> None:
+    def test_wrong_name_check_run_fails(self) -> None:
         records = self.passing_records()
-        other = workflow_run(records, 20)
-        other["head_branch"] = "feature"
-        records.runs["codeql.yml"] = [other]
+        records.check_runs[0]["name"] = "Other"
         errors, _ = self.build(records)
         self.assertEqual(len(errors), 1)
-        self.assertIn("no push run of codeql.yml", errors[0])
+        self.assertIn("no check run found", errors[0])
+
+    def test_multiple_check_runs_fail(self) -> None:
+        records = self.passing_records()
+        records.check_runs.append(check_run(records.commit, id=100))
+        errors, _ = self.build(records)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("expected one check run", errors[0])
+
+    def test_check_run_commit_mismatch_fails(self) -> None:
+        records = self.passing_records()
+        records.check_runs[0]["head_sha"] = "other"
+        errors, _ = self.build(records)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("commit is", errors[0])
+
+    def test_check_run_wrong_app_fails(self) -> None:
+        records = self.passing_records()
+        records.check_runs[0]["app"] = {"slug": "other"}
+        errors, _ = self.build(records)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("app is", errors[0])
+
+    def test_check_run_api_error_fails(self) -> None:
+        records = self.passing_records()
+        api = "https://api.example"
+        repo = "owner/repo"
+        check_url = (
+            f"{api}/repos/{repo}/commits/{records.commit}/check-runs"
+            "?check_name=Analyze+Rust&filter=latest&per_page=100"
+        )
+        responses = {
+            f"{api}/repos/{repo}/actions/runs/42": records.github_run,
+            f"{api}/repos/{repo}/actions/runs/42/jobs?per_page=100": {
+                "jobs": records.github_jobs
+            },
+        }
+
+        def opener(request, timeout=30):
+            if request.full_url == check_url:
+                raise urllib.error.HTTPError(
+                    request.full_url, 500, "server error", None, None
+                )
+            return FakeResponse(json.dumps(responses[request.full_url]).encode())
+
+        errors = self.module.check_required_checks(
+            repo,
+            records.commit,
+            "test-token",
+            api,
+            self.record_path,
+            opener=opener,
+        )
+        self.assertEqual(len(errors), 1)
+        self.assertIn("GitHub API request failed", errors[0])
 
     def test_record_commit_mismatch_fails(self) -> None:
         self.write_record(commit="other")
@@ -399,6 +426,141 @@ class RequiredChecksTests(unittest.TestCase):
         )
         self.assertEqual(len(errors), 1)
         self.assertIn("main CI run 42 on GitHub: GitHub API request failed", errors[0])
+
+
+def git(root: Path, *args: str) -> str:
+    env = dict(os.environ)
+    env.update(
+        {
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+    )
+    result = subprocess.run(
+        ["git", *args],
+        cwd=root,
+        text=True,
+        capture_output=True,
+        env=env,
+    )
+    if result.returncode != 0:
+        raise AssertionError(f"git {' '.join(args)} failed: {result.stderr}")
+    return result.stdout.strip()
+
+
+class TagTargetTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = load_script()
+
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        git(self.root, "init", "-q", "-b", "main")
+        self.first = self.commit("first")
+        self.recorded = self.commit("recorded")
+        self.later = self.commit("later")
+
+    def commit(self, name: str) -> str:
+        (self.root / f"{name}.txt").write_text(name, encoding="utf-8")
+        git(self.root, "add", f"{name}.txt")
+        git(self.root, "commit", "-q", "-m", name)
+        return git(self.root, "rev-parse", "HEAD")
+
+    def test_default_tag_target_is_recorded_commit(self) -> None:
+        target = self.module.check_tag_target(
+            self.recorded, "", "v0.1.0", root=self.root
+        )
+        self.assertEqual(target, self.recorded)
+
+    def test_explicit_commit_must_match_recorded_commit(self) -> None:
+        target = self.module.check_tag_target(
+            self.recorded, self.recorded, "v0.1.0", root=self.root
+        )
+        self.assertEqual(target, self.recorded)
+        with self.assertRaises(ValueError) as caught:
+            self.module.check_tag_target(
+                self.recorded, self.later, "v0.1.0", root=self.root
+            )
+        self.assertIn("not the recorded commit", str(caught.exception))
+
+    def test_existing_tag_on_recorded_commit_passes(self) -> None:
+        git(self.root, "tag", "v0.1.0", self.recorded)
+        target = self.module.check_tag_target(
+            self.recorded, "", "v0.1.0", root=self.root
+        )
+        self.assertEqual(target, self.recorded)
+
+    def test_existing_tag_on_record_commit_fails(self) -> None:
+        git(self.root, "tag", "v0.1.0", self.later)
+        with self.assertRaises(ValueError) as caught:
+            self.module.check_tag_target(
+                self.recorded, "", "v0.1.0", root=self.root
+            )
+        self.assertIn("points to", str(caught.exception))
+        self.assertIn("not the recorded commit", str(caught.exception))
+
+    def test_record_in_same_or_later_commit_passes(self) -> None:
+        self.module.check_record_in_later_commit(
+            self.recorded, self.later, root=self.root
+        )
+        self.module.check_record_in_later_commit(
+            self.recorded, self.recorded, root=self.root
+        )
+
+    def test_record_in_earlier_commit_fails(self) -> None:
+        with self.assertRaises(ValueError) as caught:
+            self.module.check_record_in_later_commit(
+                self.later, self.recorded, root=self.root
+            )
+        self.assertIn("not an ancestor", str(caught.exception))
+
+    def test_record_on_unrelated_history_fails(self) -> None:
+        git(self.root, "checkout", "-q", "-b", "other", self.first)
+        other = self.commit("other")
+        with self.assertRaises(ValueError) as caught:
+            self.module.check_record_in_later_commit(
+                self.later, other, root=self.root
+            )
+        self.assertIn("not an ancestor", str(caught.exception))
+
+
+class RecordedCommitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = load_script()
+
+    def test_reads_recorded_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "main-ci-run.json"
+            path.write_text(
+                json.dumps(main_ci_record(commit="abc123")), encoding="utf-8"
+            )
+            self.assertEqual(
+                self.module.recorded_commit_from_record(path), "abc123"
+            )
+
+    def test_missing_record_file_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "missing.json"
+            with self.assertRaises(ValueError) as caught:
+                self.module.recorded_commit_from_record(path)
+            self.assertIn("could not read", str(caught.exception))
+
+    def test_record_without_head_sha_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "main-ci-run.json"
+            record = main_ci_record()
+            record.pop("head_sha")
+            path.write_text(json.dumps(record), encoding="utf-8")
+            with self.assertRaises(ValueError) as caught:
+                self.module.recorded_commit_from_record(path)
+            self.assertIn("head_sha", str(caught.exception))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,10 @@ approval and changes no gate status.
 from __future__ import annotations
 
 import json
+import urllib.request
 from pathlib import Path
+
+from github_helpers import github_json
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RECORD = ROOT / "docs" / "release-evidence" / "main-ci-run.json"
@@ -159,3 +162,114 @@ def load_and_check(
     except ValueError as error:
         return [f"main CI record: {error}"], None
     return check_record(data, commit, repository), data
+
+
+def get_workflow_run(
+    repo: str,
+    run_id: int,
+    token: str,
+    api_url: str,
+    opener=urllib.request.urlopen,
+) -> dict:
+    url = f"{api_url.rstrip('/')}/repos/{repo}/actions/runs/{run_id}"
+    data = github_json(url, token, opener=opener)
+    if not isinstance(data, dict):
+        raise ValueError(f"unexpected run response for run {run_id}")
+    return data
+
+
+def list_run_jobs(
+    repo: str,
+    run_id: int,
+    token: str,
+    api_url: str,
+    opener=urllib.request.urlopen,
+) -> list[dict]:
+    url = (
+        f"{api_url.rstrip('/')}/repos/{repo}/actions/runs/{run_id}"
+        "/jobs?per_page=100"
+    )
+    data = github_json(url, token, opener=opener)
+    if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
+        raise ValueError(f"unexpected job response for run {run_id}")
+    return data["jobs"]
+
+
+def verify_record_against_github(
+    record_path: Path,
+    repo: str,
+    commit: str,
+    token: str,
+    api_url: str,
+    opener=urllib.request.urlopen,
+) -> list[str]:
+    """Verify a recorded main CI run and its jobs against GitHub."""
+    errors, record = load_and_check(record_path, commit, repo)
+    if errors or record is None:
+        return errors
+    run_id = record["run_id"]
+    prefix = f"main CI run {run_id} on GitHub: "
+    try:
+        run = get_workflow_run(repo, run_id, token, api_url, opener=opener)
+        jobs = list_run_jobs(repo, run_id, token, api_url, opener=opener)
+    except ValueError as error:
+        return [f"{prefix}{error}"]
+
+    if run.get("head_sha") != commit:
+        errors.append(
+            f"{prefix}commit is {run.get('head_sha')!r}, expected {commit!r}"
+        )
+    if run.get("name") != WORKFLOW_NAME:
+        errors.append(
+            f"{prefix}workflow name is {run.get('name')!r}, "
+            f"expected {WORKFLOW_NAME!r}"
+        )
+    if run.get("event") != "push" or run.get("head_branch") != "main":
+        errors.append(
+            f"{prefix}run is event {run.get('event')!r} on branch "
+            f"{run.get('head_branch')!r}, expected push on main"
+        )
+    if run.get("status") != "completed":
+        errors.append(
+            f"{prefix}run is not complete (status: {run.get('status')!r})"
+        )
+    if run.get("conclusion") != "success":
+        errors.append(
+            f"{prefix}run did not pass (conclusion: {run.get('conclusion')!r})"
+        )
+
+    github_jobs: dict[str, tuple[object, object]] = {}
+    for index, job in enumerate(jobs):
+        if not isinstance(job, dict):
+            errors.append(f"{prefix}job {index} is not an object")
+            continue
+        name = job.get("name")
+        if not isinstance(name, str) or not name.strip():
+            errors.append(f"{prefix}job {index} has no name")
+            continue
+        name = name.strip()
+        if name in github_jobs:
+            errors.append(f"{prefix}job {name!r} appears more than once")
+            continue
+        status = job.get("status")
+        conclusion = job.get("conclusion")
+        github_jobs[name] = (status, conclusion)
+        if status != "completed":
+            errors.append(
+                f"{prefix}job {name!r} is not complete (status: {status!r})"
+            )
+        elif conclusion != "success":
+            errors.append(
+                f"{prefix}job {name!r} did not pass (conclusion: {conclusion!r})"
+            )
+    for name in REQUIRED_CI_JOB_NAMES:
+        if name not in github_jobs:
+            errors.append(f"{prefix}required job {name!r} is missing")
+
+    recorded_jobs = {
+        job["name"]: (job.get("status"), job.get("conclusion"))
+        for job in record["jobs"]
+    }
+    if github_jobs != recorded_jobs:
+        errors.append(f"{prefix}jobs do not match the recorded job list")
+    return errors

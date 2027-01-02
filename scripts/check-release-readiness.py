@@ -4,9 +4,12 @@
 """Check pre-tag release readiness without creating a tag or a release.
 
 The check verifies that a release tag matches the app version and that the
-candidate commit passed the required CI, licence and security checks. It only
-reads local files, git data and GitHub Actions data. It never creates a tag,
-pushes, or publishes a release.
+recorded merge commit passed the required CI, licence and security checks.
+It verifies the CodeQL check run against GitHub by commit and check name. The
+main CI record file may be stored in a later commit. The tag must point to the
+recorded merge commit, not to the record commit. The check only reads local
+files, git data and GitHub Actions data. It never creates a tag, pushes, or
+publishes a release.
 """
 
 from __future__ import annotations
@@ -29,7 +32,6 @@ from github_helpers import (
     github_json,
     github_token,
     repository_slug,
-    run_git,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,27 +42,125 @@ VERSION_RE = re.compile(
 
 
 @dataclass(frozen=True)
-class RequiredJob:
-    workflow: str
+class RequiredCheckRun:
     name: str
     purpose: str
 
 
-REQUIRED_JOBS = (
-    RequiredJob("codeql.yml", "Analyze Rust", "CodeQL security analysis"),
+REQUIRED_CHECK_RUNS = (
+    RequiredCheckRun("Analyze Rust", "CodeQL security analysis"),
 )
 
 
-def find_tag_commit(tag: str) -> str | None:
+def resolve_commit(ref: str, root: Path = ROOT) -> str:
+    """Resolve a commit or ref in the repository at root."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"],
+            cwd=root,
+            text=True,
+            capture_output=True,
+        )
+    except FileNotFoundError as error:
+        raise ValueError("git is not installed") from error
+    if result.returncode != 0:
+        detail = (result.stderr or "").strip()
+        message = f"could not resolve commit {ref!r}"
+        if detail:
+            message += f": {detail}"
+        raise ValueError(message)
+    return result.stdout.strip()
+
+
+def find_tag_commit(tag: str, root: Path = ROOT) -> str | None:
     result = subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}"],
-        cwd=ROOT,
+        cwd=root,
         text=True,
         capture_output=True,
     )
     if result.returncode != 0:
         return None
     return result.stdout.strip()
+
+
+def is_ancestor(ancestor: str, descendant: str, root: Path = ROOT) -> bool:
+    """Return True when ancestor is an ancestor of descendant (or the same)."""
+    result = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", ancestor, descendant],
+        cwd=root,
+        text=True,
+        capture_output=True,
+    )
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1:
+        return False
+    detail = (result.stderr or "").strip()
+    message = f"git merge-base --is-ancestor {ancestor} {descendant} failed"
+    if detail:
+        message += f": {detail}"
+    raise ValueError(message)
+
+
+def recorded_commit_from_record(record_path: Path) -> str:
+    """Return the merge commit that the main CI record describes."""
+    record = ci_record.load_record(record_path)
+    head_sha = record.get("head_sha")
+    if (
+        isinstance(head_sha, bool)
+        or not isinstance(head_sha, str)
+        or not head_sha.strip()
+    ):
+        raise ValueError("main CI record: head_sha must be a non-empty string")
+    return head_sha.strip()
+
+
+def resolve_tag_target(
+    record_commit: str, commit_arg: str = "", root: Path = ROOT
+) -> str:
+    """Return the commit the release tag must point to.
+
+    The tag targets the merge commit in the main CI record. The record file
+    may be stored in a later commit, so the tag target is not HEAD. When
+    --commit is given, it must name the recorded commit.
+    """
+    recorded = resolve_commit(record_commit, root)
+    if not commit_arg.strip():
+        return recorded
+    commit = resolve_commit(commit_arg, root)
+    if commit != recorded:
+        raise ValueError(
+            f"tag target commit {commit} is not the recorded commit {recorded}; "
+            "the tag must point to the commit in the main CI record"
+        )
+    return commit
+
+
+def check_tag_target(
+    record_commit: str, commit_arg: str, tag: str, root: Path = ROOT
+) -> str:
+    """Return the tag target and check that an existing tag matches it."""
+    target = resolve_tag_target(record_commit, commit_arg, root)
+    tagged = find_tag_commit(tag, root)
+    if tagged is not None and tagged != target:
+        raise ValueError(
+            f"tag {tag} points to {tagged}, not the recorded commit {target}"
+        )
+    return target
+
+
+def check_record_in_later_commit(
+    recorded: str, head: str, root: Path = ROOT
+) -> None:
+    """Check that the record commit is HEAD or an ancestor of HEAD."""
+    if recorded == head:
+        return
+    if not is_ancestor(recorded, head, root):
+        raise ValueError(
+            f"recorded commit {recorded} is not an ancestor of HEAD {head}; "
+            "store the record in the recorded commit or a later commit"
+        )
 
 
 def tag_version(tag: str) -> str:
@@ -124,54 +224,26 @@ def check_lockfile_version(version: str, root: Path = ROOT) -> None:
         )
 
 
-def list_workflow_runs(
+def list_check_runs(
     repo: str,
-    workflow: str,
     commit: str,
+    check_name: str,
     token: str,
     api_url: str,
     opener=urllib.request.urlopen,
 ) -> list[dict]:
     url = (
-        f"{api_url.rstrip('/')}/repos/{repo}/actions/workflows/"
-        f"{urllib.parse.quote(workflow)}/runs"
-        f"?head_sha={urllib.parse.quote(commit)}&per_page=100"
+        f"{api_url.rstrip('/')}/repos/{repo}/commits/"
+        f"{urllib.parse.quote(commit)}/check-runs"
+        f"?check_name={urllib.parse.quote_plus(check_name)}"
+        "&filter=latest&per_page=100"
     )
     data = github_json(url, token, opener=opener)
-    if not isinstance(data, dict) or not isinstance(data.get("workflow_runs"), list):
-        raise ValueError(f"unexpected response for workflow {workflow}")
-    return data["workflow_runs"]
-
-
-def get_workflow_run(
-    repo: str,
-    run_id: int,
-    token: str,
-    api_url: str,
-    opener=urllib.request.urlopen,
-) -> dict:
-    url = f"{api_url.rstrip('/')}/repos/{repo}/actions/runs/{run_id}"
-    data = github_json(url, token, opener=opener)
-    if not isinstance(data, dict):
-        raise ValueError(f"unexpected run response for run {run_id}")
-    return data
-
-
-def list_run_jobs(
-    repo: str,
-    run_id: int,
-    token: str,
-    api_url: str,
-    opener=urllib.request.urlopen,
-) -> list[dict]:
-    url = (
-        f"{api_url.rstrip('/')}/repos/{repo}/actions/runs/{run_id}"
-        "/jobs?per_page=100"
-    )
-    data = github_json(url, token, opener=opener)
-    if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
-        raise ValueError(f"unexpected job response for run {run_id}")
-    return data["jobs"]
+    if not isinstance(data, dict) or not isinstance(data.get("check_runs"), list):
+        raise ValueError(
+            f"unexpected check-run response for {check_name!r} on {commit}"
+        )
+    return data["check_runs"]
 
 
 def check_recorded_ci_run(
@@ -182,81 +254,14 @@ def check_recorded_ci_run(
     api_url: str,
     opener=urllib.request.urlopen,
 ) -> list[str]:
-    errors, record = ci_record.load_and_check(record_path, commit, repo)
-    if errors or record is None:
-        return errors
-    run_id = record["run_id"]
-    prefix = f"main CI run {run_id} on GitHub: "
-    try:
-        run = get_workflow_run(repo, run_id, token, api_url, opener=opener)
-        jobs = list_run_jobs(repo, run_id, token, api_url, opener=opener)
-    except ValueError as error:
-        return [f"{prefix}{error}"]
-
-    if run.get("head_sha") != commit:
-        errors.append(
-            f"{prefix}commit is {run.get('head_sha')!r}, expected {commit!r}"
-        )
-    if run.get("name") != ci_record.WORKFLOW_NAME:
-        errors.append(
-            f"{prefix}workflow name is {run.get('name')!r}, "
-            f"expected {ci_record.WORKFLOW_NAME!r}"
-        )
-    if run.get("event") != "push" or run.get("head_branch") != "main":
-        errors.append(
-            f"{prefix}run is event {run.get('event')!r} on branch "
-            f"{run.get('head_branch')!r}, expected push on main"
-        )
-    if run.get("status") != "completed":
-        errors.append(
-            f"{prefix}run is not complete (status: {run.get('status')!r})"
-        )
-    if run.get("conclusion") != "success":
-        errors.append(
-            f"{prefix}run did not pass (conclusion: {run.get('conclusion')!r})"
-        )
-
-    github_jobs: dict[str, tuple[object, object]] = {}
-    for index, job in enumerate(jobs):
-        if not isinstance(job, dict):
-            errors.append(f"{prefix}job {index} is not an object")
-            continue
-        name = job.get("name")
-        if not isinstance(name, str) or not name.strip():
-            errors.append(f"{prefix}job {index} has no name")
-            continue
-        name = name.strip()
-        if name in github_jobs:
-            errors.append(f"{prefix}job {name!r} appears more than once")
-            continue
-        status = job.get("status")
-        conclusion = job.get("conclusion")
-        github_jobs[name] = (status, conclusion)
-        if status != "completed":
-            errors.append(
-                f"{prefix}job {name!r} is not complete (status: {status!r})"
-            )
-        elif conclusion != "success":
-            errors.append(
-                f"{prefix}job {name!r} did not pass (conclusion: {conclusion!r})"
-            )
-    for name in ci_record.REQUIRED_CI_JOB_NAMES:
-        if name not in github_jobs:
-            errors.append(f"{prefix}required job {name!r} is missing")
-
-    recorded_jobs = {
-        job["name"]: (job.get("status"), job.get("conclusion"))
-        for job in record["jobs"]
-    }
-    if github_jobs != recorded_jobs:
-        errors.append(f"{prefix}jobs do not match the recorded job list")
-    return errors
+    return ci_record.verify_record_against_github(
+        record_path, repo, commit, token, api_url, opener=opener
+    )
 
 
-def check_required_jobs(
+def check_required_checks(
     repo: str,
     commit: str,
-    branch: str,
     token: str,
     api_url: str,
     ci_record_path: Path,
@@ -265,68 +270,47 @@ def check_required_jobs(
     errors = check_recorded_ci_run(
         ci_record_path, repo, commit, token, api_url, opener=opener
     )
-    workflows = sorted({job.workflow for job in REQUIRED_JOBS})
-    for workflow in workflows:
-        runs = list_workflow_runs(
-            repo, workflow, commit, token, api_url, opener=opener
-        )
+    for required in REQUIRED_CHECK_RUNS:
+        prefix = f"check run {required.name!r} ({required.purpose}) for {commit}: "
+        try:
+            check_runs = list_check_runs(
+                repo, commit, required.name, token, api_url, opener=opener
+            )
+        except ValueError as error:
+            errors.append(f"{prefix}{error}")
+            continue
         matching = [
             run
-            for run in runs
-            if isinstance(run, dict)
-            and run.get("head_sha") == commit
-            and run.get("event") == "push"
-            and run.get("head_branch") == branch
+            for run in check_runs
+            if isinstance(run, dict) and run.get("name") == required.name
         ]
         if not matching:
+            errors.append(f"{prefix}no check run found")
+            continue
+        if len(matching) > 1:
             errors.append(
-                f"no push run of {workflow} on {branch} for commit {commit}"
+                f"{prefix}expected one check run, found {len(matching)}"
             )
             continue
-        matching.sort(
-            key=lambda run: (str(run.get("created_at", "")), run.get("id", 0) or 0),
-            reverse=True,
-        )
         run = matching[0]
+        if run.get("head_sha") != commit:
+            errors.append(
+                f"{prefix}commit is {run.get('head_sha')!r}, expected {commit!r}"
+            )
+        app = run.get("app")
+        app_slug = app.get("slug") if isinstance(app, dict) else None
+        if app_slug != "github-actions":
+            errors.append(
+                f"{prefix}app is {app_slug!r}, expected 'github-actions'"
+            )
         if run.get("status") != "completed":
             errors.append(
-                f"{workflow} run for {commit} is not complete "
-                f"(status: {run.get('status')})"
+                f"{prefix}not complete (status: {run.get('status')!r})"
             )
-            continue
-        if run.get("conclusion") != "success":
+        elif run.get("conclusion") != "success":
             errors.append(
-                f"{workflow} run for {commit} did not pass "
-                f"(conclusion: {run.get('conclusion')})"
+                f"{prefix}did not pass (conclusion: {run.get('conclusion')!r})"
             )
-            continue
-        run_id = run.get("id")
-        if not isinstance(run_id, int):
-            errors.append(f"{workflow} run for {commit} has no numeric id")
-            continue
-        jobs = list_run_jobs(repo, run_id, token, api_url, opener=opener)
-        jobs_by_name = {
-            job.get("name"): job for job in jobs if isinstance(job, dict)
-        }
-        for required in REQUIRED_JOBS:
-            if required.workflow != workflow:
-                continue
-            job = jobs_by_name.get(required.name)
-            if job is None:
-                errors.append(
-                    f"{workflow}: required job {required.name!r} "
-                    f"({required.purpose}) not found for {commit}"
-                )
-            elif job.get("status") != "completed":
-                errors.append(
-                    f"{workflow}: job {required.name!r} is not complete "
-                    f"(status: {job.get('status')})"
-                )
-            elif job.get("conclusion") != "success":
-                errors.append(
-                    f"{workflow}: job {required.name!r} did not pass "
-                    f"(conclusion: {job.get('conclusion')})"
-                )
     return errors
 
 
@@ -348,13 +332,11 @@ def main(
     )
     parser.add_argument(
         "--commit",
-        default="HEAD",
-        help="candidate commit or ref to check (default: HEAD)",
-    )
-    parser.add_argument(
-        "--branch",
-        default="main",
-        help="branch for the remaining push run checks (default: main)",
+        default="",
+        help=(
+            "tag target commit or ref (default: the commit recorded in the "
+            "main CI record)"
+        ),
     )
     parser.add_argument(
         "--repo",
@@ -384,23 +366,22 @@ def main(
                 f"tag {args.tag} does not match app version {app_version}"
             )
 
-        commit = run_git("rev-parse", "--verify", f"{args.commit}^{{commit}}")
+        record_path = Path(args.ci_record)
+        record_commit = recorded_commit_from_record(record_path)
+        head = resolve_commit("HEAD")
+        commit = check_tag_target(record_commit, args.commit, args.tag)
+        check_record_in_later_commit(commit, head)
         tagged = find_tag_commit(args.tag)
-        if tagged is not None and tagged != commit:
-            raise ValueError(
-                f"tag {args.tag} points to {tagged}, not {commit}"
-            )
 
         token = github_token()
         repo = repository_slug(args.repo)
-        errors = check_required_jobs(
+        errors = check_required_checks(
             repo,
             commit,
-            args.branch,
             token,
             args.api_url,
             opener=opener,
-            ci_record_path=Path(args.ci_record),
+            ci_record_path=record_path,
         )
     except ValueError as error:
         print(f"Release readiness check failed: {error}", file=sys.stderr)
@@ -412,9 +393,11 @@ def main(
         print("Release readiness check failed.", file=sys.stderr)
         return 1
 
-    tag_state = "tag points to the commit" if tagged else "tag does not exist yet"
+    tag_state = (
+        "tag points to the recorded commit" if tagged else "tag does not exist yet"
+    )
     print(
-        f"Release readiness passed for tag {args.tag} at commit {commit}: "
+        f"Release readiness passed for tag {args.tag} at recorded commit {commit}: "
         f"app version {app_version}; {tag_state}; required CI, licence and "
         "security checks passed."
     )

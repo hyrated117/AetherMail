@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       commit:
-        description: "Candidate commit or ref (default: the dispatched commit)"
+        description: "Tag target commit or ref (default: the commit recorded in the main CI record)"
         required: false
         default: ""
         type: string
@@ -19,6 +19,7 @@ on:
 permissions:
   contents: read
   actions: read
+  checks: read
 
 jobs:
   readiness:
@@ -44,7 +45,8 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           REPO: ${{ github.repository }}
         run: |
-          python3 scripts/check-release-readiness.py \
-            --tag "$TAG" \
-            --commit "${COMMIT:-${GITHUB_SHA}}" \
-            --repo "$REPO"
+          args=(--tag "$TAG" --repo "$REPO")
+          if [ -n "$COMMIT" ]; then
+            args+=(--commit "$COMMIT")
+          fi
+          python3 scripts/check-release-readiness.py "${args[@]}"

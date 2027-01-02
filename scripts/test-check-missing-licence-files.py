@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import io
 import json
@@ -221,6 +222,25 @@ class MissingLicenceFileTests(unittest.TestCase):
         with redirect_stdout(stdout):
             self.assertEqual(module.main(), 0)
         self.assertIn("baseline (20 entries)", stdout.getvalue())
+
+    def test_repository_licence_files_exist(self) -> None:
+        module = self.module
+        base = module.BASE
+        for scope, path in module.INVENTORIES:
+            with path.open(newline="", encoding="utf-8-sig") as handle:
+                for row in csv.DictReader(handle):
+                    files = row.get("license_files") or ""
+                    if module.has_no_licence_file(files):
+                        continue
+                    for relative in files.split(";"):
+                        relative = relative.strip()
+                        if not relative:
+                            continue
+                        self.assertTrue(
+                            (base / relative).is_file(),
+                            f"{scope}: {row['package']} {row['version']} "
+                            f"licence file {relative} is missing",
+                        )
 
     def test_main_fails_on_new_gap(self) -> None:
         module = self.module
