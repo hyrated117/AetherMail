@@ -32,8 +32,8 @@ no decision, approval or gate change.
 | Bundle SHA-256 | `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25` |
 
 The bundle commit is before the final bundle values appear in this note and
-the reviewer messages. The bundle copy of this note uses placeholders, so the
-bundle holds no stale bundle values.
+the reviewer messages, so the bundle copies use placeholders and hold no stale
+bundle values.
 
 `dist/` is ignored by git, so the bundle file is not committed. Make it again
 with the script below. The script uses fixed order, fixed timestamps and fixed
