@@ -8,10 +8,10 @@ Fill the bracketed placeholders before sending. Send each email only to the name
 
 ## Shared attachment details
 
-- Attach file: `slice-3-review-evidence-d194b84.tar.gz`
-- Local source file: `dist/slice-3-review-evidence-d194b84.tar.gz`
-- Bundle commit: `d194b84b97c1962f2aba9fe6411bb8c901c51854` (`d194b84`)
-- Bundle SHA-256: `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd`
+- Attach file: `slice-3-review-evidence-de84f97.tar.gz`
+- Local source file: `dist/slice-3-review-evidence-de84f97.tar.gz`
+- Bundle commit: `de84f973e203a4f4bf2ae6496ba5754aff2278a7` (`de84f97`)
+- Bundle SHA-256: `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25`
 
 Ask the reviewer to check the SHA-256 before extracting the bundle. Then ask them to run `sha256sum -c SHA256SUMS` in the extracted folder.
 
@@ -29,9 +29,9 @@ Please review slice 3 licence and notice decisions D1–D5 together with the mai
 
 I attached the offline evidence bundle:
 
-- File: `slice-3-review-evidence-d194b84.tar.gz`
-- Commit: `d194b84b97c1962f2aba9fe6411bb8c901c51854`
-- SHA-256: `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd`
+- File: `slice-3-review-evidence-de84f97.tar.gz`
+- Commit: `de84f973e203a4f4bf2ae6496ba5754aff2278a7`
+- SHA-256: `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25`
 
 Check the SHA-256 before you extract the file. Then run `sha256sum -c SHA256SUMS` in the extracted folder.
 
@@ -65,9 +65,9 @@ Please help answer these open slice 3 questions:
 
 I attached the offline evidence bundle:
 
-- File: `slice-3-review-evidence-d194b84.tar.gz`
-- Commit: `d194b84b97c1962f2aba9fe6411bb8c901c51854`
-- SHA-256: `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd`
+- File: `slice-3-review-evidence-de84f97.tar.gz`
+- Commit: `de84f973e203a4f4bf2ae6496ba5754aff2278a7`
+- SHA-256: `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25`
 
 Check the SHA-256 before you extract the file. Then run `sha256sum -c SHA256SUMS` in the extracted folder.
 

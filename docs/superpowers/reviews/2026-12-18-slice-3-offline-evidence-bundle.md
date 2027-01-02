@@ -27,9 +27,9 @@ no decision, approval or gate change.
 
 | Item | Value |
 | --- | --- |
-| Commit in the bundle | `<bundle commit>` |
-| Bundle file | `dist/slice-3-review-evidence-<bundle commit>.tar.gz` |
-| Bundle SHA-256 | `<bundle SHA-256>` |
+| Commit in the bundle | `de84f973e203a4f4bf2ae6496ba5754aff2278a7` (`de84f97`) |
+| Bundle file | `dist/slice-3-review-evidence-de84f97.tar.gz` |
+| Bundle SHA-256 | `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25` |
 
 The bundle commit is before the final bundle values appear in this note and
 the reviewer messages. The bundle copy of this note uses placeholders, so the
@@ -44,7 +44,7 @@ owners, so the same commit gives the same bundle checksum.
 Run from the repository root:
 
 ```sh
-python3 scripts/make-slice-3-evidence-bundle.py --commit <bundle commit>
+python3 scripts/make-slice-3-evidence-bundle.py --commit de84f97
 ```
 
 The script reads each file from the commit, not the working tree. It prints
@@ -53,9 +53,9 @@ the output path, the full commit hash, the file count and the bundle SHA-256.
 Check a bundle, before and after extract:
 
 ```sh
-sha256sum slice-3-review-evidence-<bundle commit>.tar.gz
+sha256sum slice-3-review-evidence-de84f97.tar.gz
 mkdir slice-3-bundle
-tar -xzf slice-3-review-evidence-<bundle commit>.tar.gz -C slice-3-bundle
+tar -xzf slice-3-review-evidence-de84f97.tar.gz -C slice-3-bundle
 cd slice-3-bundle
 sha256sum -c SHA256SUMS
 ```
@@ -66,7 +66,7 @@ command must print `OK` for each file.
 ## How to share the bundle
 
 1. Send only the `.tar.gz` file. Do not send a local path.
-2. In the message, give the commit hash `<bundle commit>` and the bundle SHA-256.
+2. In the message, give the commit hash `de84f97` and the bundle SHA-256.
 3. Tell the reviewer to compare the bundle SHA-256, then extract the file and
    run `sha256sum -c SHA256SUMS`.
 4. Ask the reviewer to use the local copy first. The links in the files are

@@ -75,9 +75,9 @@ The full open-question list is the [review status index](review-status.md).
 
 Attach this offline evidence bundle:
 
-- File: `slice-3-review-evidence-<bundle commit>.tar.gz`
-- Commit: `<bundle commit>`
-- SHA-256: `<bundle SHA-256>`
+- File: `slice-3-review-evidence-de84f97.tar.gz`
+- Commit: `de84f973e203a4f4bf2ae6496ba5754aff2278a7`
+- SHA-256: `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25`
 
 Check the SHA-256 before you extract the file. Then run
 `sha256sum -c SHA256SUMS` in the extracted folder.
@@ -156,9 +156,9 @@ Start with the [review cover sheet](superpowers/reviews/2026-12-17-slice-3-revie
 
 Attach this offline evidence bundle:
 
-- File: `slice-3-review-evidence-<bundle commit>.tar.gz`
-- Commit: `<bundle commit>`
-- SHA-256: `<bundle SHA-256>`
+- File: `slice-3-review-evidence-de84f97.tar.gz`
+- Commit: `de84f973e203a4f4bf2ae6496ba5754aff2278a7`
+- SHA-256: `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25`
 
 Check the SHA-256 before you extract the file. Then run
 `sha256sum -c SHA256SUMS` in the extracted folder.
@@ -212,9 +212,9 @@ Start with the [review cover sheet](superpowers/reviews/2026-12-17-slice-3-revie
 
 Attach this offline evidence bundle:
 
-- File: `slice-3-review-evidence-<bundle commit>.tar.gz`
-- Commit: `<bundle commit>`
-- SHA-256: `<bundle SHA-256>`
+- File: `slice-3-review-evidence-de84f97.tar.gz`
+- Commit: `de84f973e203a4f4bf2ae6496ba5754aff2278a7`
+- SHA-256: `e04d98ea2d725c76479b2d15ef98c82e242815789650e79900762f23fb74dd25`
 
 Check the SHA-256 before you extract the file. Then run
 `sha256sum -c SHA256SUMS` in the extracted folder.
