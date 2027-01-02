@@ -27,12 +27,13 @@ no decision, approval or gate change.
 
 | Item | Value |
 | --- | --- |
-| Commit in the bundle | `d194b84b97c1962f2aba9fe6411bb8c901c51854` (`d194b84`) |
-| Bundle file | `dist/slice-3-review-evidence-d194b84.tar.gz` |
-| Bundle SHA-256 | `788f3c8ecd3e0366ca4c2cb537ea2524a91718d69e046c734015ab0304aa2dbd` |
+| Commit in the bundle | `<bundle commit>` |
+| Bundle file | `dist/slice-3-review-evidence-<bundle commit>.tar.gz` |
+| Bundle SHA-256 | `<bundle SHA-256>` |
 
-The bundle commit is before this note and before the bundle values in the
-reviewer messages, so the bundle contains no old copy of these values.
+The bundle commit is before the final bundle values appear in this note and
+the reviewer messages. The bundle copy of this note uses placeholders, so the
+bundle holds no stale bundle values.
 
 `dist/` is ignored by git, so the bundle file is not committed. Make it again
 with the script below. The script uses fixed order, fixed timestamps and fixed
@@ -43,7 +44,7 @@ owners, so the same commit gives the same bundle checksum.
 Run from the repository root:
 
 ```sh
-python3 scripts/make-slice-3-evidence-bundle.py --commit d194b84
+python3 scripts/make-slice-3-evidence-bundle.py --commit <bundle commit>
 ```
 
 The script reads each file from the commit, not the working tree. It prints
@@ -52,9 +53,9 @@ the output path, the full commit hash, the file count and the bundle SHA-256.
 Check a bundle, before and after extract:
 
 ```sh
-sha256sum slice-3-review-evidence-d194b84.tar.gz
+sha256sum slice-3-review-evidence-<bundle commit>.tar.gz
 mkdir slice-3-bundle
-tar -xzf slice-3-review-evidence-d194b84.tar.gz -C slice-3-bundle
+tar -xzf slice-3-review-evidence-<bundle commit>.tar.gz -C slice-3-bundle
 cd slice-3-bundle
 sha256sum -c SHA256SUMS
 ```
@@ -65,7 +66,7 @@ command must print `OK` for each file.
 ## How to share the bundle
 
 1. Send only the `.tar.gz` file. Do not send a local path.
-2. In the message, give the commit hash `d194b84` and the bundle SHA-256.
+2. In the message, give the commit hash `<bundle commit>` and the bundle SHA-256.
 3. Tell the reviewer to compare the bundle SHA-256, then extract the file and
    run `sha256sum -c SHA256SUMS`.
 4. Ask the reviewer to use the local copy first. The links in the files are

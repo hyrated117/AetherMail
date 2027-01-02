@@ -53,12 +53,12 @@ def git(*args: str) -> bytes:
 
 STALE_VALUE_PATTERN = re.compile(
     r"(?im)(?:slice-3-review-evidence-[0-9a-f]{7,40}\.tar\.gz"
-    r"|\bcommit in the bundle\b"
+    r"|\bcommit in the bundle\b[^\n|]*\|\s*`?[0-9a-f]{7,40}\b"
     r"|--commit[ \t]+[0-9a-f]{7,40}\b"
     r"|^[ \t]*-?[ \t]*commit:[ \t]*`?[0-9a-f]{7,40}\b"
     r"|\bcommit hash[ \t]+`?[0-9a-f]{7,40}\b"
     r"|\bbundle for commit[ \t]+`?[0-9a-f]{7,40}\b"
-    r"|\bSHA-?256[^\n]{0,25}?`?[0-9a-f]{64}\b)"
+    r"|\bSHA-?256[ \t]*[:|][ \t]+[^\n]{0,25}?`?[0-9a-f]{64}\b)"
 )
 
 
