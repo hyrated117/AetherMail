@@ -18,10 +18,10 @@ SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 USER_AGENT = "aethermail-release-checks"
 
 
-def run_git(*args: str) -> str:
+def run_git(*args: str, root: Path = ROOT) -> str:
     try:
         return subprocess.check_output(
-            ["git", *args], cwd=ROOT, text=True, stderr=subprocess.PIPE
+            ["git", *args], cwd=root, text=True, stderr=subprocess.PIPE
         ).strip()
     except FileNotFoundError as error:
         raise ValueError("git is not installed") from error
