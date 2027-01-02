@@ -234,10 +234,10 @@ Rows: 245.
 | writeable | 0.6.4 | linux;macos;windows / normal | Unicode-3.0 | `licence-files/release/writeable-0.6.4/LICENSE` |
 | yoke | 0.8.4 | linux;macos;windows / normal | Unicode-3.0 | `licence-files/release/yoke-0.8.4/LICENSE` |
 | yoke-derive | 0.8.4 | linux;macos;windows / proc-macro | Unicode-3.0 | `licence-files/release/yoke-derive-0.8.4/LICENSE` |
-| zbus | 6.11.0 | linux / normal | MIT | `licence-files/release/zbus-6.11.0/LICENSE` |
+| zbus | 6.12.0 | linux / normal | MIT | `licence-files/release/zbus-6.12.0/LICENSE` |
 | zbus-secret-service-keyring-store | 2.0.0 | linux / normal | MIT OR Apache-2.0 | `licence-files/release/zbus-secret-service-keyring-store-2.0.0/LICENSE-APACHE`<br>`licence-files/release/zbus-secret-service-keyring-store-2.0.0/LICENSE-MIT` |
-| zbus_macros | 6.11.0 | linux / proc-macro | MIT | `licence-files/release/zbus_macros-6.11.0/LICENSE` |
-| zbus_utils | 6.2.1 | linux / normal | MIT | `licence-files/release/zbus_utils-6.2.1/LICENSE` |
+| zbus_macros | 6.12.0 | linux / proc-macro | MIT | `licence-files/release/zbus_macros-6.12.0/LICENSE` |
+| zbus_utils | 6.3.0 | linux / normal | MIT | `licence-files/release/zbus_utils-6.3.0/LICENSE` |
 | zcheapstr | 1.4.0 | linux / normal | MIT | `licence-files/release/zcheapstr-1.4.0/LICENSE` |
 | zerofrom | 0.1.8 | linux;macos;windows / normal | Unicode-3.0 | `licence-files/release/zerofrom-0.1.8/LICENSE` |
 | zerofrom-derive | 0.1.8 | linux;macos;windows / proc-macro | Unicode-3.0 | `licence-files/release/zerofrom-derive-0.1.8/LICENSE` |
